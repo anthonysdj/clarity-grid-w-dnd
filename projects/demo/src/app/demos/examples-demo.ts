@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { checkCircleIcon, envelopeIcon, mapMarkerIcon, timesCircleIcon, userIcon } from '@clr/angular/icon';
-import { DataGrid, GridColumn, GridRowAction, GridRowActionEvent, mailto, mailtoLinks } from '@tontonton/data-grid';
+import { DataGrid, GridColumn, GridRowAction, GridRowActionEvent, mailto, mailtoLinks } from '@tontonton/clarity-grid-w-dnd';
 import { Employee, generateEmployees } from '../employee-data';
 
 interface Product {
@@ -294,7 +294,7 @@ onAction({ action, item }: GridRowActionEvent<Product>) {
   trackBy="id"
 />`,
     ts: `import { checkCircleIcon, envelopeIcon, mapMarkerIcon, timesCircleIcon, userIcon } from '@clr/angular/icon';
-import { GridColumn, mailto } from '@tontonton/data-grid';
+import { GridColumn, mailto } from '@tontonton/clarity-grid-w-dnd';
 
 columns: GridColumn<Employee>[] = [
   // Icon, and two more lines under the name
@@ -452,7 +452,7 @@ columns: GridColumn<MailingList>[] = [
   [columns]="columns"
   trackBy="company"
 />`,
-    ts: `import { GridColumn, mailto, mailtoLinks } from '@tontonton/data-grid';
+    ts: `import { GridColumn, mailto, mailtoLinks } from '@tontonton/clarity-grid-w-dnd';
 
 interface Customer {
   company: string;

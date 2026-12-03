@@ -1,4 +1,4 @@
-# Publishes @tontonton/data-grid to npm when a version tag (v0.2.0, …) is pushed.
+# Publishes @tontonton/clarity-grid-w-dnd to npm when a version tag (v0.2.0, …) is pushed.
 # Uses npm Trusted Publishing: no npm token is stored; GitHub proves who is publishing,
 # and npm attaches a signed provenance record linking the version to this repo and commit.
 name: Publish

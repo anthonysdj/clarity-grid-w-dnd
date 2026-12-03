@@ -8,7 +8,7 @@ import {
   GridRowAction,
   GridRowActionEvent,
   mailto,
-} from '@tontonton/data-grid';
+} from '@tontonton/clarity-grid-w-dnd';
 import { Employee, generateEmployees } from '../employee-data';
 
 const STATUS_COLORS: Record<string, GridTagColor> = {

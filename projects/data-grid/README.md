@@ -1,4 +1,4 @@
-# @tontonton/data-grid
+# @tontonton/clarity-grid-w-dnd
 
 A ready-made Clarity datagrid for Angular 22, built on `appfx-datagrid` from `@clr/addons`:
 
@@ -12,7 +12,7 @@ A ready-made Clarity datagrid for Angular 22, built on `appfx-datagrid` from `@c
 ## Install
 
 ```bash
-npm install @tontonton/data-grid @clr/addons @clr/angular @clr/ui @angular/cdk pkijs asn1js
+npm install @tontonton/clarity-grid-w-dnd @clr/addons @clr/angular @clr/ui @angular/cdk pkijs asn1js
 ```
 
 Add `node_modules/@clr/ui/clr-ui.min.css` to `styles` in `angular.json`, then:
@@ -20,7 +20,7 @@ Add `node_modules/@clr/ui/clr-ui.min.css` to `styles` in `angular.json`, then:
 ## Use
 
 ```ts
-import { DataGrid, GridColumn, GridRowAction, GridRowActionEvent } from '@tontonton/data-grid';
+import { DataGrid, GridColumn, GridRowAction, GridRowActionEvent } from '@tontonton/clarity-grid-w-dnd';
 
 @Component({
   imports: [DataGrid],
@@ -102,7 +102,7 @@ Cell content (all take `(value, item)`, and sorting/filtering still use the raw 
 
 ```ts
 import { envelopeIcon, checkCircleIcon } from '@clr/angular/icon';
-import { mailto } from '@tontonton/data-grid';
+import { mailto } from '@tontonton/clarity-grid-w-dnd';
 
 { field: 'emails', each: email => ({ text: email, href: mailto(email) }) },   // string[]: one link per line
 { field: 'name', subtext: (_, e) => [e.role, e.department] },

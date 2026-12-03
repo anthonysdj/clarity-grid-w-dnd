@@ -4,7 +4,7 @@ An Angular workspace with two projects:
 
 | Project | Where | What |
 | --- | --- | --- |
-| `data-grid` | `projects/data-grid/` | The library, published as `@tontonton/data-grid`. Its README is the package docs. |
+| `data-grid` | `projects/data-grid/` | The library, published as `@tontonton/clarity-grid-w-dnd`. Its README is the package docs. |
 | `demo` | `projects/demo/` | A demo app: a full employee grid, plus small samples with their code (Examples tab). |
 
 ## Run the demo
@@ -16,7 +16,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:4200. The demo imports `@tontonton/data-grid`, which `tsconfig.json` maps to the
+Open http://localhost:4200. The demo imports `@tontonton/clarity-grid-w-dnd`, which `tsconfig.json` maps to the
 library's source, so edits to the library show up live; no library build is needed for the demo.
 
 ## Build and publish the library
@@ -28,7 +28,7 @@ npm publish                   # public: set by publishConfig in projects/data-gr
 ```
 
 `npm run watch` rebuilds the library on change. To try the built package in another app before publishing:
-`npm pack` in `dist/data-grid`, then `npm install path/to/tontonton-data-grid-0.1.0.tgz` there.
+`npm pack` in `dist/data-grid`, then `npm install path/to/tontonton-clarity-grid-w-dnd-0.1.0.tgz` there.
 
 ## Where things are
 

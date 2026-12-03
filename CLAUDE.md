@@ -4,10 +4,10 @@
 
 An Angular workspace (since 2026-12-03) with the reusable grid as an npm library and a demo app:
 
-- `projects/data-grid/`: the library `@tontonton/data-grid`, published **public** on npm
+- `projects/data-grid/`: the library `@tontonton/clarity-grid-w-dnd`, published **public** on npm
   (`publishConfig.access: public`). Built with `@angular/build:ng-packagr` (`npm run build` → `dist/data-grid`).
   Public API in `src/public-api.ts`; code in `src/lib/`.
-- `projects/demo/`: the demo app (`npm start`). It imports `@tontonton/data-grid`, mapped in the root
+- `projects/demo/`: the demo app (`npm start`). It imports `@tontonton/clarity-grid-w-dnd`, mapped in the root
   `tsconfig.json` `paths` to the library **source**, so library edits show live.
 - Prefix is `dg` (user's choice): `<dg-data-grid>`, classes `dg-…`, CSS variables `--dg-…`, cell selectors
   `dg-row-actions` / `dg-content-cell`. The grid's CSS is in `projects/data-grid/src/lib/data-grid.scss` with `ViewEncapsulation.None`,
