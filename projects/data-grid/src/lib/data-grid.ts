@@ -7,6 +7,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   Injector,
@@ -258,6 +259,27 @@ export class DataGrid<T> implements OnInit {
   private readonly injector = inject(Injector);
 
   constructor() {
+    // A new font size changes how wide the columns need to be. Clarity can measure them again in place
+    // (`resize()` clears the widths it set and keeps ones the user dragged); alignCells then updates the
+    // rows. Much faster than re-creating the grid, and the open cog menu stays open. Skips the first run:
+    // the grid measures itself when it first renders.
+    let firstRun = true;
+    effect(() => {
+      this.fontSize();
+      if (firstRun) {
+        firstRun = false;
+        return;
+      }
+      afterNextRender(
+        () => {
+          this.datagrid()?.resize();
+          // Columns may have changed width, moving the cog: keep the open menu next to it.
+          this.columnMenuOverlay()?.overlayRef?.updatePosition();
+        },
+        { injector: this.injector },
+      );
+    });
+
     // appfx-datagrid has no slot for header content, so the cog is rendered in this template and moved
     // into the actions column's header cell. Header cells get re-created (reordering, hiding columns),
     // so watch the grid and move it back whenever it's no longer there.
@@ -307,8 +329,6 @@ export class DataGrid<T> implements OnInit {
     this.liveFontSize.set(size);
     this.fontSize.set(size);
     this.writeStorage(this.fontSizeKey(), size === null ? null : String(size));
-    // The grid re-renders at the new size, which can move the cog: keep the open menu next to it.
-    afterNextRender(() => this.columnMenuOverlay()?.overlayRef?.updatePosition(), { injector: this.injector });
   }
 
   protected toggleColumn(column: ColumnDefinition<T>, visible: boolean): void {

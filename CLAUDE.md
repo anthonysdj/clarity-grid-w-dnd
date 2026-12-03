@@ -67,6 +67,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - **Loading:** appfx's `[loading]` (Clarity's spinner over the rows) only gets `loading && !items.length`.
   Otherwise the host gets `dg-loading`: a `::after` bar on the sticky `.datagrid-header`, dimmed
   non-clickable rows, spinning Refresh icon; reduced motion turns the animations off.
+- **Font size:** the slider changes `--dg-font-size` live; on release (`fontSize` changes) an effect calls appfx's
+  public `resize()` (Clarity clears the widths it set, keeps dragged ones, re-measures). Don't re-create the grid
+  for it (that was the old way: ~2s and it closed the cog menu).
 - **Hiding columns:** set `column.hidden` in place, then set a new array. `trackByColumnId` uses `uid`.
 - **Reorder:** `(columnOrderChange)` returns the grid's own array. Rebinding it avoids a re-render, but a new array is
   needed to change the order.

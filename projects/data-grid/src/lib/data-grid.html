@@ -1,40 +1,33 @@
-<!--
-  Re-created when the font size is set (slider released). Clarity
-  measures column widths when it renders and can't be told to start over, so a new grid is the reliable
-  way to get widths right. Column order, visibility and selection live in this component and are kept.
--->
-@for (size of [fontSize()]; track size) {
-  <appfx-datagrid
-    [gridItems]="items()"
-    [columns]="gridColumns()"
-    (columnOrderChange)="onColumnOrderChange($event)"
-    [trackByGridItemProperty]="trackBy() ?? ''"
-    [selectionType]="selection()"
-    [selectedItems]="selected()"
-    (selectedItemsChange)="selected.set($event)"
-    [rowSelectionMode]="false"
-    [loading]="loading() && !items().length"
-    [layoutModel]="layoutModel"
-    [footerModel]="footerModel"
-    [pageSize]="pageSize()"
-    [pageSizeOptions]="pageSizeOptions()"
-  >
-    @if (refreshButton()) {
-      <!-- appfx projects .custom-footer-content into the footer, after its own footer actions. -->
-      <div class="custom-footer-content footer-actions column-switch-wrapper">
-        <button
-          type="button"
-          class="btn btn-sm column-toggle-action dg-refresh-button"
-          [disabled]="loading()"
-          (click)="refresh.emit()"
-        >
-          <cds-icon shape="refresh" size="14" aria-hidden="true"></cds-icon>
-          Refresh
-        </button>
-      </div>
-    }
-  </appfx-datagrid>
-}
+<appfx-datagrid
+  [gridItems]="items()"
+  [columns]="gridColumns()"
+  (columnOrderChange)="onColumnOrderChange($event)"
+  [trackByGridItemProperty]="trackBy() ?? ''"
+  [selectionType]="selection()"
+  [selectedItems]="selected()"
+  (selectedItemsChange)="selected.set($event)"
+  [rowSelectionMode]="false"
+  [loading]="loading() && !items().length"
+  [layoutModel]="layoutModel"
+  [footerModel]="footerModel"
+  [pageSize]="pageSize()"
+  [pageSizeOptions]="pageSizeOptions()"
+>
+  @if (refreshButton()) {
+    <!-- appfx projects .custom-footer-content into the footer, after its own footer actions. -->
+    <div class="custom-footer-content footer-actions column-switch-wrapper">
+      <button
+        type="button"
+        class="btn btn-sm column-toggle-action dg-refresh-button"
+        [disabled]="loading()"
+        (click)="refresh.emit()"
+      >
+        <cds-icon shape="refresh" size="14" aria-hidden="true"></cds-icon>
+        Refresh
+      </button>
+    </div>
+  }
+</appfx-datagrid>
 
 @if (columnMenu()) {
   <!-- Moved into the actions column's header cell once the grid has rendered (see decorateHeaders). -->
