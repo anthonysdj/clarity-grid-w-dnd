@@ -19,16 +19,12 @@ npm start
 Open http://localhost:4200. The demo imports `@tontonton/clarity-grid-w-dnd`, which `tsconfig.json` maps to the
 library's source, so edits to the library show up live; no library build is needed for the demo.
 
-## Build and publish the library
+## Build the library
 
 ```bash
-npm run build                 # → dist/data-grid
-cd dist/data-grid
-npm publish                   # public: set by publishConfig in projects/data-grid/package.json
+npm run build    # → dist/data-grid
+npm run watch    # rebuild on change
 ```
-
-`npm run watch` rebuilds the library on change. To try the built package in another app before publishing:
-`npm pack` in `dist/data-grid`, then `npm install path/to/tontonton-clarity-grid-w-dnd-0.1.0.tgz` there.
 
 ## Where things are
 
