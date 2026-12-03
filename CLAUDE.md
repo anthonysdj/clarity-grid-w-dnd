@@ -53,11 +53,20 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   header changes, re-measure), and after drag + sort + reset those get out of step: rows drift from the header.
   Fixing individual paths didn't hold (fresh defs, rebuilding the grid: slow). What works: `alignCells()` copies
   each header cell's rendered width onto the body cells as inline `flex: 0 0 Wpx` on every DOM/style mutation
-  (the MutationObserver watches `style` too; writes are guarded by `data-dg-flex` to avoid loops). Cells also
+  (the MutationObserver watches `style` too; writes are guarded by `data-dg-flex` to avoid loops). A
+  ResizeObserver on the host and header cells catches browser resizes: headers flex-grow without any mutation. Cells also
   have `min-width: 0` + `overflow: hidden`.
 - **Reset:** reuses the definitions (fresh objects put Clarity out of step; rebuilding the whole grid took ~2s), restores
   `hidden`, `defaultSortOrder` (appfx's live sort) and `width` (appfx's dragged width), then calls appfx's private
   `rebuildColumnViews` (guarded, falls back to `resize()`): only that clears Clarity's remembered dragged widths.
+- **Row colours (`rowColor`):** appfx's row template is fixed (no row class/style). The actions cell
+  (`RowActionsCell`, in every row) sets `data-dg-row-color` on its `clr-dg-row` in `afterEveryRender` (not ngDoCheck:
+  the cell is created before Clarity projects it into the row, and OnPush skips later checks), so it follows
+  in-place edits and reused rows; `rowColor` therefore also turns the actions column on. data-grid.scss colours
+  every `.datagrid-cell` (plus the sticky actions cell) via `--dg-row-<name>`; selected rows are left alone.
+- **Loading:** appfx's `[loading]` (Clarity's spinner over the rows) only gets `loading && !items.length`.
+  Otherwise the host gets `dg-loading`: a `::after` bar on the sticky `.datagrid-header`, dimmed
+  non-clickable rows, spinning Refresh icon; reduced motion turns the animations off.
 - **Hiding columns:** set `column.hidden` in place, then set a new array. `trackByColumnId` uses `uid`.
 - **Reorder:** `(columnOrderChange)` returns the grid's own array. Rebinding it avoids a re-render, but a new array is
   needed to change the order.

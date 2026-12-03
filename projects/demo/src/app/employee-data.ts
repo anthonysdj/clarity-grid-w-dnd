@@ -11,6 +11,8 @@ export interface Employee {
   salary: number;
   startDate: string;
   status: 'Active' | 'On leave' | 'Inactive';
+  /** False for new rows (every 6th), which the demo tints until they're viewed. */
+  isRead: boolean;
 }
 
 const firstNames = [
@@ -65,6 +67,7 @@ export function generateEmployees(count = 1000): Employee[] {
       salary: 30000 + Math.round(rand() * 150) * 1000,
       startDate: start.toISOString().slice(0, 10),
       status: pick(statuses),
+      isRead: i % 6 !== 0,
     };
   });
 }

@@ -2,6 +2,7 @@ import { A11yModule } from '@angular/cdk/a11y';
 import { CdkConnectedOverlay, ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import {
   afterNextRender,
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -26,17 +27,18 @@ import {
   GridLayoutModel,
 } from '@clr/addons/datagrid';
 import { ClrCheckboxModule } from '@clr/angular/forms/checkbox';
-import { angleIcon, ClarityIcons, ClrIcon, cogIcon, windowCloseIcon } from '@clr/angular/icon';
+import { angleIcon, ClarityIcons, ClrIcon, cogIcon, refreshIcon, windowCloseIcon } from '@clr/angular/icon';
 import { ContentCell, ContentCellConfig, RowActionsCell, RowActionsConfig } from './cells';
 import {
   GridColumn,
   GridColumnState,
   GridRowAction,
   GridRowActionEvent,
+  GridRowColor,
   GridSelection,
 } from './data-grid.types';
 
-ClarityIcons.addIcons(angleIcon, cogIcon, windowCloseIcon);
+ClarityIcons.addIcons(angleIcon, cogIcon, refreshIcon, windowCloseIcon);
 
 /** uid of the sticky right-hand column: row menus, with the column menu (cog) in its header. */
 const ACTIONS_ID = '__actions';
@@ -72,6 +74,9 @@ const ACTIONS_ID = '__actions';
     class: 'dg-data-grid',
     // While the slider moves, liveFontSize changes the text at once; the grid re-renders on release.
     '[style.--dg-font-size]': "liveFontSize() ? liveFontSize() + 'px' : null",
+    // Loading with rows on screen: they stay, dimmed, under a progress bar (data-grid.scss).
+    '[class.dg-loading]': 'loading()',
+    '[attr.aria-busy]': 'loading()',
   },
 })
 export class DataGrid<T> implements OnInit {
@@ -86,8 +91,18 @@ export class DataGrid<T> implements OnInit {
   readonly columns = input<GridColumn<T>[]>([]);
   /** The property that identifies a row, e.g. `'id'`. Keeps selection stable when `items` changes. */
   readonly trackBy = input<keyof T & string>();
-  /** Shows a loading spinner over the rows. */
+  /**
+   * Loading: a progress bar under the header, rows dimmed and not clickable, and the Refresh button
+   * disabled with its icon spinning. With no rows yet, Clarity's spinner instead.
+   */
   readonly loading = input(false);
+  /**
+   * Shows a Refresh button in the footer, which emits `(refresh)`: re-fetch there, with `loading` set
+   * while it runs. The grid doesn't fetch anything itself.
+   */
+  readonly refreshButton = input(false, { transform: booleanAttribute });
+  /** The Refresh button was clicked. */
+  readonly refresh = output<void>();
 
   // ---- Columns -------------------------------------------------------------------------------
 
@@ -104,6 +119,12 @@ export class DataGrid<T> implements OnInit {
   readonly rowActionsLabel = input('Actions');
   /** Names a row for screen readers, e.g. `e => e.name` reads "Actions for Ana Santos". */
   readonly rowLabel = input<(item: T) => string>();
+  /**
+   * Tints rows from their data, e.g. `e => !e.isRead && 'blue'` for new items. Return a `GridRowColor`, or
+   * nothing for the normal background. Checked on every change detection, so it follows changes to the
+   * items (replaced or edited in place). Selected rows keep the selection colour.
+   */
+  readonly rowColor = input<(item: T) => GridRowColor | null | undefined | false>();
   /** Fires when the user picks an entry from a row's menu. */
   readonly rowAction = output<GridRowActionEvent<T>>();
 
@@ -175,7 +196,10 @@ export class DataGrid<T> implements OnInit {
   /** The built-in "Manage Columns" footer button is replaced by the cog in the header. */
   protected readonly footerModel: GridFooterModel = { showFooter: true, hideColumnToggle: true };
 
-  private readonly hasActionsColumn = computed(() => this.columnMenu() || this.rowActions().length > 0);
+  // The actions cell is also what tints its row (appfx has no row hook), so rowColor needs the column too.
+  private readonly hasActionsColumn = computed(
+    () => this.columnMenu() || this.rowActions().length > 0 || !!this.rowColor(),
+  );
 
   /** Built once, so the grid sees the same definition every time. */
   private readonly actionsColumn: ColumnDefinition<T> = {
@@ -190,6 +214,7 @@ export class DataGrid<T> implements OnInit {
       actions: this.rowActions,
       rowLabel: this.rowLabel,
       buttonLabel: this.rowActionsLabel,
+      rowColor: this.rowColor,
       onAction: (action, item) => this.rowAction.emit({ action, item }),
     } satisfies RowActionsConfig<T>,
   };
@@ -249,7 +274,15 @@ export class DataGrid<T> implements OnInit {
         attributes: true,
         attributeFilter: ['style'],
       });
-      destroyRef.onDestroy(() => observer.disconnect());
+      // Size changes without DOM changes: when the grid gets wider (browser resize), Clarity's headers stretch
+      // to fill it (flex-grow), which no mutation reports, so the body cells would keep the old widths.
+      this.resizeObserver = new ResizeObserver(() => this.decorateHeaders());
+      this.resizeObserver.observe(this.host.nativeElement);
+      this.decorateHeaders();
+      destroyRef.onDestroy(() => {
+        observer.disconnect();
+        this.resizeObserver?.disconnect();
+      });
     });
   }
 
@@ -316,6 +349,9 @@ export class DataGrid<T> implements OnInit {
   }
 
   /** Header changes appfx-datagrid has no option for. Runs again whenever the grid's DOM changes. */
+  /** Re-aligns the body when header cells change size (see the constructor). */
+  private resizeObserver?: ResizeObserver;
+
   private decorateHeaders(): void {
     // Real header cells only. While a column is dragged, CDK adds a copy of it to the header row (appfx sets
     // the preview container to 'parent'), as its last cell, plus a placeholder where it was. Counting the
@@ -326,6 +362,23 @@ export class DataGrid<T> implements OnInit {
     this.showFullLabels(headerCells);
     this.placeGridSettings(headerCells);
     this.alignCells(headerCells);
+    this.observeHeaderSizes(headerCells);
+  }
+
+  private observedHeaders = new Set<HTMLElement>();
+
+  /** Header cells are re-created as columns change: watch the current ones, drop the ones that are gone. */
+  private observeHeaderSizes(headerCells: NodeListOf<HTMLElement>): void {
+    const observer = this.resizeObserver;
+    if (!observer) return;
+    const current = new Set(headerCells);
+    for (const cell of this.observedHeaders) {
+      if (!current.has(cell)) observer.unobserve(cell);
+    }
+    for (const cell of current) {
+      if (!this.observedHeaders.has(cell)) observer.observe(cell);
+    }
+    this.observedHeaders = current;
   }
 
   /**

@@ -13,12 +13,26 @@
     [selectedItems]="selected()"
     (selectedItemsChange)="selected.set($event)"
     [rowSelectionMode]="false"
-    [loading]="loading()"
+    [loading]="loading() && !items().length"
     [layoutModel]="layoutModel"
     [footerModel]="footerModel"
     [pageSize]="pageSize()"
     [pageSizeOptions]="pageSizeOptions()"
   >
+    @if (refreshButton()) {
+      <!-- appfx projects .custom-footer-content into the footer, after its own footer actions. -->
+      <div class="custom-footer-content footer-actions column-switch-wrapper">
+        <button
+          type="button"
+          class="btn btn-sm column-toggle-action dg-refresh-button"
+          [disabled]="loading()"
+          (click)="refresh.emit()"
+        >
+          <cds-icon shape="refresh" size="14" aria-hidden="true"></cds-icon>
+          Refresh
+        </button>
+      </div>
+    }
   </appfx-datagrid>
 }
 

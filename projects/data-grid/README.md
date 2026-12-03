@@ -70,11 +70,14 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `rowActions` | `[]` | `GridRowAction[]` for each row's **Actions** menu (no menu without any) |
 | `rowActionsLabel` | `'Actions'` | Text of that menu's button |
 | `rowLabel` | | `item => string` naming a row for screen readers ("Actions for Ana Santos") |
+| `rowColor` | | `item => GridRowColor \| null` tints a row from its data, e.g. `e => !e.isRead && 'blue'`. Colours: `blue` `cyan` `teal` `green` `yellow` `orange` `red` `pink` `purple` `gray` (override with `--dg-row-<name>`). Selected rows keep the selection colour |
 | `(rowAction)` | | `{ action, item }` when a menu entry is picked |
 | `selection` | `'none'` | `'single'` or `'multi'` |
 | `[(selected)]` | `[]` | The selected rows |
 | `pageSize` / `pageSizeOptions` | `25` / `[10, 25, 50, 100]` | |
-| `loading` | `false` | Spinner over the rows |
+| `loading` | `false` | A progress bar under the header; the rows stay, dimmed, until new ones arrive (a spinner when there are none yet). Also disables the Refresh button |
+| `refreshButton` | `false` | Shows a **Refresh** button in the footer. The grid doesn't fetch: handle `(refresh)` and set `loading` while you re-fetch |
+| `(refresh)` | | The Refresh button was clicked |
 | `[(fontSize)]` | `null` | Cell text size in px (headers scale with it); `null` is Clarity's size. Users change it with the slider in the cog menu; saved with `storageKey` |
 
 Public API on the instance (`<dg-data-grid #grid>`): `grid.resetColumns()` and the `grid.columnState()`

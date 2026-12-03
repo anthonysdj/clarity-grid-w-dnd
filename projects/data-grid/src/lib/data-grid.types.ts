@@ -87,6 +87,12 @@ export type GridColumn<T> = {
 /** Pill colours for `GridColumn.tag`. */
 export type GridTagColor = 'blue' | 'cyan' | 'teal' | 'green' | 'yellow' | 'orange' | 'red' | 'pink' | 'purple' | 'gray';
 
+/**
+ * A row tint: the same names as the pills, as pale backgrounds. Override one with its CSS variable,
+ * e.g. `--dg-row-blue: #e3edff` on the grid.
+ */
+export type GridRowColor = GridTagColor;
+
 /** One of several links in a cell: see `GridColumn.link`. */
 export interface GridCellLink {
   text: string;

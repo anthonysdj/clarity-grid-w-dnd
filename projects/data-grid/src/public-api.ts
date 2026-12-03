@@ -9,6 +9,7 @@ export type {
   GridColumnState,
   GridRowAction,
   GridRowActionEvent,
+  GridRowColor,
   GridSelection,
   GridTagColor,
   MailtoFields,

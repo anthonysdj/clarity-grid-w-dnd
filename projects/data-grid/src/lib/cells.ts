@@ -1,8 +1,24 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, OnInit, Signal } from '@angular/core';
+import {
+  afterEveryRender,
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  inject,
+  OnInit,
+  Signal,
+} from '@angular/core';
 import { ColumnDefinition, ColumnRenderer } from '@clr/addons/datagrid';
 import { ClarityIcons, ClrIcon } from '@clr/angular/icon';
 import { ClrDropdownModule } from '@clr/angular/popover/dropdown';
-import { GridCellIcon, GridCellIconInput, GridCellLink, GridRowAction, GridTagColor } from './data-grid.types';
+import {
+  GridCellIcon,
+  GridCellIconInput,
+  GridCellLink,
+  GridRowAction,
+  GridRowColor,
+  GridTagColor,
+} from './data-grid.types';
 
 /*
  * Internal cell renderers. appfx-datagrid creates them with `createComponent` and assigns `item` and
@@ -31,6 +47,8 @@ export interface RowActionsConfig<T> {
   rowLabel: Signal<((item: T) => string) | undefined>;
   /** The button's text. */
   buttonLabel: Signal<string>;
+  /** Tints the row this cell is in. */
+  rowColor: Signal<((item: T) => GridRowColor | null | undefined | false) | undefined>;
 }
 
 /** The sticky actions column: one icon button opening the row's menu. */
@@ -70,6 +88,8 @@ export interface RowActionsConfig<T> {
     }
     /* A small, quiet button that fits the light grid: sentence case, thin border, caret on the right. */
     .row-actions-trigger {
+      /* White, so it stands out on tinted rows (rowColor) as well as plain ones. */
+      --clr-btn-default-outline-bg-color: #fff;
       display: inline-flex;
       align-items: center;
       gap: var(--cds-global-space-3);
@@ -85,8 +105,32 @@ export interface RowActionsConfig<T> {
   `,
 })
 export class RowActionsCell<T> extends CellBase<T> {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  constructor() {
+    super();
+    afterEveryRender({ write: () => this.paintRow() });
+  }
+
   protected get config(): RowActionsConfig<T> {
     return this.column!.columnRendererConfig;
+  }
+
+  /**
+   * appfx-datagrid has no way to style a row, but this cell is in every row and knows its item: it puts
+   * the `rowColor` result on its `clr-dg-row` as `data-dg-row-color` (data-grid.scss does the rest).
+   * After every render, not in a lifecycle hook: appfx creates this cell before Clarity has moved it into
+   * its row, and OnPush can skip later checks. This way it also follows item edits, swapped items (rows
+   * are reused) and a new `rowColor` function.
+   */
+  private paintRow(): void {
+    const row = this.host.nativeElement.closest('clr-dg-row');
+    if (!row || !this.column) return;
+    const color = (this.item && this.config.rowColor()?.(this.item)) || null;
+    if (row.getAttribute('data-dg-row-color') !== color) {
+      if (color) row.setAttribute('data-dg-row-color', color);
+      else row.removeAttribute('data-dg-row-color');
+    }
   }
 
   protected get ariaLabel(): string {

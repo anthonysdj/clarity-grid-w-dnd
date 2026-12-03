@@ -27,6 +27,18 @@
   --dg-text: #1d1f25;
   --dg-muted: #616670;
 
+  /* Row tints for the rowColor input: paler versions of the pill colours. */
+  --dg-row-blue: #eaf1ff;
+  --dg-row-cyan: #e8f7fd;
+  --dg-row-teal: #e4f9f3;
+  --dg-row-green: #e2f5da;
+  --dg-row-yellow: #fff6dc;
+  --dg-row-orange: #fff0e9;
+  --dg-row-red: #ffedf1;
+  --dg-row-pink: #ffedfa;
+  --dg-row-purple: #f5f0ff;
+  --dg-row-gray: #f3f3f3;
+
   /*
    * Sizes all follow the cell text size: the theme's base size, or the slider's (`fontSize`, set inline on
    * the host as --dg-font-size). Ratios are to the 13px base: 18px lines, 32px rows.
@@ -199,6 +211,81 @@
     background-color: var(--clr-datagrid-row-selected-hover-background-color);
   }
 
+  /*
+   * Row tints (rowColor): the actions cell sets data-dg-row-color on its row. Every cell gets the colour,
+   * the sticky actions cell included, so it stays opaque. Hover darkens it a little; selection wins.
+   */
+  @each $color in blue, cyan, teal, green, yellow, orange, red, pink, purple, gray {
+    clr-dg-row[data-dg-row-color='#{$color}'] {
+      --dg-row-tint: var(--dg-row-#{$color});
+    }
+  }
+
+  clr-dg-row[data-dg-row-color]:not(.datagrid-selected) {
+    .datagrid-cell,
+    clr-dg-cell:has(dg-row-actions) {
+      background-color: var(--dg-row-tint);
+    }
+
+    &:hover .datagrid-cell,
+    &:hover clr-dg-cell:has(dg-row-actions) {
+      background-color: color-mix(in srgb, var(--dg-row-tint), #000 4%);
+    }
+  }
+
+  /*
+   * Loading (the host's dg-loading class): a bar slides along the bottom of the sticky header, and the rows
+   * stay on screen, dimmed and not clickable, until the new ones arrive. With no rows yet the grid shows
+   * Clarity's spinner instead (data-grid.html).
+   */
+  .datagrid-header::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0; /* inside: the header clips overflow */
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--dg-accent), transparent) no-repeat;
+    background-size: 40% 100%;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+
+  &.dg-loading .datagrid-header::after {
+    opacity: 1;
+    animation: dg-loading-bar 1.2s ease-in-out infinite;
+  }
+
+  clr-dg-row {
+    transition: opacity 0.2s;
+  }
+
+  &.dg-loading clr-dg-row {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  &.dg-loading .dg-refresh-button cds-icon {
+    animation: dg-spin 0.9s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &.dg-loading .datagrid-header::after {
+      animation: none;
+      background-size: 100% 100%;
+    }
+
+    &.dg-loading .dg-refresh-button cds-icon {
+      animation: none;
+    }
+  }
+
+  /* Footer Refresh button: icon and text side by side. */
+  .dg-refresh-button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--cds-global-space-3);
+  }
+
   /* ---- Look (see the variables at the top) ---- */
 
   .datagrid {
@@ -353,5 +440,21 @@
       margin-left: auto;
       font-variant-numeric: tabular-nums;
     }
+  }
+}
+
+/* Loading animations (global names, so prefixed). Background offsets: 40% wide bar, fully off each side. */
+@keyframes dg-loading-bar {
+  from {
+    background-position: -70% 0;
+  }
+  to {
+    background-position: 170% 0;
+  }
+}
+
+@keyframes dg-spin {
+  to {
+    transform: rotate(360deg);
   }
 }

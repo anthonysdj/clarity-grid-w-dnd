@@ -7,6 +7,7 @@ import {
   GridColumnState,
   GridRowAction,
   GridRowActionEvent,
+  GridRowColor,
   mailto,
 } from '@tontonton/clarity-grid-w-dnd';
 import { Employee, generateEmployees } from '../employee-data';
@@ -30,7 +31,7 @@ const salary = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'US
 export class EmployeesDemo {
   protected readonly employees = signal(generateEmployees(1000));
   protected readonly selected = signal<Employee[]>([]);
-  protected readonly lastAction = signal('');
+  protected readonly loading = signal(false);
 
   protected readonly columns: GridColumn<Employee>[] = [
     { field: 'id', label: 'ID', width: '80px' },
@@ -63,15 +64,32 @@ export class EmployeesDemo {
 
   protected readonly employeeName = (e: Employee) => e.name;
 
+  /** New (unread) employees get a green row. Any field works: return a colour, or nothing. */
+  protected readonly rowColor = (e: Employee): GridRowColor | null => (e.isRead ? null : 'green');
+
+  /** Stands in for a backend call: a short wait, then a fresh list (deleted rows back, all unread again). */
+  protected async reload(): Promise<void> {
+    this.loading.set(true);
+    try {
+      const employees = await new Promise<Employee[]>(resolve =>
+        setTimeout(() => resolve(generateEmployees(1000)), 800),
+      );
+      this.employees.set(employees);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
   protected onRowAction({ action, item }: GridRowActionEvent<Employee>): void {
     if (action === 'delete') {
       this.employees.update(list => list.filter(e => e.id !== item.id));
       this.selected.update(list => list.filter(e => e.id !== item.id));
-      this.lastAction.set(`Deleted ${item.name} (#${item.id})`);
-    } else {
-      this.lastAction.set(`${action === 'view' ? 'View' : 'Edit'} ${item.name} (#${item.id})`);
+    } else if (action === 'view') {
+      // Viewing marks the row as read, which clears its tint.
+      this.employees.update(list => list.map(e => (e.id === item.id ? { ...e, isRead: true } : e)));
     }
   }
+
 
   protected columnOrderText(columns: GridColumnState[]): string {
     return columns

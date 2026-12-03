@@ -3,14 +3,12 @@
   <p cds-text="body">
     Drag a column header left or right to reorder it. Keyboard: focus a header, press <kbd>Space</kbd> to grab it,
     use <kbd>←</kbd>/<kbd>→</kbd> to move it, and <kbd>Space</kbd> again to drop. The order is saved in your browser.
-    Use the cog in the top-right corner of the grid to show or hide columns.
+    Use the cog in the top-right corner of the grid to show or hide columns. New employees have a green row
+    until you <em>View</em> them.
   </p>
 
   <div class="toolbar">
     <span cds-text="secondary"><strong>Column order:</strong> {{ columnOrderText(grid.columnState()) }}</span>
-    @if (lastAction()) {
-      <span cds-text="secondary" role="status"><strong>Last action:</strong> {{ lastAction() }}</span>
-    }
     <button type="button" class="btn btn-sm btn-outline" (click)="grid.resetColumns()">Reset columns</button>
   </div>
 
@@ -25,6 +23,10 @@
     [(selected)]="selected"
     [rowActions]="rowActions"
     [rowLabel]="employeeName"
+    [rowColor]="rowColor"
+    [loading]="loading()"
+    refreshButton
+    (refresh)="reload()"
     (rowAction)="onRowAction($event)"
     [pageSizeOptions]="[25, 50, 100, 250]"
   />
