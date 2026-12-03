@@ -11,6 +11,15 @@
     "drag and drop"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anthonysdj/clarity-grid-w-dnd.git",
+    "directory": "projects/data-grid"
+  },
+  "homepage": "https://github.com/anthonysdj/clarity-grid-w-dnd#readme",
+  "bugs": {
+    "url": "https://github.com/anthonysdj/clarity-grid-w-dnd/issues"
+  },
   "publishConfig": {
     "access": "public"
   },
