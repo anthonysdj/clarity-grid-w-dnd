@@ -1,6 +1,6 @@
 {
   "name": "@tontonton/clarity-grid-w-dnd",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "A ready-made Clarity datagrid for Angular: reorderable, hideable columns, row actions, rich cells and a light spreadsheet look.",
   "keywords": [
     "angular",
