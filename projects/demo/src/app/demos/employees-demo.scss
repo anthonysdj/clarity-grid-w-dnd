@@ -1,0 +1,30 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.page {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--cds-global-space-9);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cds-global-space-6);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cds-global-space-6);
+  flex-wrap: wrap;
+}
+
+/* Takes the rest of the viewport height; the grid scrolls inside it under a fixed header. */
+.grid {
+  flex: 1 1 auto;
+  min-height: 320px;
+}

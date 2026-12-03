@@ -1,0 +1,357 @@
+/*
+ * Unencapsulated (ViewEncapsulation.None): these rules target elements Clarity renders inside
+ * appfx-datagrid. Everything is scoped to the host's `dg-data-grid` class, or to the column menu's own
+ * class (that menu renders in the CDK overlay, outside the host).
+ *
+ * Customise with:
+ *   --dg-base-font-size     cell text size the grid starts at (the slider resets to it); 13px
+ *   --dg-column-max-width   widest a data column gets (longer text wraps); default 20rem
+ *   --dg-actions-shadow     shadow on the sticky actions column
+ *   --dg-line, -header-background, -hover, -selected, -accent, -text, -muted   theme colours
+ */
+
+.dg-data-grid {
+  --dg-column-max-width: 20rem;
+  --dg-actions-shadow: -4px 0 4px -2px rgb(0 0 0 / 8%);
+
+  /*
+   * Look: a light, spreadsheet-style grid (Airtable-like). Thin lines around every cell, a pale grey
+   * header, compact rows, soft blue hover and selection, square corners.
+   */
+  --dg-line: #dde1e3;
+  --dg-header-background: #f5f5f5;
+  --dg-hover: #f7f8fa;
+  --dg-selected: #e8f0fe;
+  --dg-selected-hover: #dbe7fd;
+  --dg-accent: #2d7ff9;
+  --dg-text: #1d1f25;
+  --dg-muted: #616670;
+
+  /*
+   * Sizes all follow the cell text size: the theme's base size, or the slider's (`fontSize`, set inline on
+   * the host as --dg-font-size). Ratios are to the 13px base: 18px lines, 32px rows.
+   *
+   * Header vs body: header text is the same size as the cells but semibold, which reads as a heading
+   * without shouting; the header row is 1.25x a body row (40px vs 32px), enough to stand apart as a band.
+   * Footer text stays a step smaller (12px), as secondary information.
+   */
+  --dg-base-font-size: 13px;
+  --dg-cell-size: var(--dg-font-size, var(--dg-base-font-size));
+  --dg-small-size: calc(var(--dg-cell-size) * 12 / 13);
+  --dg-line-height: calc(var(--dg-cell-size) * 18 / 13);
+  --dg-header-size: var(--dg-cell-size);
+  --dg-header-height: calc(var(--dg-cell-size) * 40 / 13);
+
+  /* Clarity's own variables, so its rules pick the look up too. */
+  --clr-table-bgcolor: #fff;
+  --clr-table-font-color: var(--dg-text);
+  --clr-table-border-color: var(--dg-line);
+  --clr-tablerow-bordercolor: var(--dg-line);
+  --clr-table-header-border-bottom-color: var(--dg-line);
+  --clr-table-footer-border-top-color: var(--dg-line);
+  --clr-table-border-radius: 0;
+  --clr-table-cornercellradius: 0;
+  --clr-thead-bgcolor: var(--dg-header-background);
+  --clr-thead-color: var(--dg-text);
+  --clr-datagrid-row-hover-color: var(--dg-hover);
+  --clr-datagrid-row-selected-background-color: var(--dg-selected);
+  --clr-datagrid-row-selected-hover-background-color: var(--dg-selected-hover);
+  --clr-datagrid-row-selected: var(--dg-text);
+  --clr-datagrid-margin-top: 0;
+  --clr-datagrid-compact-margin-top: 0;
+  /* Full-height lines between header cells (Clarity draws them on the resize handles). */
+  --clr-datagrid-column-separator-height: 100%;
+  --clr-datagrid-column-resize-handler-color: var(--dg-line);
+  --clr-base-typography-font-size-default: var(--dg-cell-size);
+  --clr-base-typography-font-size-caption: var(--dg-small-size);
+  --clr-base-typography-line-height-16: var(--dg-line-height);
+  --clr-table-cell-height: calc(var(--dg-cell-size) * 32 / 13);
+  --clr-table-cell-vertical-padding: calc(var(--dg-cell-size) * 6 / 13);
+  --clr-table-cell-horizontal-padding: calc(var(--dg-cell-size) * 8 / 13);
+
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* The grid fills the host. Give the host a height (or flex: 1 in a flex column) so the rows scroll. */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+
+  appfx-datagrid {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  clr-datagrid {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  /*
+   * Only the rows area (.datagrid) scrolls. The footer is Clarity's sibling of .datagrid, so it stays put at
+   * the bottom as long as the wrappers around them never grow or scroll themselves.
+   */
+  .datagrid-outer-wrapper,
+  .datagrid-inner-wrapper {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .datagrid {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  clr-dg-footer {
+    flex: 0 0 auto;
+  }
+
+  /*
+   * Column sizing. Clarity measures each column's natural width and applies it to the header and cells,
+   * but leaves them free to shrink, so a narrow grid squeezes headers until labels wrap or run into the
+   * sort/filter icons. Columns keep their measured width (the grid scrolls sideways instead), up to a max
+   * width, past which cell text wraps. Header and cells get the same rules so they stay aligned.
+   */
+  .datagrid-row-scrollable > clr-dg-column,
+  .datagrid-scrolling-cells > clr-dg-cell {
+    flex-shrink: 0;
+    max-width: var(--dg-column-max-width);
+    /*
+     * Each row is its own flex container: cells start at the header's measured width and grow to fill the
+     * row. With the default min-width (the content's min-content), a cell whose content is wider than the
+     * header (a pill, a long link) forces its row to share space differently from the header and the other
+     * rows, so the columns drift apart (seen after reordering and then sorting). With min-width 0 every row
+     * lays out the same; content that doesn't fit wraps or is clipped inside its cell instead.
+     */
+    min-width: 0;
+  }
+
+  .datagrid-scrolling-cells > clr-dg-cell {
+    overflow: hidden;
+  }
+
+  /* Header labels stay on one line, so Clarity measures their full width. */
+  .datagrid-column-title {
+    white-space: nowrap;
+    gap: var(--cds-global-space-3);
+  }
+
+  /* Long values (emails, names) wrap within the max width, breaking a long word if they have to. */
+  .datagrid-scrolling-cells > clr-dg-cell {
+    overflow-wrap: anywhere;
+  }
+
+  /* Actions column: header (with the cog) and cells stick to the right edge while scrolling sideways. */
+
+  clr-dg-column.dg-actions-column,
+  clr-dg-cell:has(dg-row-actions) {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    flex: 0 0 auto;
+    box-shadow: var(--dg-actions-shadow);
+    border-left: var(--clr-table-borderwidth, 1px) solid var(--clr-table-border-color);
+  }
+
+  clr-dg-column.dg-actions-column {
+    background-color: var(--clr-thead-bgcolor);
+    padding: 0;
+    justify-content: center;
+
+    .datagrid-column-flex {
+      justify-content: center;
+      align-items: center;
+    }
+
+    /* The visible header is the cog; the column name stays for screen readers. */
+    .datagrid-column-title {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    /* The last column doesn't need a resize handle. */
+    clr-dg-column-separator {
+      display: none;
+    }
+  }
+
+  /* Sticky cells need an opaque background that follows the row's hover/selected state. */
+  clr-dg-cell:has(dg-row-actions) {
+    background-color: var(--clr-table-bgcolor);
+    justify-content: center;
+    align-items: center;
+  }
+
+  .datagrid-row:hover clr-dg-cell:has(dg-row-actions) {
+    background-color: var(--clr-datagrid-row-hover-color);
+  }
+
+  .datagrid-row.datagrid-selected clr-dg-cell:has(dg-row-actions) {
+    background-color: var(--clr-datagrid-row-selected-background-color);
+  }
+
+  .datagrid-row.datagrid-selected:hover clr-dg-cell:has(dg-row-actions) {
+    background-color: var(--clr-datagrid-row-selected-hover-background-color);
+  }
+
+  /* ---- Look (see the variables at the top) ---- */
+
+  .datagrid {
+    border-color: var(--dg-line);
+  }
+
+  /* Cells: set outright as well as through Clarity's variables, which didn't reach them in practice. */
+  .datagrid .datagrid-row .datagrid-cell {
+    font-size: var(--dg-cell-size);
+    line-height: var(--dg-line-height);
+    letter-spacing: 0;
+    color: var(--dg-text);
+    border-right: 1px solid var(--dg-line);
+  }
+
+  .datagrid .datagrid-header .datagrid-column {
+    font-size: var(--dg-header-size);
+    line-height: var(--dg-line-height);
+    font-weight: 600;
+    /* Padding, not a height: Clarity measures the header to size columns, and a set height would skew it. */
+    padding-block: calc((var(--dg-header-height) - var(--dg-line-height)) / 2);
+    letter-spacing: 0;
+    color: var(--dg-text);
+    border-bottom: 1px solid #cfd3d6;
+  }
+
+  /* Sort and filter icons: quiet until used. */
+  .datagrid-header .sort-icon,
+  .datagrid-header .datagrid-filter-toggle cds-icon {
+    color: var(--dg-muted);
+  }
+
+  .datagrid-footer {
+    font-size: var(--dg-small-size);
+    color: var(--dg-muted);
+    background: var(--dg-header-background);
+    border-color: var(--dg-line);
+  }
+
+  /* Links in cells: the accent colour, underlined on hover only. */
+  dg-content-cell a {
+    color: var(--dg-accent);
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  /* The cog, once moved into the actions column's header. */
+  .dg-settings {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .dg-settings-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    min-width: 0;
+    height: var(--cds-global-space-9);
+    padding: 0 var(--cds-global-space-3);
+    overflow: visible;
+  }
+}
+
+/* Column menu popup (rendered in the CDK overlay container, outside the host). */
+.dg-column-menu {
+  /* One inset for every section, so the edges line up all the way down. */
+  --menu-pad-x: 16px;
+  --menu-pad-y: 12px;
+  --menu-divider: #e5e7ea;
+
+  min-width: 16rem;
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--cds-alias-object-container-background, #fff);
+  border: 1px solid var(--cds-alias-object-border-color, #ccc);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+  overflow: hidden;
+
+  /* Link buttons in sentence case, like the rest of the grid. */
+  .btn {
+    margin: 0;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  .dg-column-menu-header,
+  .dg-column-menu-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--menu-pad-y) var(--menu-pad-x);
+  }
+
+  .dg-column-menu-header {
+    /* The close button has its own padding; pull it in so the × lines up with the inset. */
+    padding-right: calc(var(--menu-pad-x) - 8px);
+    font-weight: 600;
+    border-bottom: 1px solid var(--menu-divider);
+  }
+
+  .dg-column-menu-footer {
+    border-top: 1px solid var(--menu-divider);
+  }
+
+  /* Text link buttons ("Select all", "Reset") without their own padding, so their text sits on the inset. */
+  .dg-column-menu-footer .btn-link,
+  .dg-font-size-header .btn-link {
+    padding-inline: 0;
+    min-width: 0;
+  }
+
+  /* Not Clarity's `list-unstyled`: its `ul.list-unstyled:not([cds-list])` rule outranks this padding. */
+  .dg-column-menu-list {
+    margin: 0;
+    list-style: none;
+    overflow: auto;
+    padding: var(--menu-pad-y) var(--menu-pad-x);
+
+    li + li {
+      margin-top: 10px;
+    }
+  }
+
+  .dg-font-size {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: var(--menu-pad-y) var(--menu-pad-x) calc(var(--menu-pad-y) + 4px);
+    border-top: 1px solid var(--menu-divider);
+
+    input[type='range'] {
+      width: 100%;
+      margin: 0;
+      accent-color: var(--cds-alias-object-interaction-background-highlight, #0072a3);
+    }
+  }
+
+  .dg-font-size-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    .dg-font-size-value {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+}

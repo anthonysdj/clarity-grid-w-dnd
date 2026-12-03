@@ -1,0 +1,129 @@
+<!--
+  Re-created when the font size is set (slider released). Clarity
+  measures column widths when it renders and can't be told to start over, so a new grid is the reliable
+  way to get widths right. Column order, visibility and selection live in this component and are kept.
+-->
+@for (size of [fontSize()]; track size) {
+  <appfx-datagrid
+    [gridItems]="items()"
+    [columns]="gridColumns()"
+    (columnOrderChange)="onColumnOrderChange($event)"
+    [trackByGridItemProperty]="trackBy() ?? ''"
+    [selectionType]="selection()"
+    [selectedItems]="selected()"
+    (selectedItemsChange)="selected.set($event)"
+    [rowSelectionMode]="false"
+    [loading]="loading()"
+    [layoutModel]="layoutModel"
+    [footerModel]="footerModel"
+    [pageSize]="pageSize()"
+    [pageSizeOptions]="pageSizeOptions()"
+  >
+  </appfx-datagrid>
+}
+
+@if (columnMenu()) {
+  <!-- Moved into the actions column's header cell once the grid has rendered (see decorateHeaders). -->
+  <div
+    class="dg-settings"
+    #gridSettings
+    (mousedown)="$event.stopPropagation()"
+    (touchstart)="$event.stopPropagation()"
+    (keydown)="stopHeaderKeys($event)"
+  >
+    <button
+      type="button"
+      class="btn btn-sm btn-link btn-icon dg-settings-trigger"
+      cdkOverlayOrigin
+      #trigger="cdkOverlayOrigin"
+      aria-label="Manage columns"
+      title="Manage columns"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="columnMenuOpen()"
+      (click)="columnMenuOpen.set(!columnMenuOpen())"
+    >
+      <cds-icon shape="cog"></cds-icon>
+    </button>
+
+    <ng-template
+      cdkConnectedOverlay
+      [cdkConnectedOverlayOrigin]="trigger"
+      [cdkConnectedOverlayOpen]="columnMenuOpen()"
+      [cdkConnectedOverlayPositions]="columnMenuPositions"
+      [cdkConnectedOverlayHasBackdrop]="true"
+      cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+      (backdropClick)="columnMenuOpen.set(false)"
+      (overlayKeydown)="$event.key === 'Escape' && columnMenuOpen.set(false)"
+      (detach)="columnMenuOpen.set(false)"
+    >
+      <div
+        class="dg-column-menu"
+        role="dialog"
+        aria-label="Manage columns"
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
+      >
+        <div class="dg-column-menu-header">
+          <span role="heading" aria-level="3">Show columns</span>
+          <button
+            type="button"
+            class="btn btn-sm btn-link btn-icon"
+            aria-label="Close"
+            cdkFocusInitial
+            (click)="columnMenuOpen.set(false)"
+          >
+            <cds-icon shape="window-close"></cds-icon>
+          </button>
+        </div>
+        <ul class="dg-column-menu-list">
+          @for (column of managedColumns(); track column.uid) {
+            <li>
+              <clr-checkbox-wrapper>
+                <input
+                  type="checkbox"
+                  clrCheckbox
+                  [checked]="!column.hidden"
+                  [disabled]="column.hideable === false || (!column.hidden && visibleCount() === 1)"
+                  (change)="toggleColumn(column, $any($event.target).checked)"
+                />
+                <label>{{ labelOf(column) }}</label>
+              </clr-checkbox-wrapper>
+            </li>
+          }
+        </ul>
+        <div class="dg-font-size">
+          <div class="dg-font-size-header">
+            <span aria-hidden="true">Font size</span>
+            <span class="dg-font-size-value">{{ liveFontSize() ?? defaultFontSize() }}px</span>
+            <button
+              type="button"
+              class="btn btn-sm btn-link"
+              [disabled]="liveFontSize() === null"
+              aria-label="Reset font size"
+              (click)="commitFontSize(null)"
+            >
+              Reset
+            </button>
+          </div>
+          <input
+            #fontSizeInput
+            type="range"
+            aria-label="Font size"
+            [attr.aria-valuetext]="(liveFontSize() ?? defaultFontSize()) + ' pixels'"
+            [min]="fontSizeMin"
+            [max]="fontSizeMax"
+            step="1"
+            [value]="liveFontSize() ?? defaultFontSize()"
+            (input)="liveFontSize.set(+fontSizeInput.value)"
+            (change)="commitFontSize(+fontSizeInput.value)"
+          />
+        </div>
+        <div class="dg-column-menu-footer">
+          <button type="button" class="btn btn-sm btn-link" [disabled]="allVisible()" (click)="showAllColumns()">
+            Select all
+          </button>
+        </div>
+      </div>
+    </ng-template>
+  </div>
+}

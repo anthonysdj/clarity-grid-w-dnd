@@ -1,0 +1,104 @@
+<div class="examples">
+  <section class="example">
+    <h2 cds-text="section">1. The minimum</h2>
+    <p cds-text="body">
+      Rows and columns, nothing else. You still get sorting, filtering, paging, drag-to-reorder and the cog
+      column menu. Headers come from the field names.
+    </p>
+    <dg-data-grid style="height: 320px" [items]="basicProducts" [columns]="basicColumns" />
+    <div class="code">
+      <pre><code>{{ basicCode.html }}</code></pre>
+      <pre><code>{{ basicCode.ts }}</code></pre>
+    </div>
+  </section>
+
+  <section class="example">
+    <h2 cds-text="section">2. Formatting, row actions and selection</h2>
+    <p cds-text="body">
+      <code>format</code> changes what a cell shows (sorting still uses the raw value). <code>Category</code> starts
+      hidden; show it from the cog. Each row's <strong>Actions</strong> menu reports through <code>(rowAction)</code>.
+      The column order is saved, so reload the page to see it kept.
+    </p>
+    <dg-data-grid
+      style="height: 360px"
+      [items]="products()"
+      [columns]="richColumns"
+      trackBy="sku"
+      storageKey="examples-products-grid"
+      selection="single"
+      [(selected)]="picked"
+      [rowActions]="rowActions"
+      [rowLabel]="productName"
+      (rowAction)="onAction($event)"
+    />
+    <p cds-text="secondary" role="status" class="status">
+      <span><strong>Selected:</strong> {{ picked()[0]?.name ?? 'nothing' }}</span>
+      <span><strong>Last action:</strong> {{ lastAction() || 'none yet' }}</span>
+    </p>
+    <div class="code">
+      <pre><code>{{ richCode.html }}</code></pre>
+      <pre><code>{{ richCode.ts }}</code></pre>
+    </div>
+  </section>
+
+  <section class="example">
+    <h2 cds-text="section">3. Read-only and compact</h2>
+    <p cds-text="body">
+      No cog and no row menus, so there's no actions column. Five rows a page, and price can't be sorted.
+    </p>
+    <dg-data-grid
+      style="height: 300px"
+      [items]="plainProducts"
+      [columns]="plainColumns"
+      [columnMenu]="false"
+      [pageSize]="5"
+      [pageSizeOptions]="[5, 10]"
+    />
+    <div class="code">
+      <pre><code>{{ plainCode.html }}</code></pre>
+      <pre><code>{{ plainCode.ts }}</code></pre>
+    </div>
+  </section>
+
+  <section class="example">
+    <h2 cds-text="section">4. Links, icons and multi-line cells</h2>
+    <p cds-text="body">
+      <code>link</code> turns the text into a link: the email opens your mail client with cc, subject and body
+      filled in (<code>mailto()</code>). <code>Contacts</code> has several addresses, each its own link. The location opens a map in a new tab. <code>icon</code> puts a
+      Clarity icon before the text; it can depend on the value. <code>subtext</code> adds lines under the text.
+    </p>
+    <dg-data-grid style="height: 420px" [items]="people" [columns]="contentColumns" trackBy="id" />
+    <div class="code">
+      <pre><code>{{ contentCode.html }}</code></pre>
+      <pre><code>{{ contentCode.ts }}</code></pre>
+    </div>
+  </section>
+
+  <section class="example">
+    <h2 cds-text="section">5. Several emails in one cell</h2>
+    <p cds-text="body">
+      <code>Members</code> is an array of addresses, each its own link. <code>Email everyone</code> is one link
+      to all of them, with the cc list and subject filled in. <code>CC</code> comes as a comma-separated string,
+      split into links. Rows grow to fit; <code>Support escalations</code> has no cc, so that cell is empty.
+    </p>
+    <dg-data-grid style="height: 420px" [items]="mailingLists" [columns]="emailColumns" trackBy="name" />
+    <div class="code">
+      <pre><code>{{ emailCode.html }}</code></pre>
+      <pre><code>{{ emailCode.ts }}</code></pre>
+    </div>
+  </section>
+
+  <section class="example">
+    <h2 cds-text="section">6. A column with several email fields</h2>
+    <p cds-text="body">
+      Each customer has up to four email fields (work, personal, billing, support). <code>Emails</code> shows
+      them all in one column, each a labelled link, and leaves out the empty ones, using
+      <code>mailtoLinks()</code>. <code>Email all</code> opens one email to every address on the row.
+    </p>
+    <dg-data-grid style="height: 420px" [items]="customers" [columns]="customerColumns" trackBy="company" />
+    <div class="code">
+      <pre><code>{{ customerCode.html }}</code></pre>
+      <pre><code>{{ customerCode.ts }}</code></pre>
+    </div>
+  </section>
+</div>
