@@ -29,7 +29,7 @@ import {
 } from '@clr/addons/datagrid';
 import { ClrCheckboxModule } from '@clr/angular/forms/checkbox';
 import { angleIcon, ClarityIcons, ClrIcon, cogIcon, refreshIcon, windowCloseIcon } from '@clr/angular/icon';
-import { ContentCell, ContentCellConfig, RowActionsCell, RowActionsConfig } from './cells';
+import { ContentCell, ContentCellConfig, resolveIcon, RowActionsCell, RowActionsConfig } from './cells';
 import {
   GridColumn,
   GridColumnState,
@@ -115,7 +115,7 @@ export class DataGrid<T> implements OnInit {
   // ---- Rows ----------------------------------------------------------------------------------
 
   /** Entries for each row's Actions menu. Without any, rows have no menu. */
-  readonly rowActions = input<GridRowAction[]>([]);
+  readonly rowActions = input<GridRowAction<T>[]>([]);
   /** Text of each row's menu button. */
   readonly rowActionsLabel = input('Actions');
   /** Names a row for screen readers, e.g. `e => e.name` reads "Actions for Ana Santos". */
@@ -202,6 +202,11 @@ export class DataGrid<T> implements OnInit {
     () => this.columnMenu() || this.rowActions().length > 0 || !!this.rowColor(),
   );
 
+  /** The row menu's entries with icons resolved once (not per row). */
+  private readonly rowActionViews = computed(() =>
+    this.rowActions().map(action => ({ ...action, iconView: resolveIcon(action.icon) })),
+  );
+
   /** Built once, so the grid sees the same definition every time. */
   private readonly actionsColumn: ColumnDefinition<T> = {
     uid: ACTIONS_ID,
@@ -212,11 +217,14 @@ export class DataGrid<T> implements OnInit {
     width: '112px',
     columnRenderer: RowActionsCell,
     columnRendererConfig: {
-      actions: this.rowActions,
+      actions: this.rowActionViews,
       rowLabel: this.rowLabel,
       buttonLabel: this.rowActionsLabel,
       rowColor: this.rowColor,
-      onAction: (action, item) => this.rowAction.emit({ action, item }),
+      onAction: (action, item) => {
+        action.run?.(item);
+        this.rowAction.emit({ action: action.id ?? action.label, item });
+      },
     } satisfies RowActionsConfig<T>,
   };
 

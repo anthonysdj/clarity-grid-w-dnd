@@ -40,9 +40,12 @@ abstract class CellBase<T> implements ColumnRenderer<T> {
   }
 }
 
+export type RowActionView<T> = GridRowAction<T> & { iconView: ContentView['icon'] };
+
 export interface RowActionsConfig<T> {
-  actions: Signal<GridRowAction[]>;
-  onAction: (action: string, item: T) => void;
+  /** The menu entries, with their icons resolved (and registered) once. */
+  actions: Signal<RowActionView<T>[]>;
+  onAction: (action: GridRowAction<T>, item: T) => void;
   /** Names the row for screen readers ("Actions for Ana Santos"). */
   rowLabel: Signal<((item: T) => string) | undefined>;
   /** The button's text. */
@@ -69,11 +72,20 @@ export interface RowActionsConfig<T> {
           <cds-icon shape="angle" direction="down" size="12" aria-hidden="true"></cds-icon>
         </button>
         <clr-dropdown-menu *clrIfOpen clrPosition="bottom-right">
-          @for (action of config.actions(); track action.id) {
+          @for (action of config.actions(); track $index) {
             @if (action.separatorBefore) {
               <div class="dropdown-divider" role="separator"></div>
             }
-            <button type="button" clrDropdownItem (click)="config.onAction(action.id, item)">
+            <button type="button" class="row-action-item" clrDropdownItem (click)="config.onAction(action, item)">
+              @if (action.iconView; as icon) {
+                <cds-icon
+                  [shape]="icon.name"
+                  [status]="icon.status!"
+                  [solid]="icon.solid"
+                  size="16"
+                  aria-hidden="true"
+                ></cds-icon>
+              }
               {{ action.label }}
             </button>
           }
@@ -85,6 +97,12 @@ export interface RowActionsConfig<T> {
     :host {
       display: flex;
       justify-content: center;
+    }
+    /* Menu entries: icon, then label. */
+    .row-action-item {
+      display: flex;
+      align-items: center;
+      gap: var(--cds-global-space-4);
     }
     /* A small, quiet button that fits the light grid: sentence case, thin border, caret on the right. */
     .row-actions-trigger {
@@ -152,7 +170,7 @@ export interface ContentCellConfig<T> {
 }
 
 /** What one cell shows, worked out once per item (not on every change detection). */
-interface ContentView {
+export interface ContentView {
   text: string;
   /** Empty: just `text`. Otherwise one line each, in place of `text`: a link where there's an `href`. */
   lines: { text: string; href?: string; label?: string; external: boolean }[];
@@ -187,7 +205,7 @@ function isAllowedHref(href: string): boolean {
 /** Icon names already registered by this file, so `ClarityIcons.addIcons` runs once per icon. */
 const registeredIcons = new Set<string>();
 
-function resolveIcon(input: GridCellIconInput | null | undefined): ContentView['icon'] {
+export function resolveIcon(input: GridCellIconInput | null | undefined): ContentView['icon'] {
   if (!input) return null;
   const icon: GridCellIcon = typeof input === 'string' || Array.isArray(input) ? { shape: input } : input;
   let name: string;

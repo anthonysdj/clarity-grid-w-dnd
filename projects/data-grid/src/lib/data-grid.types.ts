@@ -115,10 +115,18 @@ export interface GridCellIcon {
 export type GridCellIconInput = string | IconShapeTuple | GridCellIcon;
 
 /** An entry in each row's Actions menu. */
-export interface GridRowAction {
-  /** What `(rowAction)` reports, e.g. `'edit'`. */
-  id: string;
+/**
+ * An entry in each row's Actions menu. Give it a `run` function (called with the row's item), or listen
+ * to `(rowAction)` on the grid, or both.
+ */
+export interface GridRowAction<T = any> {
   label: string;
+  /** Called with the row's item when the entry is picked. */
+  run?: (item: T) => void;
+  /** An icon before the label: a Clarity icon (`pencilIcon`, registered for you) or a registered name. */
+  icon?: GridCellIconInput;
+  /** What `(rowAction)` reports, e.g. `'edit'`. Defaults to the label. */
+  id?: string;
   /** Draw a divider above this entry. */
   separatorBefore?: boolean;
 }

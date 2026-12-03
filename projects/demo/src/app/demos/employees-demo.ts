@@ -1,12 +1,11 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
-import { envelopeIcon, userIcon } from '@clr/angular/icon';
+import { envelopeIcon, eyeIcon, pencilIcon, trashIcon, userIcon } from '@clr/angular/icon';
 import {
   DataGrid,
   GridTagColor,
   GridColumn,
   GridColumnState,
   GridRowAction,
-  GridRowActionEvent,
   GridRowColor,
   mailto,
 } from '@tontonton/clarity-grid-w-dnd';
@@ -56,11 +55,22 @@ export class EmployeesDemo {
     { field: 'status', tag: status => STATUS_COLORS[status] },
   ];
 
-  protected readonly rowActions: GridRowAction[] = [
-    { id: 'view', label: 'View' },
-    { id: 'edit', label: 'Edit' },
-    { id: 'delete', label: 'Delete', separatorBefore: true },
+  /** Each entry has its own label, icon and function, called with the row's employee. */
+  protected readonly rowActions: GridRowAction<Employee>[] = [
+    { label: 'View', icon: eyeIcon, run: e => this.markRead(e) },
+    { label: 'Edit', icon: pencilIcon, run: e => alert(`Edit ${e.name}`) },
+    { label: 'Delete', icon: trashIcon, separatorBefore: true, run: e => this.remove(e) },
   ];
+
+  /** Viewing marks the row as read, which clears its tint. */
+  private markRead(employee: Employee): void {
+    this.employees.update(list => list.map(e => (e.id === employee.id ? { ...e, isRead: true } : e)));
+  }
+
+  private remove(employee: Employee): void {
+    this.employees.update(list => list.filter(e => e.id !== employee.id));
+    this.selected.update(list => list.filter(e => e.id !== employee.id));
+  }
 
   protected readonly employeeName = (e: Employee) => e.name;
 
@@ -80,15 +90,6 @@ export class EmployeesDemo {
     }
   }
 
-  protected onRowAction({ action, item }: GridRowActionEvent<Employee>): void {
-    if (action === 'delete') {
-      this.employees.update(list => list.filter(e => e.id !== item.id));
-      this.selected.update(list => list.filter(e => e.id !== item.id));
-    } else if (action === 'view') {
-      // Viewing marks the row as read, which clears its tint.
-      this.employees.update(list => list.map(e => (e.id === item.id ? { ...e, isRead: true } : e)));
-    }
-  }
 
 
   protected columnOrderText(columns: GridColumnState[]): string {

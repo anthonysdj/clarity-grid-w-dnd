@@ -20,7 +20,8 @@ Add `node_modules/@clr/ui/clr-ui.min.css` to `styles` in `angular.json`, then:
 ## Use
 
 ```ts
-import { DataGrid, GridColumn, GridRowAction, GridRowActionEvent } from '@tontonton/clarity-grid-w-dnd';
+import { pencilIcon, trashIcon } from '@clr/angular/icon';
+import { DataGrid, GridColumn, GridRowAction } from '@tontonton/clarity-grid-w-dnd';
 
 @Component({
   imports: [DataGrid],
@@ -32,7 +33,6 @@ import { DataGrid, GridColumn, GridRowAction, GridRowActionEvent } from '@tonton
       trackBy="id"
       storageKey="employee-grid"
       [rowActions]="rowActions"
-      (rowAction)="onRowAction($event)"
     />
   `,
 })
@@ -46,12 +46,11 @@ export class EmployeesPage {
     { field: 'salary', format: v => `$${v.toLocaleString()}` },
   ];
 
-  rowActions: GridRowAction[] = [
-    { id: 'edit', label: 'Edit' },
-    { id: 'delete', label: 'Delete', separatorBefore: true },
+  // Each row's Actions menu: a label, an optional icon, and a function called with that row.
+  rowActions: GridRowAction<Employee>[] = [
+    { label: 'Edit', icon: pencilIcon, run: e => this.edit(e) },
+    { label: 'Delete', icon: trashIcon, separatorBefore: true, run: e => this.delete(e) },
   ];
-
-  onRowAction({ action, item }: GridRowActionEvent<Employee>) { /* ... */ }
 }
 ```
 
@@ -67,11 +66,11 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `trackBy` | | Property that identifies a row, e.g. `'id'` |
 | `storageKey` | | Save the user's column order in localStorage under this key |
 | `columnMenu` | `true` | Show the cog that hides and shows columns |
-| `rowActions` | `[]` | `GridRowAction[]` for each row's **Actions** menu (no menu without any) |
+| `rowActions` | `[]` | `GridRowAction<T>[]` for each row's **Actions** menu (no menu without any): `{ label, run?, icon?, id?, separatorBefore? }`. `run(item)` is called with the row; `icon` is a Clarity icon (`pencilIcon`) or a registered name |
 | `rowActionsLabel` | `'Actions'` | Text of that menu's button |
 | `rowLabel` | | `item => string` naming a row for screen readers ("Actions for Ana Santos") |
 | `rowColor` | | `item => GridRowColor \| null` tints a row from its data, e.g. `e => !e.isRead && 'blue'`. Colours: `blue` `cyan` `teal` `green` `yellow` `orange` `red` `pink` `purple` `gray` (override with `--dg-row-<name>`). Selected rows keep the selection colour |
-| `(rowAction)` | | `{ action, item }` when a menu entry is picked |
+| `(rowAction)` | | `{ action, item }` when a menu entry is picked (`action` is its `id`, or its label). An alternative to `run` |
 | `selection` | `'none'` | `'single'` or `'multi'` |
 | `[(selected)]` | `[]` | The selected rows |
 | `pageSize` / `pageSizeOptions` | `25` / `[10, 25, 50, 100]` | |
