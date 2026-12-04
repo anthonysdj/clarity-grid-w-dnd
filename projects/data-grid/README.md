@@ -107,11 +107,19 @@ What it searches, in every column (shown or hidden), or just `[fields]`:
   Each is searchable as `2026-06-03`, `Jun 3, 2026`, `June 3, 2026`, `3 Jun 2026`, `6/3/2026` and the user's
   own format, so `jun 2026`, `june 3` or `2026-06` all find it, even when the data holds a raw timestamp.
 
+**Calendar:** clicking in the search box brings up a small calendar button floating just under the box, near where
+you clicked (typing, Escape or a click elsewhere hides it). It opens a month calendar in its place; from the
+keyboard, **Alt+↓** in the box opens it. Click a day to add it as a keyword, or **All of June 2026** in the footer
+to add the whole month (**Today** picks today). The month and year in the header open grids to jump to (picking a
+year goes on to its months); arrow keys move around every grid. Picks are kept as `2026-06-03` / `2026-06`, which
+match exactly (a typed "jun 3" also matches "Jun 13"), and show as "Jun 3, 2026" / "Jun 2026" on the chip.
+`[datePicker]="false"` turns the calendar off.
+
 A keyword's words must all be in the same column: `jun 2026` matches a date in June 2026, not "Jun" in a name
 plus 2026 somewhere else. Case and accents don't matter. The keywords are saved with the grid's settings
 (typed text isn't), and the search combines with the pills and the team member filter.
 
-Also: `placeholder`, `morePlaceholder` (once there are keywords), `label` (for screen readers), `hint`,
+Also: `placeholder`, `morePlaceholder` (once there are keywords), `label` (for screen readers), `hint`, `datePicker`,
 `debounce` (ms, default 150) and `[(keywords)]`.
 
 ## Filter pills

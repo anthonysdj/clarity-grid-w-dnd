@@ -69,6 +69,13 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   keyword chip; all keywords AND; a keyword's words must all be in one column. Index per row/column: raw values
   (recursive), shown text (format/link/each/subtext), and dates in several written forms (Date, ISO, ms timestamps,
   s timestamps in date-named fields), so "jun 2026" finds a raw timestamp. Saves keywords (not typed text).
+  Calendar button (`date-picker.ts`, own small calendar, not Clarity's datepicker) adds ISO keywords `2026-06-03` /
+  `2026-06` (exact: "jun 3" would also hit "Jun 13"); chips show them as "Jun 3, 2026" / "Jun 2026". UX (user's call, after two tries): a click in the search box floats
+  a round calendar *button* (`.dg-date-fab`, own overlay, no backdrop) under the box at the pointer's x (box origin
+  + offsetX); typing/Escape/outside click hides it. The button opens the calendar in its place (focus trapped,
+  backdrop). Keyboard: Alt+Down in the box. No calendar button inside the box any more.
+  Header: ‹ [June ▾] [2026 ▾] ›: views days / months (3×4) / years (12, ‹ › page by 12); a year goes on to its
+  months, a month to its days. Whole month = footer "All of June 2026" (next to Today).
   Demo: `updatedAt` (ms) shown via `format`, `dueDate` (ISO string).
 - Toolbar filters share one internal grid API: `setToolbarFilter(key, fn)` (all must pass → `shownItems`),
   `setToolbarState(key, picks)` (saved as `toolbar: { pills, members }`, kept by Reset), `rowsWithout(key)` (what a

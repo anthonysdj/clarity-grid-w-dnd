@@ -1342,3 +1342,198 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     padding: 6px var(--menu-pad-x);
   }
 }
+
+/* The search's floating calendar button, in the overlay just under the box after a click in it. */
+.dg-date-fab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid #cfd3d6;
+  border-radius: 50%;
+  background: #fff;
+  color: #2d7ff9;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+  cursor: pointer;
+  animation: dg-fab-in 0.12s ease-out;
+
+  &:hover {
+    background: #f2f6fe;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #2d7ff9;
+    outline-offset: 2px;
+  }
+
+  &[cds-theme~='dark'] {
+    border-color: #3b414b;
+    background: #2e333b;
+    color: #7aaeff;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 45%);
+
+    &:hover {
+      background: #363c45;
+    }
+  }
+}
+
+@keyframes dg-fab-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dg-date-fab {
+    animation: none;
+  }
+}
+
+/* The search's calendar, in the overlay: shares the cog menu's panel look (.dg-column-menu). */
+.dg-date-menu {
+  min-width: 0;
+  width: 16.5rem;
+  padding: 10px 12px 4px;
+  font-size: 13px;
+
+  .dg-date-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+
+  .dg-date-nav,
+  .dg-date-month,
+  .dg-date-year,
+  .dg-date-cell,
+  .dg-date-day {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      background: color-mix(in srgb, var(--menu-background), #000 7%);
+    }
+
+    &:focus-visible {
+      outline: 2px solid #2d7ff9;
+      outline-offset: -2px;
+    }
+  }
+
+  &[cds-theme~='dark'] {
+    .dg-date-nav,
+    .dg-date-month,
+    .dg-date-year,
+    .dg-date-cell,
+    .dg-date-day {
+      &:hover {
+        background: color-mix(in srgb, var(--menu-background), #fff 8%);
+      }
+    }
+  }
+
+  .dg-date-nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+  }
+
+  .dg-date-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .dg-date-month,
+  .dg-date-year,
+  .dg-date-range {
+    padding: 4px 6px;
+    font-weight: 600;
+  }
+
+  .dg-date-month,
+  .dg-date-year {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* The month and year grids: three columns, the one on show filled, this month/year outlined. */
+  .dg-date-cells {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    padding: 4px 0;
+  }
+
+  .dg-date-cell {
+    height: 40px;
+    font-variant-numeric: tabular-nums;
+
+    &[aria-pressed='true'] {
+      background: #2d7ff9;
+      color: #fff;
+
+      &:hover {
+        background: #1f6fe5;
+      }
+    }
+  }
+
+  .dg-date-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+  }
+
+  .dg-date-weekday {
+    padding: 4px 0;
+    color: #616670;
+    font-size: 11px;
+    text-align: center;
+  }
+
+  &[cds-theme~='dark'] .dg-date-weekday {
+    color: #a3aab5;
+  }
+
+  .dg-date-day {
+    height: 30px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .dg-date-today {
+    box-shadow: inset 0 0 0 1px #2d7ff9;
+    font-weight: 600;
+  }
+
+  .dg-date-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 6px;
+    padding-top: 4px;
+    border-top: 1px solid var(--menu-divider);
+
+    .btn-link {
+      padding-inline: 0;
+      min-width: 0;
+    }
+  }
+}
