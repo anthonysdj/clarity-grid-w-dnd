@@ -168,6 +168,13 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   the browser fires "ResizeObserver loop completed with undelivered notifications", which Angular's global error
   listener shows as an ERROR (seen when picking a team member changed the toolbar's width).
 
+## Tests
+
+`npm test` = `ng test data-grid` (Vitest + jsdom via `@angular/build:unit-test`, buildTarget the ng-packagr build;
+`projects/data-grid/tsconfig.spec.json`). Specs: `data-grid.spec.ts` (saving with a memory store; polyfills
+ResizeObserver/matchMedia), `grid-storage.spec.ts`, `grid-search.spec.ts` (helpers exported, not public API),
+`filter-pills.spec.ts` (fake DataGrid provider). Important scenarios only (user's request). `npm run test:demo` for the demo.
+
 ## Environment
 
 The Claude sandbox here has **no Node/npm**, and its headless Chrome is missing `libnspr4.so`, so it can't build, test

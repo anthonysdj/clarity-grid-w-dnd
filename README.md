@@ -29,7 +29,12 @@ library's source, so edits to the library show up live; no library build is need
 ```bash
 npm run build    # → dist/data-grid
 npm run watch    # rebuild on change
+npm test         # the library's unit tests (Vitest, jsdom)
 ```
+
+The tests (`projects/data-grid/src/lib/*.spec.ts`) cover what matters most: saved settings (nothing written
+while loading, auto and manual save, Reset all), reading saved entries, search matching (dates included) and
+the filter pills' rules and counts.
 
 ## Where things are
 

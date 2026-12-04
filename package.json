@@ -9,7 +9,8 @@
     "build": "ng build data-grid",
     "build:demo": "ng build demo",
     "watch": "ng build data-grid --watch --configuration development",
-    "test": "ng test demo"
+    "test": "ng test data-grid --watch=false",
+    "test:demo": "ng test demo"
   },
   "private": true,
   "packageManager": "npm@10.9.9",

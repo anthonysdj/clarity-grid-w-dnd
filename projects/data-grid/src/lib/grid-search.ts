@@ -28,7 +28,7 @@ const chipDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric
 const chipMonth = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' });
 
 /** Lower case, accents removed, spaces collapsed: "Émile  Zola" → "emile zola". */
-function normalize(text: string): string {
+export function normalize(text: string): string {
   return text
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
@@ -45,7 +45,7 @@ const DATE_FIELD = /(date|time|stamp|_at|At)$/;
  * The value as a date, when it is one: a `Date`, an ISO string (`2026-06-03`, `2026-06-03T14:30:00Z`), a
  * timestamp in milliseconds (years 2001–2099), or in seconds when the field is named like a date.
  */
-function asDate(value: unknown, field: string): Date | null {
+export function asDate(value: unknown, field: string): Date | null {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
   if (typeof value === 'string') {
     const m = ISO_DATE.exec(value.trim());
@@ -80,7 +80,7 @@ function dateTexts(date: Date): string[] {
 }
 
 /** Every bit of text in a value: plain values, dates in several forms, arrays and objects (a few levels). */
-function collect(value: unknown, field: string, out: string[], depth = 0): void {
+export function collect(value: unknown, field: string, out: string[], depth = 0): void {
   if (value === null || value === undefined || depth > 3) return;
   const date = asDate(value, field);
   if (date) {
@@ -126,7 +126,7 @@ function shownTexts<T>(column: GridColumn<T>, item: T, value: unknown, out: stri
 }
 
 /** A keyword matches a field when every word of it is in that field: "jun 2026" in "Jun 3, 2026". */
-function matchesTerm(fields: string[], words: string[]): boolean {
+export function matchesTerm(fields: string[], words: string[]): boolean {
   return fields.some(text => words.every(word => text.includes(word)));
 }
 
