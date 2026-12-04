@@ -24,7 +24,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   (`layoutModel.stretchToParentHeight`, and the page fills the viewport). The wrappers don't scroll; only `.datagrid` does.
 - The footer "Manage Columns" button is turned off (`footerModel.hideColumnToggle`). It's replaced by a **cog** in a
   **toolbar above the grid** (top right, with **Refresh** when `refreshButton`), which opens a CDK-overlay menu: show/hide
-  and reorder columns, font size ("Select all"; you can't hide the last visible column; "Reset columns", enabled by `isCustomized()`). Moved there from the actions
+  and reorder columns, font size ("Select all"; you can't hide the last visible column; "Reset all", enabled by `canReset()`). Moved there from the actions
   column header (2026-12-04, user's request) so a grid without row actions has no actions column at all.
 - The actions column exists only with `rowActions`; its header reads "Actions". It sticks to the right
   (`position: sticky; right: 0`, plus `margin-left: auto` so it sits at the right edge when the columns don't fill
@@ -34,17 +34,31 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `--dg-column-max-width` (20rem), and longer cell text wraps (`overflow-wrap: anywhere`).
 - Saved settings (user's choice, 2026-12-04): with a `storageKey`, one JSON entry (`SavedGridState` in
   `grid-storage.ts`) holds order, hidden columns, dragged widths, sort, filter text and font size. Key = optional
-  app-wide prefix (`provideDataGridStorage({ prefix, storage })`, demo: `'dg-demo:'`, saved to the fake server) + `storageKey` (demo:
+  app-wide prefix (`provideDataGridStorage({ prefix, storage })`, demo: `'dg-demo:'`, saved to the mock API) + `storageKey` (demo:
   `tasks-grid`). Explicit key per grid, not derived from the URL. Old formats (bare order array, separate
   `-font-size` entry) are still read.
 - Server storage (user's app saves uiSettings via a context API, Redis): `provideDataGridStorage` also takes a factory
   (`() => ({ storage: inject(Svc) })`). The storage stays synchronous (`DataGridStore`): the app preloads at startup
   (`provideAppInitializer`), keeps settings in memory, debounces a PUT, flushes on `pagehide` with `keepalive`.
-  README has the example. The demo uses a fake in-memory backend (`fake-backend.ts`, user's request: memory only,
-  so a reload starts empty) via `server-grid-storage.ts`; the Tasks page shows what the fake server holds.
+  README has the example. The demo saves to a mock Node server (`server/mock-api.mjs`, no deps, in memory: survives
+  reloads, not restarts; user's request, replacing the in-browser fake) via `context-api.ts` (fetch) and
+  `server-grid-storage.ts` (also flushes on `pagehide` with keepalive). `npm start` = `server/start.mjs` (API +
+  `ng serve demo`); the dev server proxies `/api` to 127.0.0.1:3000 (`projects/demo/proxy.conf.json`).
+  `npm run start:ui` = demo only, `npm run api` = API only. The Tasks page shows what the server holds.
   Server must take the user from the session, not the payload (the fake ignores `userLoginName`).
+- `saveMode` (user's request): `'auto'` (default) or `'manual'` (demo Tasks). Every change calls `saveState()`,
+  which in manual only sets `unsavedChanges` from `pendingChange()` (state / null = remove / undefined = nothing);
+  the toolbar **Save** button (only with manual + storageKey) and public `save()` write it.
+- Reset all (user's request, 2026-12-04): `reset()` = columns (`restoreDefaultColumns`) + font size + toolbar
+  filters + page size + page; keeps `extraState`. `resetColumns()` stays public (columns only).
+- Paging saved (`pageSize` if ≠ input, `page` if > 1): appfx's `pageSizeChange` only echoes its input, so the grid
+  subscribes to Clarity's pager (`datagrid.clrDatagridPagination.page.change/sizeChange`) after first render.
+  `[pageSize]` binds `currentPageSize`. A saved page waits in `pendingPage` until rows exist, then setTimeout
+  (Clarity clamps past-the-end itself); saveState uses `pendingPage` meanwhile so load doesn't overwrite it.
 - Saving: appfx keeps width/sort/filter on the column definitions; `(columnResize|SortOrderChange|FilterChange)`
-  → `scheduleSave()` in a microtask (appfx emits the sort *before* updating `defaultSortOrder`). Restoring sets
+  → `scheduleSave()` in a microtask (appfx emits the sort *before* updating `defaultSortOrder`).
+  `saveState()` writes only on a real change (user's bug: it saved during load): skips when the JSON equals the
+  stored entry, or when nothing is stored and it equals `defaultStateText()` (default columns, empty toolbar picks). Restoring sets
   those fields in `buildColumns()` before the first render.
 
 - Look: Airtable-like (user's request): thin lines on every cell, pale grey header, 13px cells, compact rows,
@@ -53,14 +67,14 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - Toolbar content (2026-12-04): `<div dgToolbar>` (directive `DataGridToolbar`, found by `contentChild`) is projected
   on the left of the toolbar; `.dg-pill` buttons (tag colours, `aria-pressed`) are styled for it. The app filters
   and counts (demo: Type/Status pills on Tasks); the grid only hosts. `[(extraState)]` (any JSON) is saved in the
-  grid's entry as `extra`, restored in ngOnInit, kept by Reset columns: that's how the status pick is remembered.
+  grid's entry as `extra`, restored in ngOnInit, kept by Reset all: that's how the status pick is remembered.
 - Filter pills (2026-12-04, user's choices): `<dg-filter-pills [filters]>` (filter-pills.ts) inside the grid,
   projected into the toolbar (`hostDirectives: [DataGridToolbar]`, `ng-content select="[dgToolbar], dg-filter-pills"`).
   One labelled group per field; OR within a group, AND across groups; faceted counts (other groups' picks only).
   Rows are in the browser (user's app), so the grid filters.
-- Toolbar layout: `<dg-search>` has its own slot first (`.dg-toolbar-search`). When search + filters + buttons don't fit
-  on one line (measured widths, not layout, so no flip-flop), `dg-toolbar-stacked`: search + Refresh/cog on top,
-  filters on their own line below (user's request). Then, if still too wide:
+- Toolbar layout: `<dg-search>` has its own slot first (`.dg-toolbar-search`). With a search and filters
+  (`.dg-toolbar-content` in the row), always `dg-toolbar-stacked` (user's choice, 2026-12-04; it used to stack only
+  when too wide): search + Refresh/cog on top, filters + total on their own line below. Then, if still too wide:
 - The filter row never wraps (user's bug report, narrow screens): `.dg-toolbar-start` (filters) scrolls sideways,
   Refresh + cog stay right; `container-type: inline-size` on `.dg-toolbar` lets Refresh drop its label under 640px.
   Cut-off edges fade partly (mask; user tried a shadow and went back to a fainter fade): `dg-more-start/end` set from
@@ -68,7 +82,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - Search (2026-12-04): `<dg-search>` (grid-search.ts), first in the toolbar. Live typing (debounced) + Enter keeps a
   keyword chip; all keywords AND; a keyword's words must all be in one column. Index per row/column: raw values
   (recursive), shown text (format/link/each/subtext), and dates in several written forms (Date, ISO, ms timestamps,
-  s timestamps in date-named fields), so "jun 2026" finds a raw timestamp. Saves keywords (not typed text).
+  s timestamps in date-named fields), so "jun 2026" finds a raw timestamp. Saves `{ keywords, text }` (text = debounced typed; old array form still read).
   Calendar button (`date-picker.ts`, own small calendar, not Clarity's datepicker) adds ISO keywords `2026-06-03` /
   `2026-06` (exact: "jun 3" would also hit "Jun 13"); chips show them as "Jun 3, 2026" / "Jun 2026". UX (user's call, after two tries): a click in the search box floats
   a round calendar *button* (`.dg-date-fab`, own overlay, no backdrop) under the box at the pointer's x (box origin
@@ -78,8 +92,10 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   months, a month to its days. Whole month = footer "All of June 2026" (next to Today).
   Demo: `updatedAt` (ms) shown via `format`, `dueDate` (ISO string).
 - Toolbar filters share one internal grid API: `setToolbarFilter(key, fn)` (all must pass → `shownItems`),
-  `setToolbarState(key, picks)` (saved as `toolbar: { pills, members }`, kept by Reset), `rowsWithout(key)` (what a
-  filter counts on, so counts follow the other filters). The grid shows "Showing X of Y" (`filterTotalLabel`).
+  `setToolbarState(key, picks)` (saved as `toolbar: { pills, members, search }`, cleared by Reset all via `toolbarResets` counter each filter watches), `rowsWithout(key)` (what a
+  filter counts on, so counts follow the other filters). The grid shows "Showing X of Y" (`filterTotalLabel`)
+  pinned at the right of the filter line (`.dg-toolbar-filters` wraps the scrolling row + total; user's choice), in a fixed-width slot (hidden sizer = label(total,
+  total), tabular-nums) always shown (also N of N, user's choice) while `toolbarFilterCount` > 0 (filters ++ in ngOnInit, -- on destroy): no shift.
   Each filter takes its saved picks in ngOnInit (the grid's ngOnInit ran first) and its effect waits for that
   (`ready`). Not generic: Angular would infer T from `field` and fail.
 - Team member filter (2026-12-04): `<dg-member-filter [fields]>` (member-filter.ts). Placed in the toolbar after the
@@ -146,7 +162,8 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - **Public signals vs required inputs:** a parent can read `grid.columnState()` (via `#grid`) earlier in its template
   than the grid's own input bindings, i.e. before inputs are set. Anything a public signal reads must not be an
   `input.required` (NG0950), which is why `columns` defaults to `[]`.
-- Register icons with `ClarityIcons.addIcons(...)` from `@clr/angular/icon`.
+- Register icons with `ClarityIcons.addIcons(...)` from `@clr/angular/icon`. Bind a changing `shape`/`direction` as inputs
+  (`[shape]`), never `[attr.shape]`: ClrIcon doesn't see attribute changes and shows its animated "unknown" dots.
 - **ResizeObserver callbacks never change layout directly:** defer to `requestAnimationFrame` (coalesced). Otherwise
   the browser fires "ResizeObserver loop completed with undelivered notifications", which Angular's global error
   listener shows as an ERROR (seen when picking a team member changed the toolbar's width).

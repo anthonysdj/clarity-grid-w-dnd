@@ -13,7 +13,7 @@ import {
   mailto,
   MemberFilter,
 } from '@tontonton/clarity-grid-w-dnd';
-import { FakeContextApi } from '../fake-backend';
+import { ContextApi } from '../context-api';
 import { generateTasks, Task } from '../task-data';
 
 const TYPE_COLORS: Record<string, GridTagColor> = {
@@ -48,8 +48,8 @@ export class TasksDemo {
   protected readonly selected = signal<Task[]>([]);
   protected readonly loading = signal(false);
 
-  /** The fake server's stored settings, shown under the grid so you can see what gets saved. */
-  private readonly api = inject(FakeContextApi);
+  /** The settings as saved on the mock server, shown under the grid so you can see what gets saved. */
+  private readonly api = inject(ContextApi);
   protected readonly saves = this.api.saves;
   protected readonly serverRecord = computed(() => {
     const record = Object.values(this.api.records())[0];

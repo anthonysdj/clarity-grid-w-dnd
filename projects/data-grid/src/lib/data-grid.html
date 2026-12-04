@@ -2,24 +2,56 @@
   Toolbar above the grid: the app's content on the left, Refresh and the column settings on the right.
   Here rather than in a column, so a grid without row actions has no actions column at all.
 -->
-@if (refreshButton() || columnMenu() || toolbarContent()) {
+@if (refreshButton() || columnMenu() || toolbarContent() || showSaveButton()) {
   <div class="dg-toolbar">
     <!--
-      The search first. When everything doesn't fit on one line, the toolbar takes two (dg-toolbar-stacked):
-      search with Refresh and the cog on top, the filters below.
+      The search first. With a search, the toolbar always takes two lines (dg-toolbar-stacked): search with
+      Refresh and the cog on top, the filters and their total below.
     -->
     <div class="dg-toolbar-search" #toolbarSearch><ng-content select="dg-search" /></div>
-    <!-- The app's other toolbar content (<div dgToolbar>, <dg-filter-pills>, <dg-member-filter>). -->
-    <!-- It scrolls sideways if it still doesn't fit; each edge with more to see fades a little. -->
-    <div class="dg-toolbar-start" #toolbarStart>
-      <ng-content select="[dgToolbar], dg-filter-pills, dg-member-filter" />
-      <span class="dg-filter-total" role="status">
-        @if (toolbarFiltering()) {
-          {{ filterTotalLabel()(shownItems().length, items().length) }}
-        }
-      </span>
+    <!--
+      The filters, then "Showing X of Y" pinned at the right. Only the filters (<div dgToolbar>,
+      <dg-filter-pills>, <dg-member-filter>) scroll sideways if they don't fit; each edge with more to see fades
+      a little.
+    -->
+    <div class="dg-toolbar-filters">
+      <div class="dg-toolbar-start" #toolbarStart>
+        <ng-content select="[dgToolbar], dg-filter-pills, dg-member-filter" />
+      </div>
+      <!--
+        "Showing X of Y" at the right end, whenever the grid has toolbar filters (also "1000 of 1000" with
+        nothing picked). As wide as its widest text, so the numbers changing don't move anything.
+      -->
+      @if (toolbarFilterCount() > 0) {
+        <span class="dg-filter-total">
+          <span class="dg-filter-total-sizer" aria-hidden="true">{{ filterTotalSizer() }}</span>
+          <span class="dg-filter-total-text" role="status">
+            {{ filterTotalLabel()(shownItems().length, items().length) }}
+          </span>
+        </span>
+      }
     </div>
     <div class="dg-toolbar-actions">
+      @if (showSaveButton()) {
+        <!--
+          Manual save mode: the settings are stored only from here. With unsaved changes, a note says so
+          next to the button; once saved, the button shows a check.
+        -->
+        @if (unsavedChanges()) {
+          <span class="dg-unsaved-note" role="status">Unsaved changes</span>
+        }
+        <button
+          type="button"
+          class="btn btn-sm btn-link dg-save-button"
+          [class.dg-unsaved]="unsavedChanges()"
+          [disabled]="!unsavedChanges()"
+          [title]="unsavedChanges() ? 'Save these settings for next time' : 'Settings saved'"
+          (click)="save()"
+        >
+          <cds-icon [shape]="unsavedChanges() ? 'floppy' : 'check'" size="14" aria-hidden="true"></cds-icon>
+          <span class="dg-refresh-label">{{ unsavedChanges() ? 'Save' : 'Saved' }}</span>
+        </button>
+      }
       @if (refreshButton()) {
         <button
           type="button"
@@ -146,11 +178,11 @@
               <button
                 type="button"
                 class="btn btn-sm btn-link"
-                title="Default column order, visibility, widths, sort and filters"
-                [disabled]="!isCustomized()"
-                (click)="resetColumns()"
+                title="Columns, font size, filters, search and paging back to the defaults"
+                [disabled]="!canReset()"
+                (click)="reset()"
               >
-                Reset columns
+                Reset all
               </button>
             </div>
           </div>
@@ -175,7 +207,7 @@
   [loading]="loading() && !items().length"
   [layoutModel]="layoutModel"
   [footerModel]="footerModel"
-  [pageSize]="pageSize()"
+  [pageSize]="currentPageSize()"
   [pageSizeOptions]="pageSizeOptions()"
 >
 </appfx-datagrid>

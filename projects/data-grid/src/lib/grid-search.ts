@@ -344,24 +344,43 @@ export class GridSearch implements OnInit {
       if (!this.ready()) return;
       const filter = this.rowFilter();
       const keywords = this.keywords();
+      // The typed text once typing pauses (what filters), not every keystroke.
+      const text = this.typed().trim();
       untracked(() => {
         this.grid.setToolbarFilter(this.key(), filter);
-        // Only the kept keywords are saved, not half-typed text.
-        this.grid.setToolbarState(this.key(), keywords.length ? keywords : undefined);
+        this.grid.setToolbarState(this.key(), keywords.length || text ? { keywords, text } : undefined);
+      });
+    });
+    // The grid's "Reset all": nothing picked. (Only resets after this filter was created.)
+    let resets = this.grid.toolbarResets();
+    effect(() => {
+      const count = this.grid.toolbarResets();
+      if (count === resets) return;
+      resets = count;
+      untracked(() => {
+        this.keywords.set([]);
+          this.setText('');
       });
     });
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.timer);
       this.grid.setToolbarFilter(this.key(), null);
       this.grid.setToolbarState(this.key(), undefined);
+      this.grid.toolbarFilterCount.update(n => n - 1);
     });
   }
 
   ngOnInit(): void {
-    const saved = this.grid.toolbarState()[this.key()];
-    if (Array.isArray(saved) && !this.keywords().length) {
-      this.keywords.set(saved.filter((k): k is string => typeof k === 'string' && !!k.trim()));
+    // The grid keeps room for its "Showing X of Y" while there are toolbar filters.
+    this.grid.toolbarFilterCount.update(n => n + 1);
+    // Saved as { keywords, text }; older versions saved the keywords alone, as an array.
+    const saved = this.grid.toolbarState()[this.key()] as { keywords?: unknown; text?: unknown } | unknown[] | undefined;
+    const keywords = Array.isArray(saved) ? saved : saved?.keywords;
+    if (Array.isArray(keywords) && !this.keywords().length) {
+      this.keywords.set(keywords.filter((k): k is string => typeof k === 'string' && !!k.trim()));
     }
+    const text = Array.isArray(saved) ? undefined : saved?.text;
+    if (typeof text === 'string' && text && !this.text()) this.setText(text);
     this.ready.set(true);
   }
 

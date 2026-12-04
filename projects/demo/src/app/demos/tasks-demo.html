@@ -10,8 +10,10 @@
     in each (test-instance + In Progress, say). <em>Team member</em> shows the rows assigned to the people you pick
     (search by name or email). <em>Search</em> looks through every column as you type; press <kbd>Enter</kbd> to
     keep a keyword and add another (each narrows the rows). Dates are found however they're written: try
-    <em>jun 2026</em>. Counts follow your picks, and all of it is saved: here to a fake server in memory (below),
-    so switching to <em>Examples</em> and back keeps it, and a reload starts fresh.
+    <em>jun 2026</em>. Counts follow your picks, and all of it can be saved: press <strong>Save</strong>
+    at the top right of the grid (this grid uses <code>saveMode="manual"</code>), and it goes to a mock server
+    (<code>server/mock-api.mjs</code>, below) that keeps it in memory: a reload brings back what you saved,
+    restarting <code>npm start</code> starts fresh.
   </p>
 
   <div class="toolbar">
@@ -25,6 +27,7 @@
     [columns]="columns"
     trackBy="id"
     storageKey="tasks-grid"
+    saveMode="manual"
     selection="multi"
     [(selected)]="selected"
     [rowActions]="rowActions"
@@ -43,7 +46,7 @@
 
   <details class="server">
     <summary cds-text="secondary">
-      Saved on the fake server ({{ saves() }} {{ saves() === 1 ? 'save' : 'saves' }}, in memory)
+      Saved on the mock server ({{ saves() }} {{ saves() === 1 ? 'save' : 'saves' }} from this page, in memory)
     </summary>
     <pre><code>{{ serverRecord() || 'Nothing yet: move, sort, filter or pick something.' }}</code></pre>
   </details>

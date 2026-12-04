@@ -16,6 +16,11 @@ npm install
 npm start
 ```
 
+`npm start` runs the demo's dev server and a mock settings API (`server/mock-api.mjs`, plain Node, port 3000;
+the dev server proxies `/api` to it). The grid settings are saved there, in memory: they survive page reloads
+and are gone when you stop `npm start`. `npm run start:ui` runs the demo alone (settings then aren't saved), and
+`npm run api` the mock API alone.
+
 Open http://localhost:4200. The demo imports `@tontonton/clarity-grid-w-dnd`, which `tsconfig.json` maps to the
 library's source, so edits to the library show up live; no library build is needed for the demo.
 
@@ -38,4 +43,6 @@ npm run watch    # rebuild on change
 | `projects/data-grid/package.json`, `ng-package.json` | Package name, version, peer dependencies; build output |
 | `projects/demo/src/app/app.ts` | Demo shell with two tabs: **Tasks demo** and **Examples** (`#examples`) |
 | `projects/demo/src/app/demos/` | The task demo and the examples page |
+| `server/mock-api.mjs`, `server/start.mjs` | The demo's mock settings API (in memory), and `npm start`, which runs it with the dev server |
+| `projects/demo/src/app/context-api.ts`, `server-grid-storage.ts` | The demo's client for it, and the grid storage that loads and saves through it |
 | `angular.json` | Both projects; the demo loads `@clr/ui/clr-ui.min.css` in `styles` |

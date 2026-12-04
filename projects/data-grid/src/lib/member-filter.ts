@@ -348,13 +348,26 @@ export class MemberFilter implements OnInit {
         this.grid.setToolbarState(this.key(), picked.length ? picked : undefined);
       });
     });
+    // The grid's "Reset all": nothing picked. (Only resets after this filter was created.)
+    let resets = this.grid.toolbarResets();
+    effect(() => {
+      const count = this.grid.toolbarResets();
+      if (count === resets) return;
+      resets = count;
+      untracked(() => {
+        this.selected.set([]);
+      });
+    });
     inject(DestroyRef).onDestroy(() => {
       this.grid.setToolbarFilter(this.key(), null);
       this.grid.setToolbarState(this.key(), undefined);
+      this.grid.toolbarFilterCount.update(n => n - 1);
     });
   }
 
   ngOnInit(): void {
+    // The grid keeps room for its "Showing X of Y" while there are toolbar filters.
+    this.grid.toolbarFilterCount.update(n => n + 1);
     // The grid restored its saved settings first (it comes before this in the template): take the saved
     // picks, unless the app set some itself.
     const saved = this.grid.toolbarState()[this.key()];

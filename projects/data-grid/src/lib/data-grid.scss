@@ -55,6 +55,8 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   --dg-tag-green: #d1f7c4;
   --dg-tag-yellow: #ffeab6;
   --dg-tag-orange: #fee2d5;
+  /* The "Unsaved changes" note by the Save button. */
+  --dg-unsaved: #c25400;
   --dg-tag-red: #ffdce5;
   --dg-tag-pink: #ffdaf6;
   --dg-tag-purple: #ede2fe;
@@ -317,11 +319,27 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     }
   }
 
-  /* Footer Refresh button: icon and text side by side. */
-  .dg-refresh-button {
+  /* Toolbar Refresh and Save buttons: icon and text side by side. */
+  .dg-refresh-button,
+  .dg-save-button {
     display: inline-flex;
     align-items: center;
     gap: var(--cds-global-space-3);
+  }
+
+  /*
+   * Manual save mode. With unsaved changes: an amber "Unsaved changes" note, then Save (no fill, like
+   * Refresh, but bold). Saved: the button greys out with a check.
+   */
+  .dg-unsaved-note {
+    color: var(--dg-unsaved);
+    font-size: var(--dg-small-size);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .dg-save-button.dg-unsaved {
+    font-weight: 600;
   }
 
   /* ---- Look (see the variables at the top) ---- */
@@ -418,8 +436,8 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   }
 
   /*
-   * Two lines, when one isn't enough (set from data-grid.ts): search with Refresh and the cog on top, the
-   * filters on a line of their own below (scrolling sideways only if they still don't fit).
+   * Two lines, whenever there's a search and filters (set from data-grid.ts): search with Refresh and the cog
+   * on top, the filters and their total on a line of their own below (scrolling sideways if they don't fit).
    */
   .dg-toolbar.dg-toolbar-stacked {
     flex-wrap: wrap;
@@ -433,10 +451,19 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
       order: 1;
     }
 
-    .dg-toolbar-start {
+    .dg-toolbar-filters {
       order: 2;
       flex: 1 1 100%;
     }
+  }
+
+  /* The filter row, then the total at the right end. */
+  .dg-toolbar-filters {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: var(--dg-divider-space);
+    min-width: 0;
   }
 
   .dg-toolbar-start {
@@ -588,14 +615,27 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     font-weight: 600;
   }
 
+  /*
+   * "Showing X of Y", pinned at the right of the filters' line. The visible text and a hidden copy of its widest form share one grid
+   * cell, so the slot keeps that width (digits are all one width: tabular-nums) and the row doesn't resize.
+   */
   .dg-filter-total {
+    display: inline-grid;
+    flex: 0 0 auto;
+    justify-items: end;
+    margin-left: auto;
     color: var(--dg-muted);
     font-size: var(--dg-cell-size);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 
-    &:empty {
-      display: none;
+    > * {
+      grid-area: 1 / 1;
     }
+  }
+
+  .dg-filter-total-sizer {
+    visibility: hidden;
   }
 
   /* Between two toolbar filters (pills, team member), the same divider as between pill groups. */
@@ -612,7 +652,8 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     display: flex;
     align-items: center;
     gap: var(--cds-global-space-2);
-    width: 18rem;
+    /* Override with --dg-search-width on the grid. Never wider than the toolbar (narrow screens). */
+    width: var(--dg-search-width, 26rem);
     max-width: 100%;
     box-sizing: border-box;
     height: calc(var(--dg-cell-size) * 28 / 13);
@@ -844,6 +885,7 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   --dg-tag-green: #3b6634;
   --dg-tag-yellow: #6b5a24;
   --dg-tag-orange: #6e4a33;
+  --dg-unsaved: #f5a35b;
   --dg-tag-red: #703645;
   --dg-tag-pink: #6b3660;
   --dg-tag-purple: #523f80;

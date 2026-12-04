@@ -61,7 +61,7 @@ type View = 'days' | 'months' | 'years';
             {{ name() }}
             <cds-icon
               shape="angle"
-              [attr.direction]="mode() === 'months' ? 'up' : 'down'"
+              [direction]="mode() === 'months' ? 'up' : 'down'"
               size="10"
               aria-hidden="true"
             ></cds-icon>
@@ -77,7 +77,7 @@ type View = 'days' | 'months' | 'years';
           {{ year() }}
           <cds-icon
             shape="angle"
-            [attr.direction]="mode() === 'years' ? 'up' : 'down'"
+            [direction]="mode() === 'years' ? 'up' : 'down'"
             size="10"
             aria-hidden="true"
           ></cds-icon>

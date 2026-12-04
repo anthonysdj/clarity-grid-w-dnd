@@ -1,3 +1,4 @@
+import type { Observable } from 'rxjs';
 import { A11yModule } from '@angular/cdk/a11y';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { CdkConnectedOverlay, ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
@@ -33,10 +34,12 @@ import {
 import { ClrCheckboxModule } from '@clr/angular/forms/checkbox';
 import {
   angleIcon,
+  checkIcon,
   ClarityIcons,
   ClrIcon,
   cogIcon,
   dragHandleIcon,
+  floppyIcon,
   refreshIcon,
   windowCloseIcon,
 } from '@clr/angular/icon';
@@ -53,7 +56,15 @@ import {
   GridTheme,
 } from './data-grid.types';
 
-ClarityIcons.addIcons(angleIcon, cogIcon, dragHandleIcon, refreshIcon, windowCloseIcon);
+ClarityIcons.addIcons(
+  angleIcon,
+  checkIcon,
+  cogIcon,
+  dragHandleIcon,
+  floppyIcon,
+  refreshIcon,
+  windowCloseIcon,
+);
 
 /** uid of the sticky right-hand column: row menus, with the column menu (cog) in its header. */
 const ACTIONS_ID = '__actions';
@@ -138,6 +149,15 @@ export class DataGrid<T> implements OnInit {
    * nothing is saved. Storage and an app-wide key prefix are set with `provideDataGridStorage()`.
    */
   readonly storageKey = input<string>();
+  /**
+   * When the settings are stored: `'auto'` on every change, or `'manual'` only when the user presses the
+   * toolbar's **Save** button (or the app calls `save()`). Changes apply right away either way; in manual mode
+   * a reload goes back to the last saved settings.
+   */
+  readonly saveMode = input<'auto' | 'manual'>('auto');
+  /** Manual save mode: whether the settings differ from the stored ones. Enables the Save button. */
+  readonly unsavedChanges = signal(false);
+  protected readonly showSaveButton = computed(() => this.saveMode() === 'manual' && !!this.storageKey());
   /** Show the cog that lets the user show and hide columns. */
   readonly columnMenu = input(true);
 
@@ -175,11 +195,11 @@ export class DataGrid<T> implements OnInit {
   /**
    * Your own value, saved and restored with the grid's settings (needs a `storageKey`), e.g. the status
    * filter picked in the toolbar: `[(extraState)]="filters"`. Anything JSON can hold. Restored when the
-   * grid starts; "Reset columns" leaves it alone.
+   * grid starts; "Reset all" leaves it alone (it's the app's).
    */
   readonly extraState = model<any>(undefined);
 
-  /** The total shown while a toolbar filter (pills, team member) is in use, e.g. for another language. */
+  /** The total shown with toolbar filters (search, pills, team member), e.g. for another language. */
   readonly filterTotalLabel = input<(shown: number, total: number) => string>(
     (shown, total) => `Showing ${shown} of ${total}`,
   );
@@ -217,7 +237,17 @@ export class DataGrid<T> implements OnInit {
   /** The rows the grid renders: `items`, less any the toolbar filters leave out. */
   protected readonly shownItems = computed(() => this.rowsWithout(''));
   /** Whether a toolbar filter is in use: then the toolbar shows "Showing X of Y". */
-  protected readonly toolbarFiltering = computed(() => Object.keys(this.toolbarRowFilters()).length > 0);
+  /** @internal Counts "Reset all"s: toolbar filters watch it and clear their picks. */
+  readonly toolbarResets = signal(0);
+  /** @internal How many toolbar filters (search, pills, team member) the grid has, picked or not. */
+  readonly toolbarFilterCount = signal(0);
+  /**
+   * The text that sizes the "Showing X of Y" slot: its widest form (every row shown), so the slot keeps one
+   * width as the numbers change and doesn't shift the toolbar.
+   */
+  protected readonly filterTotalSizer = computed(() =>
+    this.filterTotalLabel()(this.items().length, this.items().length),
+  );
 
   /**
    * Leave it unset to follow the app: the grid uses the nearest Clarity `cds-theme` attribute above it
@@ -234,8 +264,15 @@ export class DataGrid<T> implements OnInit {
 
   // ---- Paging --------------------------------------------------------------------------------
 
+  /** Rows per page to start with. The user can pick another (saved with a `storageKey`). */
   readonly pageSize = input(25);
   readonly pageSizeOptions = input<number[]>([10, 25, 50, 100]);
+  /** Rows per page as the user has it: `pageSize`, the saved one, or what they picked in the footer. */
+  protected readonly currentPageSize = linkedSignal(() => this.pageSize());
+  /** The page on show, from 1 (Clarity's pager reports it). */
+  private readonly currentPage = signal(1);
+  /** A saved page to go to once there are rows to page through (0: none). */
+  private pendingPage = 0;
 
   // ---- Public state --------------------------------------------------------------------------
 
@@ -251,6 +288,8 @@ export class DataGrid<T> implements OnInit {
     if (saved !== undefined && saved >= this.fontSizeMin && saved <= this.fontSizeMax) this.fontSize.set(saved);
     if (state?.extra !== undefined) this.extraState.set(state.extra);
     if (state?.toolbar) this.toolbarState.set(state.toolbar);
+    if (state?.pageSize) this.currentPageSize.set(state.pageSize);
+    if (state?.page && state.page > 1) this.pendingPage = state.page;
   }
 
   /**
@@ -262,10 +301,22 @@ export class DataGrid<T> implements OnInit {
   }
 
   /**
-   * Whether the columns differ from the defaults (order, visibility, widths, sort, filters): enables the
-   * cog menu's "Reset columns". A method, not a computed: appfx changes widths, sort and filters on the
-   * definitions in place, outside any signal; the menu re-checks it whenever it renders.
+   * Whether anything differs from the defaults: the columns (order, visibility, widths, sort, filters), the
+   * font size, the toolbar filters' picks, rows per page or the page. Enables the cog menu's "Reset all".
+   * A method, not a computed: appfx changes widths, sort and filters on the definitions in place, outside
+   * any signal; the menu re-checks it whenever it renders.
    */
+  protected canReset(): boolean {
+    return (
+      this.isCustomized() ||
+      this.fontSize() !== null ||
+      !isEmptyPick(this.toolbarState()) ||
+      this.currentPageSize() !== this.pageSize() ||
+      this.currentPage() > 1
+    );
+  }
+
+  /** Whether the columns differ from the defaults. */
   protected isCustomized(): boolean {
     const defaults = this.columns().map(toDefinition);
     const managed = this.managedColumns();
@@ -285,10 +336,39 @@ export class DataGrid<T> implements OnInit {
   }
 
   /**
-   * Back to the default column order, visibility, widths, sort and filters, and forget the saved ones.
-   * The font size is kept (the cog menu's slider has its own Reset).
+   * The cog menu's "Reset all": the columns (see resetColumns), the font size, the toolbar filters (search,
+   * pills, team member), rows per page and the page all back to the defaults, and the saved settings
+   * forgotten. The app's own `extraState` is kept.
+   */
+  reset(): void {
+    this.restoreDefaultColumns();
+    this.liveFontSize.set(null);
+    this.fontSize.set(null);
+    // The filters clear their picks (and row tests) in their effects; the saved picks go now, so this saves
+    // once, as the defaults (which removes the entry).
+    this.toolbarResets.update(n => n + 1);
+    this.toolbarState.set({});
+    this.pendingPage = 0;
+    this.currentPageSize.set(this.pageSize());
+    this.currentPage.set(1);
+    // Once the page size is bound (it can move the page), back to the first page.
+    setTimeout(() => this.goToPage(1));
+    this.saveState();
+    afterNextRender(() => this.remeasureColumns(), { injector: this.injector });
+  }
+
+  /**
+   * Back to the default column order, visibility, widths, sort and filters, and save that. The font size,
+   * the toolbar filters and paging are kept (Reset all does those too).
    */
   resetColumns(): void {
+    this.restoreDefaultColumns();
+    this.saveState();
+    // Once the new order and sort are rendered, measure the columns from scratch.
+    afterNextRender(() => this.remeasureColumns(), { injector: this.injector });
+  }
+
+  private restoreDefaultColumns(): void {
     // Reuse the definitions the grid already holds: put them back in the default order with the default
     // visibility, like a drag does. Fresh definition objects (or a whole new grid) leave Clarity's
     // per-column state out of step, so rows stop lining up with the header, or are slow to rebuild.
@@ -307,17 +387,41 @@ export class DataGrid<T> implements OnInit {
         return existing;
       }),
     );
-    // Keep what isn't about columns: the font size, the toolbar filters and the app's own state.
-    const kept: SavedGridState = { version: 1 };
-    const fontSize = this.fontSize();
-    if (fontSize !== null) kept.fontSize = fontSize;
-    const extra = this.extraState();
-    if (extra !== undefined) kept.extra = extra;
-    const toolbar = this.toolbarState();
-    if (Object.keys(toolbar).length) kept.toolbar = toolbar;
-    this.writeState(Object.keys(kept).length > 1 ? kept : null);
-    // Once the new order and sort are rendered, measure the columns from scratch.
-    afterNextRender(() => this.remeasureColumns(), { injector: this.injector });
+  }
+
+  // ---- Paging --------------------------------------------------------------------------------
+
+  /** Clarity's pager inside appfx (its `page` service reports changes), once rendered. */
+  private pager(): ClarityPager | undefined {
+    return (this.datagrid() as unknown as { clrDatagridPagination?: ClarityPager } | undefined)
+      ?.clrDatagridPagination;
+  }
+
+  /** Follows the footer's page and "items per page", to save them. */
+  private watchPaging(destroyRef: DestroyRef): void {
+    const page = this.pager()?.page;
+    if (!page) return;
+    const subscriptions = [
+      page.sizeChange.subscribe(size => {
+        if (size > 0 && size !== this.currentPageSize()) {
+          this.currentPageSize.set(size);
+          this.saveState();
+        }
+      }),
+      page.change.subscribe(current => {
+        if (current !== this.currentPage()) {
+          this.currentPage.set(current);
+          this.saveState();
+        }
+      }),
+    ];
+    destroyRef.onDestroy(() => subscriptions.forEach(s => s.unsubscribe()));
+  }
+
+  /** Past the last page is fine: Clarity brings it back to the last one once it has counted the rows. */
+  private goToPage(page: number): void {
+    const pager = this.pager();
+    if (pager) pager.currentPage = Math.max(1, page);
   }
 
   // ---- Internals -----------------------------------------------------------------------------
@@ -410,28 +514,24 @@ export class DataGrid<T> implements OnInit {
 
   constructor() {
     // Toolbar layout, on scroll and whenever anything in it resizes (window, counts, picks):
-    // 1. When search, filters and buttons don't fit on one line, two lines (dg-toolbar-stacked): search with
-    //    Refresh and the cog on top, the filters below. Decided from the widths everything needs, which
-    //    don't depend on the layout, so it doesn't flip back and forth.
+    // 1. With a search and filters, two lines (dg-toolbar-stacked): search with Refresh and the cog on top,
+    //    the filters and their total below.
     // 2. The filter row scrolls sideways if it still doesn't fit: fade the edge(s) with more to see
     //    (dg-more-start / dg-more-end).
     // Classes set directly: nothing else in the view depends on them.
     effect(onCleanup => {
       const row = this.toolbarStart()?.nativeElement;
       const search = this.toolbarSearch()?.nativeElement;
-      const toolbar = row?.parentElement;
+      const toolbar = row?.closest<HTMLElement>('.dg-toolbar');
       if (!row || !search || !toolbar) return;
       const actions = toolbar.querySelector<HTMLElement>('.dg-toolbar-actions');
       const update = () => {
-        if (search.childElementCount) {
-          const bar = getComputedStyle(toolbar);
-          const inner = toolbar.clientWidth - parseFloat(bar.paddingLeft) - parseFloat(bar.paddingRight);
-          const gap = parseFloat(bar.columnGap) || 0;
-          const need = search.offsetWidth + filtersWidth(row) + (actions?.offsetWidth ?? 0) + gap * 2;
-          toolbar.classList.toggle('dg-toolbar-stacked', need > inner + 0.5);
-        } else {
-          toolbar.classList.remove('dg-toolbar-stacked');
-        }
+        // With a search and filters: always two lines (user's choice), so picking filters never moves the
+        // search. A search alone (its total next to it) stays on one line.
+        toolbar.classList.toggle(
+          'dg-toolbar-stacked',
+          search.childElementCount > 0 && !!row.querySelector('.dg-toolbar-content'),
+        );
         const max = row.scrollWidth - row.clientWidth;
         row.classList.toggle('dg-more-start', row.scrollLeft > 1);
         row.classList.toggle('dg-more-end', row.scrollLeft < max - 1);
@@ -454,6 +554,17 @@ export class DataGrid<T> implements OnInit {
         cancelAnimationFrame(frame);
         row.removeEventListener('scroll', update);
         resizes.disconnect();
+      });
+    });
+
+    // A saved page: go there once there are rows (the toolbar filters' restored picks have applied by then,
+    // a tick later). Clarity keeps it within the last page.
+    effect(() => {
+      if (!this.pendingPage || !this.shownItems().length) return;
+      setTimeout(() => {
+        const page = this.pendingPage;
+        this.pendingPage = 0;
+        if (page) this.goToPage(page);
       });
     });
 
@@ -496,6 +607,7 @@ export class DataGrid<T> implements OnInit {
     // so watch the grid and move it back whenever it's no longer there.
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
+      this.watchPaging(destroyRef);
       this.defaultFontSize.set(measureBaseFontSize(this.host.nativeElement));
       this.decorateHeaders();
       const observer = new MutationObserver(() => this.decorateHeaders());
@@ -761,11 +873,63 @@ export class DataGrid<T> implements OnInit {
     return this.hasActionsColumn() ? [...ordered, this.actionsColumn] : ordered;
   }
 
-  /** Saves the current settings (from the column definitions, where appfx keeps them) under the key. */
+  /**
+   * Saves the current settings (from the column definitions, where appfx keeps them) under the key. Only
+   * when they changed: while the grid loads, appfx reports widths and the toolbar filters report their
+   * (restored or empty) picks, which would otherwise write the same settings back, or the defaults.
+   */
+  /**
+   * After any change: stores the settings in auto mode; in manual mode, only notes whether they differ from
+   * the stored ones (the Save button).
+   */
   private saveState(): void {
-    if (!this.fullKey()) return;
+    const change = this.pendingChange();
+    if (this.saveMode() === 'manual') {
+      this.unsavedChanges.set(change !== undefined);
+      return;
+    }
+    if (change !== undefined) this.writeState(change);
+  }
+
+  /**
+   * Stores the current settings now: the toolbar's Save button in manual save mode. Works in auto mode too
+   * (there's rarely anything left to store).
+   */
+  save(): void {
+    const change = this.pendingChange();
+    if (change !== undefined) this.writeState(change);
+    this.unsavedChanges.set(false);
+  }
+
+  /**
+   * What storing the settings now would do: write this state, remove the entry (`null`: back to the
+   * defaults), or nothing (`undefined`: same as stored, or no `storageKey`). Only real changes count:
+   * while the grid loads, appfx reports widths and the toolbar filters report their (restored or empty)
+   * picks, which would otherwise write the same settings back, or the defaults.
+   */
+  private pendingChange(): SavedGridState | null | undefined {
+    if (!this.fullKey()) return undefined;
+    const state = this.stateOf(this.managedColumns());
+    state.fontSize = this.fontSize() ?? undefined;
+    state.extra = this.extraState();
+    const toolbar = this.toolbarState();
+    if (Object.keys(toolbar).length) state.toolbar = toolbar;
+    if (this.currentPageSize() !== this.pageSize()) state.pageSize = this.currentPageSize();
+    // A saved page not gone to yet (the rows aren't there yet) is still the page.
+    const page = this.pendingPage || this.currentPage();
+    if (page > 1) state.page = page;
+    const text = JSON.stringify(state);
+    const stored = this.readRaw(this.fullKey()!);
+    if (text === stored) return undefined;
+    // Back to (or still at) the defaults: nothing to keep.
+    if (text === this.defaultStateText()) return stored === null ? undefined : null;
+    return state;
+  }
+
+  /** The column part of the settings, for these column definitions. */
+  private stateOf(columns: ColumnDefinition<T>[]): SavedGridState {
     const defaults = new Map(this.columns().map(c => [c.id ?? c.field, c.width]));
-    const managed = this.managedColumns();
+    const managed = columns.filter(c => c.uid !== ACTIONS_ID);
     const state: SavedGridState = {
       version: 1,
       order: managed.map(c => c.uid!),
@@ -783,13 +947,23 @@ export class DataGrid<T> implements OnInit {
     }
     if (Object.keys(widths).length) state.widths = widths;
     if (Object.keys(filters).length) state.filters = filters;
-    const fontSize = this.fontSize();
-    if (fontSize !== null) state.fontSize = fontSize;
-    const extra = this.extraState();
-    if (extra !== undefined) state.extra = extra;
+    return state;
+  }
+
+  /**
+   * The settings of an untouched grid, as saveState would write them: the default columns, and toolbar
+   * filters with nothing picked (they report empty picks as they start).
+   */
+  private defaultStateText(): string {
+    const state = this.stateOf(this.buildColumns(null));
     const toolbar = this.toolbarState();
-    if (Object.keys(toolbar).length) state.toolbar = toolbar;
-    this.writeState(state);
+    const keys = Object.keys(toolbar);
+    if (keys.some(k => !isEmptyPick(toolbar[k]))) return '';
+    if (keys.length) state.toolbar = toolbar;
+    // An app's own state counts as a change once it's set; the font size, once moved off the default.
+    if (this.extraState() !== undefined || this.fontSize() !== null) return '';
+    if (this.currentPageSize() !== this.pageSize() || (this.pendingPage || this.currentPage()) > 1) return '';
+    return JSON.stringify(state);
   }
 
   private readState(): SavedGridState | null {
@@ -813,9 +987,12 @@ export class DataGrid<T> implements OnInit {
     if (!key) return;
     try {
       const storage = this.storage();
-      if (state === null) storage?.removeItem(key);
-      else storage?.setItem(key, JSON.stringify(state));
-      storage?.removeItem(`${key}-font-size`);
+      if (state === null) {
+        if (storage?.getItem(key) !== null) storage?.removeItem(key);
+      } else {
+        storage?.setItem(key, JSON.stringify(state));
+      }
+      if (storage?.getItem(`${key}-font-size`) != null) storage?.removeItem(`${key}-font-size`);
     } catch {
       // Storage can be unavailable (private mode) or full; the settings just won't persist.
     }
@@ -847,11 +1024,21 @@ export class DataGrid<T> implements OnInit {
   }
 }
 
-/** The width the toolbar's filter row needs to show all of it: its visible children and the gaps between. */
-function filtersWidth(row: HTMLElement): number {
-  const children = Array.from(row.children).filter((c): c is HTMLElement => (c as HTMLElement).offsetWidth > 0);
-  const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-  return children.reduce((sum, c) => sum + c.offsetWidth, 0) + gap * Math.max(0, children.length - 1);
+/** What the grid uses of Clarity's pager (ClrDatagridPagination and its Page service). */
+interface ClarityPager {
+  currentPage: number;
+  page: {
+    change: Observable<number>;
+    sizeChange: Observable<number>;
+  };
+}
+
+/** A toolbar filter's picks with nothing picked: empty text, arrays and objects of those, all the way down. */
+function isEmptyPick(value: unknown): boolean {
+  if (value === undefined || value === null || value === '') return true;
+  if (Array.isArray(value)) return value.every(isEmptyPick);
+  if (typeof value === 'object') return Object.values(value).every(isEmptyPick);
+  return false;
 }
 
 /** Turns the short `GridColumn` form into appfx-datagrid's `ColumnDefinition`. Always a fresh object. */

@@ -3,7 +3,9 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
-    "start": "ng serve demo",
+    "start": "node server/start.mjs",
+    "start:ui": "ng serve demo",
+    "api": "node server/mock-api.mjs",
     "build": "ng build data-grid",
     "build:demo": "ng build demo",
     "watch": "ng build data-grid --watch --configuration development",

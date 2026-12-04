@@ -82,7 +82,8 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `[(extraState)]` | | Your own value (anything JSON can hold), saved and restored with the grid's settings, e.g. a toolbar filter. Needs a `storageKey` |
 | `theme` | follows the app | Light/dark follows the nearest Clarity `cds-theme` above the grid (set it once on `<html>` for the whole app). Set `'light'` or `'dark'` to fix one grid's theme |
 
-Public API on the instance (`<dg-data-grid #grid>`): `grid.resetColumns()` and the `grid.columnState()`
+Public API on the instance (`<dg-data-grid #grid>`): `grid.reset()` (everything, like the cog menu's
+**Reset all**), `grid.resetColumns()` (the columns only) and the `grid.columnState()`
 signal (`{ id, label, hidden }[]` in the user's current order).
 
 ## Search
@@ -149,8 +150,8 @@ pillFilters: GridPillFilter<Test>[] = [
 - **Combining:** pick several pills in a group to match any of them; groups combine, so
   `test-element` + `complete` + `in-progress` shows test-elements that are complete or in progress.
 - **Counts** follow the other groups' picks (with `test-element` picked, the status pills count test-elements
-  only). Each group's **All** clears it; "Showing 32 of 120" appears while anything is picked.
-- **Saved** with the grid's settings when it has a `storageKey`. Reset columns keeps the picks.
+  only). Each group's **All** clears it; "Showing 32 of 120" shows at the right end of the filters' line, also with nothing picked ("120 of 120"), in a fixed-width slot so nothing shifts.
+- **Saved** with the grid's settings when it has a `storageKey`. **Reset all** clears them.
 - The grid filters the rows itself: pass all of them in `items`. Column filters and sort apply on top.
 
 | Filter option | Default | |
@@ -219,8 +220,18 @@ counts from your backend). The grid's own column filters and sort apply on top.
 ## Saved settings
 
 A grid with a `storageKey` remembers what the user changed and restores it next time: column order, hidden
-columns, dragged widths, sort, filter text, font size and your `extraState`. **Reset columns** in the cog menu (or `grid.resetColumns()` from your own UI) goes back to
-your defaults (the font size has its own Reset in the cog menu).
+columns, dragged widths, sort, column filter text, font size, the toolbar filters (search keywords and typed
+text, pills, team members), rows per page, the page on show, and your `extraState`. It saves only real changes
+(nothing while it loads), and nothing at all until something differs from your defaults.
+
+**Save button instead of saving on every change:** `saveMode="manual"`. Changes still apply at once, but are
+stored only when the user presses **Save** in the toolbar (an amber "Unsaved changes" note shows next to it while
+there's something to save; it reads "✓ Saved" otherwise), or when your code calls `grid.save()`. `grid.unsavedChanges()` tells you whether there's
+anything to save (e.g. to warn before leaving). A reload goes back to the last saved settings. Default: `'auto'`.
+
+**Reset all** in the cog menu (or `grid.reset()` from your own UI) puts all of it back to your defaults and
+removes the saved entry; only your `extraState` is kept (it's the app's). `grid.resetColumns()` resets just
+the columns.
 
 - **One key per grid.** Each grid needs its own key, wherever it appears: `storageKey="orders-grid"` on the
   orders screen, `storageKey="users-grid"` on the users screen. Use the same key for the same grid on two
@@ -361,6 +372,7 @@ own `id` if that field is already used by another column.
 The look is a light, spreadsheet-style grid (thin lines around every cell, pale grey header, compact rows).
 Theme it with CSS variables on the grid: `--dg-base-font-size` (13px), `--dg-line`,
 `-header-background`, `-hover`, `-selected`, `-accent`, `-text`, `-muted`, `--dg-column-max-width`
-(20rem) and `--dg-actions-shadow`.
+(20rem), `--dg-search-width`
+(26rem) and `--dg-actions-shadow`.
 
 Pinned columns can't be moved. That's a limitation of the add-on.
