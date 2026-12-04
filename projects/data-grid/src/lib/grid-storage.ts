@@ -61,10 +61,6 @@ export interface SavedGridState {
    * `<dg-member-filter>` under `members` (member ids), `<dg-search>` under `search` (`{ keywords, text }`).
    */
   toolbar?: Record<string, unknown>;
-  /** Rows per page, when the user picked another than the grid's `pageSize`. */
-  pageSize?: number;
-  /** The page on show (from 1), when it isn't the first. */
-  page?: number;
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string';
@@ -97,8 +93,5 @@ export function parseSavedState(raw: unknown): SavedGridState | null {
   if (raw['extra'] !== undefined) state.extra = raw['extra'];
   // Each filter checks its own part when it reads it.
   if (isRecord(raw['toolbar'])) state.toolbar = raw['toolbar'];
-  const positive = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0;
-  if (positive(raw['pageSize'])) state.pageSize = raw['pageSize'];
-  if (positive(raw['page'])) state.page = raw['page'];
   return state;
 }

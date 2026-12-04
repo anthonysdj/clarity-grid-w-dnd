@@ -51,10 +51,10 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   the toolbar **Save** button (only with manual + storageKey) and public `save()` write it.
 - Reset all (user's request, 2026-12-04): `reset()` = columns (`restoreDefaultColumns`) + font size + toolbar
   filters + page size + page; keeps `extraState`. `resetColumns()` stays public (columns only).
-- Paging saved (`pageSize` if ≠ input, `page` if > 1): appfx's `pageSizeChange` only echoes its input, so the grid
-  subscribes to Clarity's pager (`datagrid.clrDatagridPagination.page.change/sizeChange`) after first render.
-  `[pageSize]` binds `currentPageSize`. A saved page waits in `pendingPage` until rows exist, then setTimeout
-  (Clarity clamps past-the-end itself); saveState uses `pendingPage` meanwhile so load doesn't overwrite it.
+- Paging is *not* saved (user's choice, 2026-12-05; it briefly was). The grid still follows Clarity's pager
+  (`datagrid.clrDatagridPagination.page.change/sizeChange`, after first render; appfx's `pageSizeChange` only
+  echoes its input) into `currentPageSize`/`currentPage`, so Reset all can put them back (`[pageSize]` binds
+  `currentPageSize`).
 - Saving: appfx keeps width/sort/filter on the column definitions; `(columnResize|SortOrderChange|FilterChange)`
   → `scheduleSave()` in a microtask (appfx emits the sort *before* updating `defaultSortOrder`).
   `saveState()` writes only on a real change (user's bug: it saved during load): skips when the JSON equals the

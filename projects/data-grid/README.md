@@ -221,7 +221,7 @@ counts from your backend). The grid's own column filters and sort apply on top.
 
 A grid with a `storageKey` remembers what the user changed and restores it next time: column order, hidden
 columns, dragged widths, sort, column filter text, font size, the toolbar filters (search keywords and typed
-text, pills, team members), rows per page, the page on show, and your `extraState`. It saves only real changes
+text, pills, team members) and your `extraState`. Paging isn't saved: each visit starts on page 1 at `pageSize`. It saves only real changes
 (nothing while it loads), and nothing at all until something differs from your defaults.
 
 **Save button instead of saving on every change:** `saveMode="manual"`. Changes still apply at once, but are

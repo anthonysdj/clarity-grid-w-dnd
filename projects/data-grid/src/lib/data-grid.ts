@@ -264,15 +264,13 @@ export class DataGrid<T> implements OnInit {
 
   // ---- Paging --------------------------------------------------------------------------------
 
-  /** Rows per page to start with. The user can pick another (saved with a `storageKey`). */
+  /** Rows per page to start with. The user can pick another (not saved: each visit starts here). */
   readonly pageSize = input(25);
   readonly pageSizeOptions = input<number[]>([10, 25, 50, 100]);
-  /** Rows per page as the user has it: `pageSize`, the saved one, or what they picked in the footer. */
+  /** Rows per page as the user has it: `pageSize`, or what they picked in the footer. Not saved. */
   protected readonly currentPageSize = linkedSignal(() => this.pageSize());
-  /** The page on show, from 1 (Clarity's pager reports it). */
+  /** The page on show, from 1 (Clarity's pager reports it). Not saved. */
   private readonly currentPage = signal(1);
-  /** A saved page to go to once there are rows to page through (0: none). */
-  private pendingPage = 0;
 
   // ---- Public state --------------------------------------------------------------------------
 
@@ -288,8 +286,6 @@ export class DataGrid<T> implements OnInit {
     if (saved !== undefined && saved >= this.fontSizeMin && saved <= this.fontSizeMax) this.fontSize.set(saved);
     if (state?.extra !== undefined) this.extraState.set(state.extra);
     if (state?.toolbar) this.toolbarState.set(state.toolbar);
-    if (state?.pageSize) this.currentPageSize.set(state.pageSize);
-    if (state?.page && state.page > 1) this.pendingPage = state.page;
   }
 
   /**
@@ -348,7 +344,6 @@ export class DataGrid<T> implements OnInit {
     // once, as the defaults (which removes the entry).
     this.toolbarResets.update(n => n + 1);
     this.toolbarState.set({});
-    this.pendingPage = 0;
     this.currentPageSize.set(this.pageSize());
     this.currentPage.set(1);
     // Once the page size is bound (it can move the page), back to the first page.
@@ -397,7 +392,10 @@ export class DataGrid<T> implements OnInit {
       ?.clrDatagridPagination;
   }
 
-  /** Follows the footer's page and "items per page", to save them. */
+  /**
+   * Follows the footer's page and "items per page", for "Reset all" (they're not saved: each visit starts
+   * on page 1 at `pageSize`).
+   */
   private watchPaging(destroyRef: DestroyRef): void {
     const page = this.pager()?.page;
     if (!page) return;
@@ -405,20 +403,17 @@ export class DataGrid<T> implements OnInit {
       page.sizeChange.subscribe(size => {
         if (size > 0 && size !== this.currentPageSize()) {
           this.currentPageSize.set(size);
-          this.saveState();
         }
       }),
       page.change.subscribe(current => {
         if (current !== this.currentPage()) {
           this.currentPage.set(current);
-          this.saveState();
         }
       }),
     ];
     destroyRef.onDestroy(() => subscriptions.forEach(s => s.unsubscribe()));
   }
 
-  /** Past the last page is fine: Clarity brings it back to the last one once it has counted the rows. */
   private goToPage(page: number): void {
     const pager = this.pager();
     if (pager) pager.currentPage = Math.max(1, page);
@@ -554,17 +549,6 @@ export class DataGrid<T> implements OnInit {
         cancelAnimationFrame(frame);
         row.removeEventListener('scroll', update);
         resizes.disconnect();
-      });
-    });
-
-    // A saved page: go there once there are rows (the toolbar filters' restored picks have applied by then,
-    // a tick later). Clarity keeps it within the last page.
-    effect(() => {
-      if (!this.pendingPage || !this.shownItems().length) return;
-      setTimeout(() => {
-        const page = this.pendingPage;
-        this.pendingPage = 0;
-        if (page) this.goToPage(page);
       });
     });
 
@@ -914,10 +898,6 @@ export class DataGrid<T> implements OnInit {
     state.extra = this.extraState();
     const toolbar = this.toolbarState();
     if (Object.keys(toolbar).length) state.toolbar = toolbar;
-    if (this.currentPageSize() !== this.pageSize()) state.pageSize = this.currentPageSize();
-    // A saved page not gone to yet (the rows aren't there yet) is still the page.
-    const page = this.pendingPage || this.currentPage();
-    if (page > 1) state.page = page;
     const text = JSON.stringify(state);
     const stored = this.readRaw(this.fullKey()!);
     if (text === stored) return undefined;
@@ -962,7 +942,6 @@ export class DataGrid<T> implements OnInit {
     if (keys.length) state.toolbar = toolbar;
     // An app's own state counts as a change once it's set; the font size, once moved off the default.
     if (this.extraState() !== undefined || this.fontSize() !== null) return '';
-    if (this.currentPageSize() !== this.pageSize() || (this.pendingPage || this.currentPage()) > 1) return '';
     return JSON.stringify(state);
   }
 
