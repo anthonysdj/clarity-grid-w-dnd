@@ -32,9 +32,15 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `--dg-column-max-width` (20rem), and longer cell text wraps (`overflow-wrap: anywhere`).
 - Saved settings (user's choice, 2026-12-04): with a `storageKey`, one JSON entry (`SavedGridState` in
   `grid-storage.ts`) holds order, hidden columns, dragged widths, sort, filter text and font size. Key = optional
-  app-wide prefix (`provideDataGridStorage({ prefix, storage })`, demo: `'dg-demo:'`) + `storageKey` (demo:
+  app-wide prefix (`provideDataGridStorage({ prefix, storage })`, demo: `'dg-demo:'`, saved to the fake server) + `storageKey` (demo:
   `employees-grid`). Explicit key per grid, not derived from the URL. Old formats (bare order array, separate
   `-font-size` entry) are still read.
+- Server storage (user's app saves uiSettings via a context API, Redis): `provideDataGridStorage` also takes a factory
+  (`() => ({ storage: inject(Svc) })`). The storage stays synchronous (`DataGridStore`): the app preloads at startup
+  (`provideAppInitializer`), keeps settings in memory, debounces a PUT, flushes on `pagehide` with `keepalive`.
+  README has the example. The demo uses a fake in-memory backend (`fake-backend.ts`, user's request: memory only,
+  so a reload starts empty) via `server-grid-storage.ts`; the Employees page shows what the fake server holds.
+  Server must take the user from the session, not the payload (the fake ignores `userLoginName`).
 - Saving: appfx keeps width/sort/filter on the column definitions; `(columnResize|SortOrderChange|FilterChange)`
   → `scheduleSave()` in a microtask (appfx emits the sort *before* updating `defaultSortOrder`). Restoring sets
   those fields in `buildColumns()` before the first render.
@@ -50,7 +56,10 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   projected into the toolbar (`hostDirectives: [DataGridToolbar]`, `ng-content select="[dgToolbar], dg-filter-pills"`).
   One labelled group per field; OR within a group, AND across groups; faceted counts (other groups' picks only).
   Rows are in the browser (user's app), so the grid filters.
-- Toolbar is always one line (user's bug report, narrow screens): `.dg-toolbar-start` (filters) scrolls sideways,
+- Toolbar layout: `<dg-search>` has its own slot first (`.dg-toolbar-search`). When search + filters + buttons don't fit
+  on one line (measured widths, not layout, so no flip-flop), `dg-toolbar-stacked`: search + Refresh/cog on top,
+  filters on their own line below (user's request). Then, if still too wide:
+- The filter row never wraps (user's bug report, narrow screens): `.dg-toolbar-start` (filters) scrolls sideways,
   Refresh + cog stay right; `container-type: inline-size` on `.dg-toolbar` lets Refresh drop its label under 640px.
   Cut-off edges fade partly (mask; user tried a shadow and went back to a fainter fade): `dg-more-start/end` set from
   scroll + ResizeObserver, strength `--dg-fade-strength` (0.6).
@@ -129,6 +138,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   than the grid's own input bindings, i.e. before inputs are set. Anything a public signal reads must not be an
   `input.required` (NG0950), which is why `columns` defaults to `[]`.
 - Register icons with `ClarityIcons.addIcons(...)` from `@clr/angular/icon`.
+- **ResizeObserver callbacks never change layout directly:** defer to `requestAnimationFrame` (coalesced). Otherwise
+  the browser fires "ResizeObserver loop completed with undelivered notifications", which Angular's global error
+  listener shows as an ERROR (seen when picking a team member changed the toolbar's width).
 
 ## Environment
 

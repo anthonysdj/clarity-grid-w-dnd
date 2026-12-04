@@ -8,7 +8,8 @@
     in each (Contractor + On leave, say). <em>Team member</em> shows the rows assigned to the people you pick
     (search by name or email). <em>Search</em> looks through every column as you type; press <kbd>Enter</kbd> to
     keep a keyword and add another (each narrows the rows). Dates are found however they're written: try
-    <em>jun 2026</em>. Counts follow your picks, and all of it is saved.
+    <em>jun 2026</em>. Counts follow your picks, and all of it is saved: here to a fake server in memory (below),
+    so switching to <em>Examples</em> and back keeps it, and a reload starts fresh.
   </p>
 
   <div class="toolbar">
@@ -37,4 +38,11 @@
     <dg-filter-pills [filters]="pillFilters" />
     <dg-member-filter [fields]="['assignees']" />
   </dg-data-grid>
+
+  <details class="server">
+    <summary cds-text="secondary">
+      Saved on the fake server ({{ saves() }} {{ saves() === 1 ? 'save' : 'saves' }}, in memory)
+    </summary>
+    <pre><code>{{ serverRecord() || 'Nothing yet: move, sort, filter or pick something.' }}</code></pre>
+  </details>
 </div>

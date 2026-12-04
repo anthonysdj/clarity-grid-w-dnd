@@ -402,28 +402,56 @@ export class DataGrid<T> implements OnInit {
   private readonly columnMenuOverlay = viewChild(CdkConnectedOverlay);
   private readonly datagrid = viewChild(DatagridComponent);
   private readonly toolbarStart = viewChild<ElementRef<HTMLElement>>('toolbarStart');
+  private readonly toolbarSearch = viewChild<ElementRef<HTMLElement>>('toolbarSearch');
   private readonly injector = inject(Injector);
   private readonly storageOptions = inject(DATA_GRID_STORAGE, { optional: true });
   /** Content the app put in the toolbar (`<div dgToolbar>`): the toolbar shows even without Refresh or the cog. */
   protected readonly toolbarContent = contentChild(DataGridToolbar);
 
   constructor() {
-    // The toolbar's filter row scrolls sideways when it doesn't fit: fade the edge(s) with more to see
-    // (dg-more-start / dg-more-end, see data-grid.scss). On scroll, and when it or its contents resize
-    // (window, counts, picks). Classes set directly: nothing else in the view depends on them.
+    // Toolbar layout, on scroll and whenever anything in it resizes (window, counts, picks):
+    // 1. When search, filters and buttons don't fit on one line, two lines (dg-toolbar-stacked): search with
+    //    Refresh and the cog on top, the filters below. Decided from the widths everything needs, which
+    //    don't depend on the layout, so it doesn't flip back and forth.
+    // 2. The filter row scrolls sideways if it still doesn't fit: fade the edge(s) with more to see
+    //    (dg-more-start / dg-more-end).
+    // Classes set directly: nothing else in the view depends on them.
     effect(onCleanup => {
       const row = this.toolbarStart()?.nativeElement;
-      if (!row) return;
+      const search = this.toolbarSearch()?.nativeElement;
+      const toolbar = row?.parentElement;
+      if (!row || !search || !toolbar) return;
+      const actions = toolbar.querySelector<HTMLElement>('.dg-toolbar-actions');
       const update = () => {
+        if (search.childElementCount) {
+          const bar = getComputedStyle(toolbar);
+          const inner = toolbar.clientWidth - parseFloat(bar.paddingLeft) - parseFloat(bar.paddingRight);
+          const gap = parseFloat(bar.columnGap) || 0;
+          const need = search.offsetWidth + filtersWidth(row) + (actions?.offsetWidth ?? 0) + gap * 2;
+          toolbar.classList.toggle('dg-toolbar-stacked', need > inner + 0.5);
+        } else {
+          toolbar.classList.remove('dg-toolbar-stacked');
+        }
         const max = row.scrollWidth - row.clientWidth;
         row.classList.toggle('dg-more-start', row.scrollLeft > 1);
         row.classList.toggle('dg-more-end', row.scrollLeft < max - 1);
       };
       row.addEventListener('scroll', update, { passive: true });
-      const resizes = new ResizeObserver(update);
-      resizes.observe(row);
-      for (const child of Array.from(row.children)) resizes.observe(child);
+      // From a ResizeObserver, update on the next frame, not in the callback: update changes the layout
+      // (two lines, fades), and changing it inside the callback makes the browser report a
+      // "ResizeObserver loop" error. Several resizes in one frame make one update.
+      let frame = 0;
+      const resizes = new ResizeObserver(() => {
+        frame ||= requestAnimationFrame(() => {
+          frame = 0;
+          update();
+        });
+      });
+      for (const el of [toolbar, search, row, actions, ...Array.from(row.children), ...Array.from(search.children)]) {
+        if (el) resizes.observe(el);
+      }
       onCleanup(() => {
+        cancelAnimationFrame(frame);
         row.removeEventListener('scroll', update);
         resizes.disconnect();
       });
@@ -481,10 +509,19 @@ export class DataGrid<T> implements OnInit {
       });
       // Size changes without DOM changes: when the grid gets wider (browser resize), Clarity's headers stretch
       // to fill it (flex-grow), which no mutation reports, so the body cells would keep the old widths.
-      this.resizeObserver = new ResizeObserver(() => this.decorateHeaders());
+      // On the next frame, not in the callback: decorateHeaders writes cell widths, and layout changes
+      // inside a ResizeObserver callback make the browser report a "ResizeObserver loop" error.
+      let frame = 0;
+      this.resizeObserver = new ResizeObserver(() => {
+        frame ||= requestAnimationFrame(() => {
+          frame = 0;
+          this.decorateHeaders();
+        });
+      });
       this.resizeObserver.observe(this.host.nativeElement);
       this.decorateHeaders();
       destroyRef.onDestroy(() => {
+        cancelAnimationFrame(frame);
         observer.disconnect();
         this.resizeObserver?.disconnect();
       });
@@ -808,6 +845,13 @@ export class DataGrid<T> implements OnInit {
       return null;
     }
   }
+}
+
+/** The width the toolbar's filter row needs to show all of it: its visible children and the gaps between. */
+function filtersWidth(row: HTMLElement): number {
+  const children = Array.from(row.children).filter((c): c is HTMLElement => (c as HTMLElement).offsetWidth > 0);
+  const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+  return children.reduce((sum, c) => sum + c.offsetWidth, 0) + gap * Math.max(0, children.length - 1);
 }
 
 /** Turns the short `GridColumn` form into appfx-datagrid's `ColumnDefinition`. Always a fresh object. */

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { envelopeIcon, eyeIcon, pencilIcon, trashIcon, userIcon } from '@clr/angular/icon';
 import {
   DataGrid,
@@ -14,6 +14,7 @@ import {
   mailto,
 } from '@tontonton/clarity-grid-w-dnd';
 import { Employee, generateEmployees } from '../employee-data';
+import { FakeContextApi } from '../fake-backend';
 
 const STATUS_COLORS: Record<string, GridTagColor> = {
   Active: 'green',
@@ -42,6 +43,16 @@ export class EmployeesDemo {
   protected readonly employees = signal(generateEmployees(1000));
   protected readonly selected = signal<Employee[]>([]);
   protected readonly loading = signal(false);
+
+  /** The fake server's stored settings, shown under the grid so you can see what gets saved. */
+  private readonly api = inject(FakeContextApi);
+  protected readonly saves = this.api.saves;
+  protected readonly serverRecord = computed(() => {
+    const record = Object.values(this.api.records())[0];
+    if (!record) return '';
+    // contextValue is JSON text, as the server stores it; parsed here only to show it readably.
+    return JSON.stringify({ ...record, contextValue: JSON.parse(record.contextValue) }, null, 2);
+  });
 
   /**
    * Filter pills above the grid: one group per field. Picks in a group match any of them, groups combine

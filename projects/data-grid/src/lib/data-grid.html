@@ -4,10 +4,15 @@
 -->
 @if (refreshButton() || columnMenu() || toolbarContent()) {
   <div class="dg-toolbar">
-    <!-- The app's own toolbar content (<div dgToolbar>, <dg-filter-pills>, <dg-member-filter>), on the left. -->
-    <!-- The filters scroll sideways when they don't fit; each edge with more to see fades a little. -->
+    <!--
+      The search first. When everything doesn't fit on one line, the toolbar takes two (dg-toolbar-stacked):
+      search with Refresh and the cog on top, the filters below.
+    -->
+    <div class="dg-toolbar-search" #toolbarSearch><ng-content select="dg-search" /></div>
+    <!-- The app's other toolbar content (<div dgToolbar>, <dg-filter-pills>, <dg-member-filter>). -->
+    <!-- It scrolls sideways if it still doesn't fit; each edge with more to see fades a little. -->
     <div class="dg-toolbar-start" #toolbarStart>
-      <ng-content select="[dgToolbar], dg-search, dg-filter-pills, dg-member-filter" />
+      <ng-content select="[dgToolbar], dg-filter-pills, dg-member-filter" />
       <span class="dg-filter-total" role="status">
         @if (toolbarFiltering()) {
           {{ filterTotalLabel()(shownItems().length, items().length) }}

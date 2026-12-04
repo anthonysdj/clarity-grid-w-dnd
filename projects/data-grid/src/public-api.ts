@@ -6,7 +6,7 @@ export { GridSearch } from './lib/grid-search';
 export type { GridMember } from './lib/member-filter';
 export type { GridPillFilter, GridPillOption, GridPillSelection } from './lib/filter-pills';
 export { DATA_GRID_STORAGE, provideDataGridStorage } from './lib/grid-storage';
-export type { DataGridStorageOptions, SavedGridState } from './lib/grid-storage';
+export type { DataGridStorageOptions, DataGridStore, SavedGridState } from './lib/grid-storage';
 export { mailto, mailtoLinks } from './lib/data-grid.types';
 export type {
   EmailList,

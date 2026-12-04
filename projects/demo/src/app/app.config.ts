@@ -1,11 +1,15 @@
-import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideDataGridStorage } from '@tontonton/clarity-grid-w-dnd';
+import { ServerGridStorage } from './server-grid-storage';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    // Grid settings live on the "server" (an in-memory fake, see fake-backend.ts), per user, instead of in
+    // localStorage. Loaded once before the app shows, so grids start with their saved layout.
+    provideAppInitializer(() => inject(ServerGridStorage).load()),
     // Every grid saves its settings under 'dg-demo:' + its storageKey, e.g. 'dg-demo:employees-grid'.
-    // A real app could add the signed-in user: prefix: () => `my-app:${auth.userId()}:`.
-    provideDataGridStorage({ prefix: 'dg-demo:' }),
-  ]
+    // Without `storage`, they'd go to localStorage.
+    provideDataGridStorage(() => ({ prefix: 'dg-demo:', storage: inject(ServerGridStorage) })),
+  ],
 };

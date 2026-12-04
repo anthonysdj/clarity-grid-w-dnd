@@ -233,6 +233,82 @@ your defaults (the font size has its own Reset in the cog menu).
 - Columns you add later appear at the end; saved settings for columns you remove are ignored.
 - Everything for one grid is one JSON entry (`SavedGridState`), so you can also read it or clear it yourself.
 
+### Saving to a server
+
+localStorage stays in the browser, readable by the next person on a shared computer and kept forever. To keep
+the settings per user on your server instead (and on every device they use), give the grids a storage that
+holds the settings in memory and saves them to your API. The grid reads synchronously before it first draws, so
+load the settings at app start:
+
+```ts
+@Injectable({ providedIn: 'root' })
+export class ServerGridStorage implements DataGridStore {
+  private http = inject(HttpClient);
+  /** Each grid's SavedGridState, by key, as objects (readable in your database). */
+  private grids: Record<string, unknown> = {};
+  private timer?: ReturnType<typeof setTimeout>;
+
+  /** At app start. If it fails, grids start from their defaults. */
+  async load(): Promise<void> {
+    try {
+      const saved = await firstValueFrom(this.http.get<{ contextValue?: string }>('/api/context?contextType=taskScreen'));
+      this.grids = JSON.parse(saved?.contextValue ?? '{}').uiSettings?.grids ?? {};
+    } catch {
+      this.grids = {};
+    }
+    // A change made just before the page closes still gets saved.
+    addEventListener('pagehide', () => this.timer && this.save(true));
+  }
+
+  // The grid gives and expects JSON text: give back exactly what it set.
+  getItem(key: string): string | null {
+    return key in this.grids ? JSON.stringify(this.grids[key]) : null;
+  }
+  setItem(key: string, value: string): void {
+    this.grids[key] = JSON.parse(value);
+    this.saveSoon();
+  }
+  removeItem(key: string): void {
+    delete this.grids[key];
+    this.saveSoon();
+  }
+
+  /** One request a second after the last change: dragging a width changes it many times. */
+  private saveSoon(): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.save(), 1000);
+  }
+
+  private save(closing = false): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    // Merge into your other uiSettings rather than replacing them, if the context holds more.
+    const body = JSON.stringify({
+      contextType: 'taskScreen',
+      contextValue: JSON.stringify({ uiSettings: { grids: this.grids } }),
+    });
+    // keepalive lets the request finish after the page has gone.
+    fetch('/api/context', { method: 'PUT', body, keepalive: closing, headers: { 'Content-Type': 'application/json' } });
+  }
+}
+```
+
+```ts
+providers: [
+  provideAppInitializer(() => inject(ServerGridStorage).load()),
+  provideDataGridStorage(() => ({ storage: inject(ServerGridStorage) })),
+]
+```
+
+The URL, payload and `contextType` are examples: use your API's. The grid's part is only `getItem`/`setItem`/
+`removeItem` with a `SavedGridState` JSON per `storageKey`; your server stores it as given. (The example uses
+`fetch` for the save so `keepalive` works on close; add your auth headers to it, as your `HttpClient`
+interceptors would.)
+
+On the server, **take the user from the login session**, never from a user name in the request, or one user can
+read or overwrite another's settings (they can hold search keywords and picked team members). Treat the stored
+settings as the user's personal data: delete them with the user.
+
 ## Columns
 
 Only `field` is required, and it's type-checked against your row type. Optional: `label`,

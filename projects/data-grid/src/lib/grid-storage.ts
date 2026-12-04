@@ -10,15 +10,33 @@ export interface DataGridStorageOptions {
    * e.g. `'my-app:'`, or a function for a value that changes: `() => \`my-app:${auth.userId()}:\``.
    */
   prefix?: string | (() => string);
-  /** Where to save. Defaults to `localStorage`; `sessionStorage` or your own store also work. */
-  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+  /**
+   * Where to save. Defaults to `localStorage`; `sessionStorage` or your own store also work, such as one
+   * that keeps the settings in memory and saves them to your server. Called synchronously: each value is
+   * a grid's `SavedGridState` as JSON, under its key; give back exactly what was set.
+   */
+  storage?: DataGridStore;
 }
+
+/** What a grid storage needs: the three `Storage` methods (`localStorage` fits). */
+export type DataGridStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export const DATA_GRID_STORAGE = new InjectionToken<DataGridStorageOptions>('DATA_GRID_STORAGE');
 
-/** App-wide storage options for every `<dg-data-grid>`, e.g. in `bootstrapApplication`'s providers. */
-export function provideDataGridStorage(options: DataGridStorageOptions): Provider {
-  return { provide: DATA_GRID_STORAGE, useValue: options };
+/**
+ * App-wide storage options for every `<dg-data-grid>`, e.g. in `bootstrapApplication`'s providers.
+ * Pass the options, or a function returning them, which can `inject()` services: e.g. a storage that
+ * saves to your server (see the README, "Saving to a server").
+ *
+ * ```ts
+ * provideDataGridStorage({ prefix: 'my-app:' })
+ * provideDataGridStorage(() => ({ storage: inject(ServerGridStorage) }))
+ * ```
+ */
+export function provideDataGridStorage(options: DataGridStorageOptions | (() => DataGridStorageOptions)): Provider {
+  return typeof options === 'function'
+    ? { provide: DATA_GRID_STORAGE, useFactory: options }
+    : { provide: DATA_GRID_STORAGE, useValue: options };
 }
 
 /** Everything one grid remembers, saved as one JSON entry under its key. Ids are column ids. */
