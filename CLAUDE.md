@@ -6,7 +6,10 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 
 - `projects/data-grid/`: the library `@tontonton/clarity-grid-w-dnd`, published **public** on npm
   (`publishConfig.access: public`). Built with `@angular/build:ng-packagr` (`npm run build` → `dist/data-grid`).
-  Public API in `src/public-api.ts`; code in `src/lib/`.
+  Public API in `src/public-api.ts`; code in `src/lib/`, by folder (2026-12-05, user's request): `grid/` (the
+  component, template, styles, types, cells, column-list, clarity-dom), `settings/` (grid-storage, saved-settings),
+  `toolbar/` (toolbar directive, toolbar-filters, search, date picker, pills, member filter). Specs sit next to
+  their files.
 - Releases are done by the user only (bump version, tag `vX.Y.Z` on main → `.github/workflows/publish.yml`
   publishes with provenance via npm Trusted Publishing). Don't put publishing steps in the READMEs.
 - `projects/demo/`: the demo app (`npm start`). Main tab: **Tasks** (`task-data.ts`, 1,000 seeded test tasks, the
@@ -14,9 +17,17 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   still uses `employee-data.ts` (contact samples). It imports `@tontonton/clarity-grid-w-dnd`, mapped in the root
   `tsconfig.json` `paths` to the library **source**, so library edits show live.
 - Prefix is `dg` (user's choice): `<dg-data-grid>`, classes `dg-…`, CSS variables `--dg-…`, cell selectors
-  `dg-row-actions` / `dg-content-cell`. The grid's CSS is in `projects/data-grid/src/lib/data-grid.scss` with `ViewEncapsulation.None`,
+  `dg-row-actions` / `dg-content-cell`. The grid's CSS is in `projects/data-grid/src/lib/grid/data-grid.scss` with `ViewEncapsulation.None`,
   scoped to the host's `dg-data-grid` class and the overlay menu's `dg-column-menu` class.
 - Keep the public API small: adopters shouldn't need to know about appfx `ColumnDefinition`s.
+- Library modules (refactor of 2026-12-05, user's request "do all of them" after an architecture review):
+  `data-grid.ts` is the component and wiring only. Behind it: `saved-settings.ts` (`SavedSettings`: read/write the
+  entry, legacy font-size entry, `change(current, defaults)` = state / null = remove / undefined = nothing, compared
+  *by meaning* via `sameSettings`: key order and empty parts don't count; `settingsOf` and `applySettings` are
+  the one definition of the stored shape), `toolbar-filters.ts` (`ToolbarFilters`: filter registration, row tests,
+  picks, Reset all), `column-list.ts` (`ColumnList`: the only way the column definitions change), `clarity-dom.ts`
+  (everything depending on appfx/Clarity DOM or private fields: header fixes, row alignment, pager, rebuild,
+  toolbar layout; the checklist for an appfx/Clarity upgrade). Each has a spec.
 
 ## What's built (agreed with the user)
 
@@ -47,9 +58,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `npm run start:ui` = demo only, `npm run api` = API only. The Tasks page shows what the server holds.
   Server must take the user from the session, not the payload (the fake ignores `userLoginName`).
 - `saveMode` (user's request): `'auto'` (default) or `'manual'` (demo Tasks). Every change calls `saveState()`,
-  which in manual only sets `unsavedChanges` from `pendingChange()` (state / null = remove / undefined = nothing);
+  which in manual only sets `unsavedChanges` from `SavedSettings.change()`;
   the toolbar **Save** button (only with manual + storageKey) and public `save()` write it.
-- Reset all (user's request, 2026-12-04): `reset()` = columns (`restoreDefaultColumns`) + font size + toolbar
+- Reset all (user's request, 2026-12-04): `reset()` = columns (`ColumnList.restore`) + font size + toolbar
   filters + page size + page; keeps `extraState`. `resetColumns()` stays public (columns only).
 - Paging is *not* saved (user's choice, 2026-12-05; it briefly was). The grid still follows Clarity's pager
   (`datagrid.clrDatagridPagination.page.change/sizeChange`, after first render; appfx's `pageSizeChange` only
@@ -57,9 +68,12 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `currentPageSize`).
 - Saving: appfx keeps width/sort/filter on the column definitions; `(columnResize|SortOrderChange|FilterChange)`
   → `scheduleSave()` in a microtask (appfx emits the sort *before* updating `defaultSortOrder`).
-  `saveState()` writes only on a real change (user's bug: it saved during load): skips when the JSON equals the
-  stored entry, or when nothing is stored and it equals `defaultStateText()` (default columns, empty toolbar picks). Restoring sets
-  those fields in `buildColumns()` before the first render.
+  `saveState()` writes only on a real change (user's bug: it saved during load): skips when the settings mean the
+  same as the stored entry, or when nothing is stored and they're the defaults. (A text compare once flagged
+  "Unsaved changes" on load because the filters re-reported their picks in another key order.) Restoring sets
+  those fields in `applySettings()` before the first render. `gridColumns` reads storage only the first time and
+  when the key changes; when `columns`/`rowColor`/`rowActions` change it keeps the user's current (unsaved) state.
+  `canReset()` = current settings (minus `extra`) differ from the defaults, or paging moved.
 
 - Look: Airtable-like (user's request): thin lines on every cell, pale grey header, 13px cells, compact rows,
   soft blue hover/selection, square corners. Theme variables at the top of `data-grid.scss`. All text sizes and row
@@ -69,7 +83,8 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   and counts (demo: Type/Status pills on Tasks); the grid only hosts. `[(extraState)]` (any JSON) is saved in the
   grid's entry as `extra`, restored in ngOnInit, kept by Reset all: that's how the status pick is remembered.
 - Filter pills (2026-12-04, user's choices): `<dg-filter-pills [filters]>` (filter-pills.ts) inside the grid,
-  projected into the toolbar (`hostDirectives: [DataGridToolbar]`, `ng-content select="[dgToolbar], dg-filter-pills"`).
+  projected into the toolbar (`hostDirectives: [DataGridToolbar]`). The toolbar's filter slot is a catch-all
+  `<ng-content />` (only `dg-search` has its own slot), so an app's own filter can be projected too.
   One labelled group per field; OR within a group, AND across groups; faceted counts (other groups' picks only).
   Rows are in the browser (user's app), so the grid filters.
 - Toolbar layout: `<dg-search>` has its own slot first (`.dg-toolbar-search`). With a search and filters
@@ -91,13 +106,15 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   Header: ‹ [June ▾] [2026 ▾] ›: views days / months (3×4) / years (12, ‹ › page by 12); a year goes on to its
   months, a month to its days. Whole month = footer "All of June 2026" (next to Today).
   Demo: `updatedAt` (ms) shown via `format`, `dueDate` (ISO string).
-- Toolbar filters share one internal grid API: `setToolbarFilter(key, fn)` (all must pass → `shownItems`),
-  `setToolbarState(key, picks)` (saved as `toolbar: { pills, members, search }`, cleared by Reset all via `toolbarResets` counter each filter watches), `rowsWithout(key)` (what a
-  filter counts on, so counts follow the other filters). The grid shows "Showing X of Y" (`filterTotalLabel`)
+- Toolbar filters register with the grid (`grid.toolbarFilters.register(key, destroyRef, onReset)` in ngOnInit, in
+  `toolbar-filters.ts`). The registration gives `saved` (restored picks), `otherRows` (what the filter counts on, so
+  counts follow the other filters) and `update(test, picks)` (all tests must pass → `shownItems`; picks saved as
+  `toolbar: { pills, members, search }`; empty picks count as none). Reset all calls each `onReset`; destroy
+  unregisters. A key used twice logs a dev-mode error. The grid shows "Showing X of Y" (`filterTotalLabel`)
   pinned at the right of the filter line (`.dg-toolbar-filters` wraps the scrolling row + total; user's choice), in a fixed-width slot (hidden sizer = label(total,
-  total), tabular-nums) always shown (also N of N, user's choice) while `toolbarFilterCount` > 0 (filters ++ in ngOnInit, -- on destroy): no shift.
-  Each filter takes its saved picks in ngOnInit (the grid's ngOnInit ran first) and its effect waits for that
-  (`ready`). Not generic: Angular would infer T from `field` and fail.
+  total), tabular-nums) always shown (also N of N, user's choice) while `toolbarFilters.any()`: no shift.
+  Each filter registers in ngOnInit (the grid's ngOnInit ran first and restored the picks) and its effect waits
+  for that (`registration` signal). Not generic: Angular would infer T from `field` and fail.
 - Team member filter (2026-12-04): `<dg-member-filter [fields]>` (member-filter.ts). Placed in the toolbar after the
   pills (my UX call; the original app had it bottom-left, but the footer holds selection and paging). Pill-shaped
   button → CDK overlay list (reuses `.dg-column-menu` panel look) with search, avatars, counts, checkboxes.
@@ -110,7 +127,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 
 - **No header slot.** appfx-datagrid's template is fixed: header cells only render `displayName`, which is why the cog
   lives in our own toolbar (it used to be moved into the last header by DOM; don't go back to that). The last header
-  gets `dg-actions-column` (sticky) via `tagActionsHeader()` on every mutation: Clarity *reuses* header cells when
+  gets `dg-actions-column` (sticky) via `tagActionsHeader()` (clarity-dom.ts) on every mutation: Clarity *reuses* header cells when
   columns move, so non-last headers must be untagged. appfx puts the CDK drag preview *in the header row*
   (`previewContainer = 'parent'`), as the last cell: header queries must skip `.cdk-drag-preview` and
   `.cdk-drag-placeholder`.
@@ -153,7 +170,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   cog menu and nothing saved: the app owns it.
 - **Reorder from the cog menu:** CDK `cdkDropList` on the menu list (handle-only, `cdkDragPreviewContainer="parent"`
   because the menu is in the overlay and a body-level preview would sit under it); ↑/↓ on the handle too, refocusing
-  it after the move. `moveColumn()` sets a new `gridColumns` array (actions last) and saves, like a header drag.
+  it after the move. `ColumnList.move()` sets a new `gridColumns` array (actions last) and the grid saves, like a header drag.
 - **Hiding columns:** set `column.hidden` in place, then set a new array. `trackByColumnId` uses `uid`.
 - **Reorder:** `(columnOrderChange)` returns the grid's own array. Rebinding it avoids a re-render, but a new array is
   needed to change the order.
@@ -173,7 +190,8 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 `npm test` = `ng test data-grid` (Vitest + jsdom via `@angular/build:unit-test`, buildTarget the ng-packagr build;
 `projects/data-grid/tsconfig.spec.json`). Specs: `data-grid.spec.ts` (saving with a memory store; polyfills
 ResizeObserver/matchMedia), `grid-storage.spec.ts`, `grid-search.spec.ts` (helpers exported, not public API),
-`filter-pills.spec.ts` (fake DataGrid provider). Important scenarios only (user's request). `npm run test:demo` for the demo.
+`filter-pills.spec.ts` (fake DataGrid provider holding a real `ToolbarFilters`), `saved-settings.spec.ts`,
+`toolbar-filters.spec.ts`, `column-list.spec.ts`. Important scenarios only (user's request). `npm run test:demo` for the demo.
 
 ## Environment
 

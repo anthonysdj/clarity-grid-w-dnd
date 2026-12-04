@@ -15,9 +15,10 @@ import {
   untracked,
 } from '@angular/core';
 import { calendarIcon, ClarityIcons, ClrIcon, searchIcon, windowCloseIcon } from '@clr/angular/icon';
-import { DataGrid } from './data-grid';
+import { DataGrid } from '../grid/data-grid';
+import { ToolbarFilterRegistration } from './toolbar-filters';
 import { DatePicker } from './date-picker';
-import { GridCellLink, GridColumn } from './data-grid.types';
+import { GridCellLink, GridColumn } from '../grid/data-grid.types';
 import { DataGridToolbar } from './toolbar';
 
 ClarityIcons.addIcons(calendarIcon, searchIcon, windowCloseIcon);
@@ -251,8 +252,9 @@ let nextId = 0;
 export class GridSearch implements OnInit {
   // `any`: GridColumn<unknown> maps over no keys (never); rows are read by field name anyway.
   private readonly grid = inject(DataGrid) as DataGrid<any>;
-  /** Set once the saved keywords are taken (ngOnInit): until then, don't overwrite the grid's saved ones. */
-  private readonly ready = signal(false);
+  /** Set in ngOnInit, once the saved picks are taken: until then, don't overwrite the grid's saved ones. */
+  private readonly registration = signal<ToolbarFilterRegistration<any> | null>(null);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly hintId = `dg-search-hint-${nextId++}`;
 
   /** The fields to search. Default: every column of the grid, shown or hidden. */
@@ -341,47 +343,35 @@ export class GridSearch implements OnInit {
 
   constructor() {
     effect(() => {
-      if (!this.ready()) return;
+      const registration = this.registration();
+      if (!registration) return;
       const filter = this.rowFilter();
       const keywords = this.keywords();
       // The typed text once typing pauses (what filters), not every keystroke.
       const text = this.typed().trim();
       untracked(() => {
-        this.grid.setToolbarFilter(this.key(), filter);
-        this.grid.setToolbarState(this.key(), keywords.length || text ? { keywords, text } : undefined);
+        registration.update(filter, { keywords, text });
       });
     });
-    // The grid's "Reset all": nothing picked. (Only resets after this filter was created.)
-    let resets = this.grid.toolbarResets();
-    effect(() => {
-      const count = this.grid.toolbarResets();
-      if (count === resets) return;
-      resets = count;
-      untracked(() => {
-        this.keywords.set([]);
-          this.setText('');
-      });
-    });
-    inject(DestroyRef).onDestroy(() => {
-      clearTimeout(this.timer);
-      this.grid.setToolbarFilter(this.key(), null);
-      this.grid.setToolbarState(this.key(), undefined);
-      this.grid.toolbarFilterCount.update(n => n - 1);
-    });
+    this.destroyRef.onDestroy(() => clearTimeout(this.timer));
   }
 
   ngOnInit(): void {
-    // The grid keeps room for its "Showing X of Y" while there are toolbar filters.
-    this.grid.toolbarFilterCount.update(n => n + 1);
+    // Registered once the inputs (key) are set. The grid restored its saved settings first (its ngOnInit runs
+    // before its content's): take the saved picks, unless the app set some itself.
+    const registration = this.grid.toolbarFilters.register(this.key(), this.destroyRef, () => {
+      this.keywords.set([]);
+      this.setText('');
+    });
     // Saved as { keywords, text }; older versions saved the keywords alone, as an array.
-    const saved = this.grid.toolbarState()[this.key()] as { keywords?: unknown; text?: unknown } | unknown[] | undefined;
+    const saved = registration.saved as { keywords?: unknown; text?: unknown } | unknown[] | undefined;
     const keywords = Array.isArray(saved) ? saved : saved?.keywords;
     if (Array.isArray(keywords) && !this.keywords().length) {
       this.keywords.set(keywords.filter((k): k is string => typeof k === 'string' && !!k.trim()));
     }
     const text = Array.isArray(saved) ? undefined : saved?.text;
     if (typeof text === 'string' && text && !this.text()) this.setText(text);
-    this.ready.set(true);
+    this.registration.set(registration);
   }
 
   protected onInput(value: string): void {

@@ -2,8 +2,10 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { DataGrid } from './data-grid';
+import { FilterPills, GridPillFilter } from '../toolbar/filter-pills';
+import { GridSearch } from '../toolbar/grid-search';
 import { GridColumn } from './data-grid.types';
-import { DataGridStore, provideDataGridStorage } from './grid-storage';
+import { DataGridStore, provideDataGridStorage } from '../settings/grid-storage';
 
 // jsdom has no ResizeObserver, IntersectionObserver or matchMedia; the grid and Clarity only need them to
 // exist here (nothing in these tests depends on sizes or visibility).
@@ -54,17 +56,29 @@ function memoryStore(initial: Record<string, unknown> = {}) {
 }
 
 @Component({
-  imports: [DataGrid],
+  imports: [DataGrid, GridSearch, FilterPills],
   template: `
-    <dg-data-grid [items]="rows" [columns]="columns" storageKey="grid" [saveMode]="saveMode()" />
+    <dg-data-grid [items]="rows" [columns]="columns()" storageKey="grid" [saveMode]="saveMode()">
+      <!-- One element per @if: a block with several is projected whole, into the default slot. -->
+      @if (withFilters) {
+        <dg-search />
+      }
+      @if (withFilters) {
+        <dg-filter-pills [filters]="pills" />
+      }
+    </dg-data-grid>
   `,
 })
 class Host {
+  /** Set before the first change detection: adds a search box and status pills. */
+  static filters = false;
+  readonly withFilters = Host.filters;
   readonly rows: Row[] = [
     { id: 1, name: 'Ana', status: 'done' },
     { id: 2, name: 'Ben', status: 'todo' },
   ];
-  readonly columns: GridColumn<Row>[] = [{ field: 'id' }, { field: 'name' }, { field: 'status' }];
+  readonly columns = signal<GridColumn<Row>[]>([{ field: 'id' }, { field: 'name' }, { field: 'status' }]);
+  readonly pills: GridPillFilter<Row>[] = [{ field: 'status', label: 'Status', options: ['done', 'todo'] }];
   readonly saveMode = signal<'auto' | 'manual'>('auto');
 }
 
@@ -78,6 +92,8 @@ describe('DataGrid saved settings', () => {
   let store: ReturnType<typeof memoryStore>;
   let fixture: ComponentFixture<Host>;
   let grid: DataGrid<Row>;
+
+  afterEach(() => (Host.filters = false));
 
   async function setUp(saved: Record<string, unknown> = {}, mode: 'auto' | 'manual' = 'auto') {
     store = memoryStore(saved);
@@ -153,5 +169,43 @@ describe('DataGrid saved settings', () => {
     expect(hidden()).toEqual([]);
     expect(grid.fontSize()).toBeNull();
     expect(store.data.has(KEY)).toBe(false);
+  });
+
+  // The filters report their picks again as they start, in their own order (and each picks object in its own
+  // key order). That once counted as a change: "Unsaved changes" right after a reload.
+  const savedWithFilters = {
+    [KEY]: {
+      version: 1,
+      order: ['id', 'name', 'status'],
+      hidden: [],
+      toolbar: { pills: { status: ['done'] }, search: { text: '', keywords: ['ana'] } },
+    },
+  };
+
+  it('in manual mode, has nothing unsaved after a reload with saved filter picks', async () => {
+    Host.filters = true;
+    await setUp(savedWithFilters, 'manual');
+    // Restored: the pick and keyword filter the rows.
+    expect(grid.toolbarFilters.picks()).toEqual({ pills: { status: ['done'] }, search: { keywords: ['ana'], text: '' } });
+    expect(grid.unsavedChanges()).toBe(false);
+  });
+
+  it('in auto mode, writes nothing back after a reload with saved filter picks', async () => {
+    Host.filters = true;
+    await setUp(savedWithFilters);
+    expect(store.setItem).not.toHaveBeenCalled();
+    expect(store.removeItem).not.toHaveBeenCalled();
+  });
+
+  it('keeps unsaved column changes when the columns input changes', async () => {
+    await setUp({ [KEY]: { version: 1, order: ['status', 'name', 'id'] } }, 'manual');
+    await hide('name');
+    // The app adds a column: the grid rebuilds its columns, but from what the user has now, not from storage.
+    fixture.componentInstance.columns.update(columns => [...columns, { field: 'name', id: 'nickname' }]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(ids()).toEqual(['status', 'name', 'id', 'nickname']);
+    expect(hidden()).toEqual(['name']);
+    expect(grid.unsavedChanges()).toBe(true);
   });
 });

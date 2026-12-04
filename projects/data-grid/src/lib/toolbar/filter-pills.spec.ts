@@ -1,8 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { DataGrid } from './data-grid';
+import { DataGrid } from '../grid/data-grid';
 import { FilterPills, GridPillFilter, GridPillSelection } from './filter-pills';
+import { ToolbarFilters } from './toolbar-filters';
 
 interface Task {
   id: number;
@@ -18,20 +19,14 @@ const tasks: Task[] = [
   { id: 5, type: 'instance', status: 'todo' },
 ];
 
-/** What FilterPills uses of the grid, with the rows the toolbar filters let through. */
+/** What FilterPills uses of the grid: its rows, and the real toolbar filters module, with saved picks restored. */
 function fakeGrid(saved: Record<string, unknown> = {}) {
-  const rowFilters = signal<Record<string, (item: unknown) => boolean>>({});
+  const toolbarFilters = new ToolbarFilters<Task>(() => tasks);
+  toolbarFilters.restore(saved);
   return {
     items: signal(tasks),
-    toolbarState: signal(saved),
-    toolbarFilterCount: signal(0),
-    toolbarResets: signal(0),
-    rowsWithout: () => tasks,
-    setToolbarFilter(key: string, filter: ((item: unknown) => boolean) | null) {
-      rowFilters.update(({ [key]: _old, ...rest }) => (filter ? { ...rest, [key]: filter } : rest));
-    },
-    setToolbarState: vi.fn(),
-    shownIds: () => tasks.filter(t => Object.values(rowFilters()).every(f => f(t))).map(t => t.id),
+    toolbarFilters,
+    shownIds: () => toolbarFilters.shown().map(t => t.id),
   };
 }
 
@@ -103,9 +98,9 @@ describe('FilterPills', () => {
   it('reports its picks to the grid to save, and nothing when none', async () => {
     await setUp();
     await pick({ status: ['done'] });
-    expect(grid.setToolbarState).toHaveBeenLastCalledWith('pills', { status: ['done'] });
+    expect(grid.toolbarFilters.picks()).toEqual({ pills: { status: ['done'] } });
     await pick({});
-    expect(grid.setToolbarState).toHaveBeenLastCalledWith('pills', undefined);
+    expect(grid.toolbarFilters.picks()).toEqual({});
   });
 
   it('starts with the picks the grid restored', async () => {
@@ -117,7 +112,7 @@ describe('FilterPills', () => {
   it("clears its picks on the grid's Reset all", async () => {
     await setUp();
     await pick({ type: ['instance'] });
-    grid.toolbarResets.update(n => n + 1);
+    grid.toolbarFilters.reset();
     fixture.detectChanges();
     await fixture.whenStable();
     expect(fixture.componentInstance.selected()).toEqual({});
