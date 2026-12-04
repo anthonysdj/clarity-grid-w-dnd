@@ -1,3 +1,41 @@
 body {
   margin: 0;
+  background: #fff;
+  color: #1d1f25;
+}
+
+/* The app sets Clarity's cds-theme on <html> (see app.ts). */
+[cds-theme~='dark'] body {
+  background: #1f2228;
+  color: #e3e6eb;
+  /* Clarity's text and outline buttons on the demo page, readable on the dark background. */
+  --clr-btn-default-outline-color: #a9c8ff;
+  --clr-btn-default-outline-border-color: #56739f;
+  --clr-btn-default-outline-hover-bg-color: #36435a;
+  --clr-btn-default-outline-hover-color: #d4e4ff;
+  /* The tab bar's theme button. */
+  --clr-btn-link-color: #a9c8ff;
+  --clr-btn-link-hover-color: #d4e4ff;
+
+  [cds-text] {
+    color: #e3e6eb;
+  }
+
+  [cds-text~='secondary'] {
+    color: #a3aab5;
+  }
+
+  /* The tab bar. */
+  .nav {
+    box-shadow: inset 0 -1px 0 #3b414b;
+  }
+
+  .nav .nav-link {
+    color: #a3aab5;
+  }
+
+  .nav .nav-link.active,
+  .nav .nav-link:hover {
+    color: #e3e6eb;
+  }
 }

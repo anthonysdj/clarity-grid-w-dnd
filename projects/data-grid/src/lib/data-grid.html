@@ -1,7 +1,167 @@
+<!--
+  Toolbar above the grid: the app's content on the left, Refresh and the column settings on the right.
+  Here rather than in a column, so a grid without row actions has no actions column at all.
+-->
+@if (refreshButton() || columnMenu() || toolbarContent()) {
+  <div class="dg-toolbar">
+    <!-- The app's own toolbar content (<div dgToolbar>, <dg-filter-pills>, <dg-member-filter>), on the left. -->
+    <!-- The filters scroll sideways when they don't fit; each edge with more to see fades a little. -->
+    <div class="dg-toolbar-start" #toolbarStart>
+      <ng-content select="[dgToolbar], dg-search, dg-filter-pills, dg-member-filter" />
+      <span class="dg-filter-total" role="status">
+        @if (toolbarFiltering()) {
+          {{ filterTotalLabel()(shownItems().length, items().length) }}
+        }
+      </span>
+    </div>
+    <div class="dg-toolbar-actions">
+      @if (refreshButton()) {
+        <button
+          type="button"
+          class="btn btn-sm btn-link dg-refresh-button"
+          title="Refresh"
+          [disabled]="loading()"
+          (click)="refresh.emit()"
+        >
+          <cds-icon shape="refresh" size="14" aria-hidden="true"></cds-icon>
+          <!-- Hidden visually (not from screen readers) when the toolbar is narrow: the icon remains. -->
+          <span class="dg-refresh-label">Refresh</span>
+        </button>
+      }
+      @if (columnMenu()) {
+        <button
+          type="button"
+          class="btn btn-sm btn-link btn-icon dg-settings-trigger"
+          cdkOverlayOrigin
+          #trigger="cdkOverlayOrigin"
+          aria-label="Manage columns"
+          title="Manage columns"
+          aria-haspopup="dialog"
+          [attr.aria-expanded]="columnMenuOpen()"
+          (click)="columnMenuOpen.set(!columnMenuOpen())"
+        >
+          <cds-icon shape="cog"></cds-icon>
+        </button>
+
+        <ng-template
+          cdkConnectedOverlay
+          [cdkConnectedOverlayOrigin]="trigger"
+          [cdkConnectedOverlayOpen]="columnMenuOpen()"
+          [cdkConnectedOverlayPositions]="columnMenuPositions"
+          [cdkConnectedOverlayHasBackdrop]="true"
+          cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+          (backdropClick)="columnMenuOpen.set(false)"
+          (overlayKeydown)="$event.key === 'Escape' && columnMenuOpen.set(false)"
+          (detach)="columnMenuOpen.set(false)"
+        >
+          <div
+            class="dg-column-menu"
+            [attr.cds-theme]="effectiveTheme()"
+            role="dialog"
+            aria-label="Manage columns"
+            cdkTrapFocus
+            [cdkTrapFocusAutoCapture]="true"
+          >
+            <div class="dg-column-menu-header">
+              <span role="heading" aria-level="3">Show columns</span>
+              <button
+                type="button"
+                class="btn btn-sm btn-link btn-icon"
+                aria-label="Close"
+                cdkFocusInitial
+                (click)="columnMenuOpen.set(false)"
+              >
+                <cds-icon shape="window-close"></cds-icon>
+              </button>
+            </div>
+            <!-- Drag a row by its handle (or focus the handle and use ↑/↓) to reorder the columns. -->
+            <ul
+              class="dg-column-menu-list"
+              cdkDropList
+              cdkDropListLockAxis="y"
+              (cdkDropListDropped)="onMenuDrop($event)"
+            >
+              @for (column of managedColumns(); track column.uid; let i = $index) {
+                <li cdkDrag cdkDragPreviewContainer="parent">
+                  <button
+                    type="button"
+                    class="dg-drag-handle"
+                    cdkDragHandle
+                    [attr.data-dg-handle]="column.uid"
+                    [attr.aria-label]="'Move ' + labelOf(column) + ', use the arrow keys'"
+                    [title]="'Drag to reorder ' + labelOf(column)"
+                    (keydown)="onHandleKey($event, i)"
+                  >
+                    <cds-icon shape="drag-handle" size="16" aria-hidden="true"></cds-icon>
+                  </button>
+                  <clr-checkbox-wrapper>
+                    <input
+                      type="checkbox"
+                      clrCheckbox
+                      [checked]="!column.hidden"
+                      [disabled]="column.hideable === false || (!column.hidden && visibleCount() === 1)"
+                      (change)="toggleColumn(column, $any($event.target).checked)"
+                    />
+                    <label>{{ labelOf(column) }}</label>
+                  </clr-checkbox-wrapper>
+                </li>
+              }
+            </ul>
+            <div class="dg-font-size">
+              <div class="dg-font-size-header">
+                <span aria-hidden="true">Font size</span>
+                <span class="dg-font-size-value">{{ liveFontSize() ?? defaultFontSize() }}px</span>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-link"
+                  [disabled]="liveFontSize() === null"
+                  aria-label="Reset font size"
+                  (click)="commitFontSize(null)"
+                >
+                  Reset
+                </button>
+              </div>
+              <input
+                #fontSizeInput
+                type="range"
+                aria-label="Font size"
+                [attr.aria-valuetext]="(liveFontSize() ?? defaultFontSize()) + ' pixels'"
+                [min]="fontSizeMin"
+                [max]="fontSizeMax"
+                step="1"
+                [value]="liveFontSize() ?? defaultFontSize()"
+                (input)="liveFontSize.set(+fontSizeInput.value)"
+                (change)="commitFontSize(+fontSizeInput.value)"
+              />
+            </div>
+            <div class="dg-column-menu-footer">
+              <button type="button" class="btn btn-sm btn-link" [disabled]="allVisible()" (click)="showAllColumns()">
+                Select all
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-link"
+                title="Default column order, visibility, widths, sort and filters"
+                [disabled]="!isCustomized()"
+                (click)="resetColumns()"
+              >
+                Reset columns
+              </button>
+            </div>
+          </div>
+        </ng-template>
+      }
+    </div>
+  </div>
+}
+
 <appfx-datagrid
-  [gridItems]="items()"
+  [gridItems]="shownItems()"
   [columns]="gridColumns()"
   (columnOrderChange)="onColumnOrderChange($event)"
+  (columnResize)="scheduleSave()"
+  (columnSortOrderChange)="scheduleSave()"
+  (columnFilterChange)="scheduleSave()"
   [trackByGridItemProperty]="trackBy() ?? ''"
   [selectionType]="selection()"
   [selectedItems]="selected()"
@@ -13,124 +173,4 @@
   [pageSize]="pageSize()"
   [pageSizeOptions]="pageSizeOptions()"
 >
-  @if (refreshButton()) {
-    <!-- appfx projects .custom-footer-content into the footer, after its own footer actions. -->
-    <div class="custom-footer-content footer-actions column-switch-wrapper">
-      <button
-        type="button"
-        class="btn btn-sm column-toggle-action dg-refresh-button"
-        [disabled]="loading()"
-        (click)="refresh.emit()"
-      >
-        <cds-icon shape="refresh" size="14" aria-hidden="true"></cds-icon>
-        Refresh
-      </button>
-    </div>
-  }
 </appfx-datagrid>
-
-@if (columnMenu()) {
-  <!-- Moved into the actions column's header cell once the grid has rendered (see decorateHeaders). -->
-  <div
-    class="dg-settings"
-    #gridSettings
-    (mousedown)="$event.stopPropagation()"
-    (touchstart)="$event.stopPropagation()"
-    (keydown)="stopHeaderKeys($event)"
-  >
-    <button
-      type="button"
-      class="btn btn-sm btn-link btn-icon dg-settings-trigger"
-      cdkOverlayOrigin
-      #trigger="cdkOverlayOrigin"
-      aria-label="Manage columns"
-      title="Manage columns"
-      aria-haspopup="dialog"
-      [attr.aria-expanded]="columnMenuOpen()"
-      (click)="columnMenuOpen.set(!columnMenuOpen())"
-    >
-      <cds-icon shape="cog"></cds-icon>
-    </button>
-
-    <ng-template
-      cdkConnectedOverlay
-      [cdkConnectedOverlayOrigin]="trigger"
-      [cdkConnectedOverlayOpen]="columnMenuOpen()"
-      [cdkConnectedOverlayPositions]="columnMenuPositions"
-      [cdkConnectedOverlayHasBackdrop]="true"
-      cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
-      (backdropClick)="columnMenuOpen.set(false)"
-      (overlayKeydown)="$event.key === 'Escape' && columnMenuOpen.set(false)"
-      (detach)="columnMenuOpen.set(false)"
-    >
-      <div
-        class="dg-column-menu"
-        role="dialog"
-        aria-label="Manage columns"
-        cdkTrapFocus
-        [cdkTrapFocusAutoCapture]="true"
-      >
-        <div class="dg-column-menu-header">
-          <span role="heading" aria-level="3">Show columns</span>
-          <button
-            type="button"
-            class="btn btn-sm btn-link btn-icon"
-            aria-label="Close"
-            cdkFocusInitial
-            (click)="columnMenuOpen.set(false)"
-          >
-            <cds-icon shape="window-close"></cds-icon>
-          </button>
-        </div>
-        <ul class="dg-column-menu-list">
-          @for (column of managedColumns(); track column.uid) {
-            <li>
-              <clr-checkbox-wrapper>
-                <input
-                  type="checkbox"
-                  clrCheckbox
-                  [checked]="!column.hidden"
-                  [disabled]="column.hideable === false || (!column.hidden && visibleCount() === 1)"
-                  (change)="toggleColumn(column, $any($event.target).checked)"
-                />
-                <label>{{ labelOf(column) }}</label>
-              </clr-checkbox-wrapper>
-            </li>
-          }
-        </ul>
-        <div class="dg-font-size">
-          <div class="dg-font-size-header">
-            <span aria-hidden="true">Font size</span>
-            <span class="dg-font-size-value">{{ liveFontSize() ?? defaultFontSize() }}px</span>
-            <button
-              type="button"
-              class="btn btn-sm btn-link"
-              [disabled]="liveFontSize() === null"
-              aria-label="Reset font size"
-              (click)="commitFontSize(null)"
-            >
-              Reset
-            </button>
-          </div>
-          <input
-            #fontSizeInput
-            type="range"
-            aria-label="Font size"
-            [attr.aria-valuetext]="(liveFontSize() ?? defaultFontSize()) + ' pixels'"
-            [min]="fontSizeMin"
-            [max]="fontSizeMax"
-            step="1"
-            [value]="liveFontSize() ?? defaultFontSize()"
-            (input)="liveFontSize.set(+fontSizeInput.value)"
-            (change)="commitFontSize(+fontSizeInput.value)"
-          />
-        </div>
-        <div class="dg-column-menu-footer">
-          <button type="button" class="btn btn-sm btn-link" [disabled]="allVisible()" (click)="showAllColumns()">
-            Select all
-          </button>
-        </div>
-      </div>
-    </ng-template>
-  </div>
-}

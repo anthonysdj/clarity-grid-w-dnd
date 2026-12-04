@@ -20,28 +20,66 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 
 - Header and footer stay fixed; only the rows scroll. The grid has a bounded height
   (`layoutModel.stretchToParentHeight`, and the page fills the viewport). The wrappers don't scroll; only `.datagrid` does.
-- The footer "Manage Columns" button is turned off (`footerModel.hideColumnToggle`). It's replaced by a **cog** in the
-  header of a last **actions** column, which opens a CDK-overlay show/hide menu (with "Select all"; you can't hide the last visible column).
-- The actions column sticks to the right (`position: sticky; right: 0`) and always stays last on reorder. Each row
+- The footer "Manage Columns" button is turned off (`footerModel.hideColumnToggle`). It's replaced by a **cog** in a
+  **toolbar above the grid** (top right, with **Refresh** when `refreshButton`), which opens a CDK-overlay menu: show/hide
+  and reorder columns, font size ("Select all"; you can't hide the last visible column; "Reset columns", enabled by `isCustomized()`). Moved there from the actions
+  column header (2026-12-04, user's request) so a grid without row actions has no actions column at all.
+- The actions column exists only with `rowActions`; its header reads "Actions". It sticks to the right
+  (`position: sticky; right: 0`, plus `margin-left: auto` so it sits at the right edge when the columns don't fill
+  the width) and always stays last on reorder. Each row
   has an **Actions** button menu (View/Edit/Delete; label from `rowActionsLabel`) built from the `rowActions` input and reported through `(rowAction)`. In the demo, View/Edit are placeholders.
 - Columns don't shrink, so a narrow grid scrolls sideways. Header labels don't wrap. Max column width is
   `--dg-column-max-width` (20rem), and longer cell text wraps (`overflow-wrap: anywhere`).
-- Column order is saved in localStorage under the `storageKey` input (demo: `employee-grid-column-order`). Hidden columns are **not** saved.
+- Saved settings (user's choice, 2026-12-04): with a `storageKey`, one JSON entry (`SavedGridState` in
+  `grid-storage.ts`) holds order, hidden columns, dragged widths, sort, filter text and font size. Key = optional
+  app-wide prefix (`provideDataGridStorage({ prefix, storage })`, demo: `'dg-demo:'`) + `storageKey` (demo:
+  `employees-grid`). Explicit key per grid, not derived from the URL. Old formats (bare order array, separate
+  `-font-size` entry) are still read.
+- Saving: appfx keeps width/sort/filter on the column definitions; `(columnResize|SortOrderChange|FilterChange)`
+  → `scheduleSave()` in a microtask (appfx emits the sort *before* updating `defaultSortOrder`). Restoring sets
+  those fields in `buildColumns()` before the first render.
 
 - Look: Airtable-like (user's request): thin lines on every cell, pale grey header, 13px cells, compact rows,
   soft blue hover/selection, square corners. Theme variables at the top of `data-grid.scss`. All text sizes and row
   height derive from `--dg-cell-size` (base 13px, or the font-size slider's inline value).
+- Toolbar content (2026-12-04): `<div dgToolbar>` (directive `DataGridToolbar`, found by `contentChild`) is projected
+  on the left of the toolbar; `.dg-pill` buttons (tag colours, `aria-pressed`) are styled for it. The app filters
+  and counts (demo: status pills on Employees); the grid only hosts. `[(extraState)]` (any JSON) is saved in the
+  grid's entry as `extra`, restored in ngOnInit, kept by Reset columns: that's how the status pick is remembered.
+- Filter pills (2026-12-04, user's choices): `<dg-filter-pills [filters]>` (filter-pills.ts) inside the grid,
+  projected into the toolbar (`hostDirectives: [DataGridToolbar]`, `ng-content select="[dgToolbar], dg-filter-pills"`).
+  One labelled group per field; OR within a group, AND across groups; faceted counts (other groups' picks only).
+  Rows are in the browser (user's app), so the grid filters.
+- Toolbar is always one line (user's bug report, narrow screens): `.dg-toolbar-start` (filters) scrolls sideways,
+  Refresh + cog stay right; `container-type: inline-size` on `.dg-toolbar` lets Refresh drop its label under 640px.
+  Cut-off edges fade partly (mask; user tried a shadow and went back to a fainter fade): `dg-more-start/end` set from
+  scroll + ResizeObserver, strength `--dg-fade-strength` (0.6).
+- Search (2026-12-04): `<dg-search>` (grid-search.ts), first in the toolbar. Live typing (debounced) + Enter keeps a
+  keyword chip; all keywords AND; a keyword's words must all be in one column. Index per row/column: raw values
+  (recursive), shown text (format/link/each/subtext), and dates in several written forms (Date, ISO, ms timestamps,
+  s timestamps in date-named fields), so "jun 2026" finds a raw timestamp. Saves keywords (not typed text).
+  Demo: `updatedAt` (ms) shown via `format`.
+- Toolbar filters share one internal grid API: `setToolbarFilter(key, fn)` (all must pass → `shownItems`),
+  `setToolbarState(key, picks)` (saved as `toolbar: { pills, members }`, kept by Reset), `rowsWithout(key)` (what a
+  filter counts on, so counts follow the other filters). The grid shows "Showing X of Y" (`filterTotalLabel`).
+  Each filter takes its saved picks in ngOnInit (the grid's ngOnInit ran first) and its effect waits for that
+  (`ready`). Not generic: Angular would infer T from `field` and fail.
+- Team member filter (2026-12-04): `<dg-member-filter [fields]>` (member-filter.ts). Placed in the toolbar after the
+  pills (my UX call; the original app had it bottom-left, but the footer holds selection and paging). Pill-shaped
+  button → CDK overlay list (reuses `.dg-column-menu` panel look) with search, avatars, counts, checkboxes.
+  Picks show in a separate **Selected** chips panel above the search; the list never reorders (user found
+  picked-move-to-top confusing). Fields can
+  be strings, `{name,email}` objects, arrays, dotted paths. Demo: `assignees` on Employees, with Type + Status pills.
 - Column options for content: `format`, `link`, `icon`, `subtext`, `each` (array → one line per entry), `tag` (pills).
 
 ## appfx-datagrid / Clarity 18 gotchas (learned from node_modules source)
 
-- **No header slot.** appfx-datagrid's template is fixed: header cells only render `displayName`. The cog is rendered
-  in the grid's own template and **moved into the last header `clr-dg-column` by DOM** (`placeGridSettings()` plus a
-  MutationObserver, because header cells get re-created). Header cells are also *reused* when columns move, so a
-  column briefly dropped last keeps the `dg-actions-column` class unless it's removed from non-last headers.
-  appfx puts the CDK drag preview *in the header row* (`previewContainer = 'parent'`), as the last cell: header queries
-  must skip `.cdk-drag-preview` and `.cdk-drag-placeholder`, or the preview gets the cog. The cog wrapper must stop `mousedown`/`touchstart` and
-  Space/Enter `keydown` from bubbling, or the header's cdkDrag or keyboard grab will start moving the column.
+- **No header slot.** appfx-datagrid's template is fixed: header cells only render `displayName`, which is why the cog
+  lives in our own toolbar (it used to be moved into the last header by DOM; don't go back to that). The last header
+  gets `dg-actions-column` (sticky) via `tagActionsHeader()` on every mutation: Clarity *reuses* header cells when
+  columns move, so non-last headers must be untagged. appfx puts the CDK drag preview *in the header row*
+  (`previewContainer = 'parent'`), as the last cell: header queries must skip `.cdk-drag-preview` and
+  `.cdk-drag-placeholder`.
 - **Pinning is left-only**, so the right column uses CSS sticky. This works because `.datagrid-table` is a flex item
   with `min-width: auto` (rows are as wide as their content). Sticky cells need explicit hover and selected backgrounds.
 - **Cell renderers** are created with `createComponent`, and `item`/`column` are assigned as plain properties (not signal
@@ -59,10 +97,12 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - **Reset:** reuses the definitions (fresh objects put Clarity out of step; rebuilding the whole grid took ~2s), restores
   `hidden`, `defaultSortOrder` (appfx's live sort) and `width` (appfx's dragged width), then calls appfx's private
   `rebuildColumnViews` (guarded, falls back to `resize()`): only that clears Clarity's remembered dragged widths.
-- **Row colours (`rowColor`):** appfx's row template is fixed (no row class/style). The actions cell
-  (`RowActionsCell`, in every row) sets `data-dg-row-color` on its `clr-dg-row` in `afterEveryRender` (not ngDoCheck:
-  the cell is created before Clarity projects it into the row, and OnPush skips later checks), so it follows
-  in-place edits and reused rows; `rowColor` therefore also turns the actions column on. data-grid.scss colours
+- **Row colours (`rowColor`):** appfx's row template is fixed (no row class/style). Cells tint their row: `CellBase`
+  sets `data-dg-row-color` on its `clr-dg-row` in `afterEveryRender` (not ngDoCheck: cells are created before
+  Clarity projects them into the row, and OnPush skips later checks), so it follows in-place edits and reused rows.
+  Only the `rowPainter` column's cells do it: the actions column, else the first visible ContentCell column. With
+  `rowColor`, plain columns are rendered by ContentCell so there's always one (custom-renderer-only grids without
+  row actions can't be tinted). data-grid.scss colours
   every `.datagrid-cell` (plus the sticky actions cell) via `--dg-row-<name>`; selected rows are left alone.
 - **Loading:** appfx's `[loading]` (Clarity's spinner over the rows) only gets `loading && !items.length`.
   Otherwise the host gets `dg-loading`: a `::after` bar on the sticky `.datagrid-header`, dimmed
@@ -70,6 +110,16 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - **Font size:** the slider changes `--dg-font-size` live; on release (`fontSize` changes) an effect calls appfx's
   public `resize()` (Clarity clears the widths it set, keeps dragged ones, re-measures). Don't re-create the grid
   for it (that was the old way: ~2s and it closed the cog menu).
+- **Theme (light/dark):** follows the app's top-level state (user's choice): the nearest Clarity `cds-theme`
+  attribute above the grid (demo: on `<html>`, toggled in the shell). Light colours on `.dg-data-grid`; dark ones (soft
+  charcoal) in `[cds-theme~='dark'] .dg-data-grid:not([cds-theme~='light']), .dg-data-grid[cds-theme~='dark']`.
+  Not CSS `light-dark()`: Angular 22's baseline targets include browsers without it and esbuild doesn't lower it. The optional
+  `theme` input sets `cds-theme` on the host to override one grid. Overlays (cog menu, row dropdown) render outside
+  the host, so they copy the nearest `cds-theme` (`closest('[cds-theme]')`) when they open. No theme switch in the
+  cog menu and nothing saved: the app owns it.
+- **Reorder from the cog menu:** CDK `cdkDropList` on the menu list (handle-only, `cdkDragPreviewContainer="parent"`
+  because the menu is in the overlay and a body-level preview would sit under it); ↑/↓ on the handle too, refocusing
+  it after the move. `moveColumn()` sets a new `gridColumns` array (actions last) and saves, like a header drag.
 - **Hiding columns:** set `column.hidden` in place, then set a new array. `trackByColumnId` uses `uid`.
 - **Reorder:** `(columnOrderChange)` returns the grid's own array. Rebinding it avoids a re-render, but a new array is
   needed to change the order.

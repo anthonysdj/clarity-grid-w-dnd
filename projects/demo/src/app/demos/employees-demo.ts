@@ -2,9 +2,13 @@ import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { envelopeIcon, eyeIcon, pencilIcon, trashIcon, userIcon } from '@clr/angular/icon';
 import {
   DataGrid,
+  FilterPills,
+  MemberFilter,
+  GridSearch,
   GridTagColor,
   GridColumn,
   GridColumnState,
+  GridPillFilter,
   GridRowAction,
   GridRowColor,
   mailto,
@@ -17,12 +21,19 @@ const STATUS_COLORS: Record<string, GridTagColor> = {
   Inactive: 'gray',
 };
 
+const TYPE_COLORS: Record<string, GridTagColor> = {
+  'Full-time': 'blue',
+  Contractor: 'purple',
+};
+
+const updated = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+
 const salary = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
 /** The full-page demo: 1,000 employees, every feature on. */
 @Component({
   selector: 'app-employees-demo',
-  imports: [DataGrid],
+  imports: [DataGrid, GridSearch, FilterPills, MemberFilter],
   templateUrl: './employees-demo.html',
   styleUrl: './employees-demo.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -31,6 +42,15 @@ export class EmployeesDemo {
   protected readonly employees = signal(generateEmployees(1000));
   protected readonly selected = signal<Employee[]>([]);
   protected readonly loading = signal(false);
+
+  /**
+   * Filter pills above the grid: one group per field. Picks in a group match any of them, groups combine
+   * (type AND status), counts follow the other group's picks, and the picks are saved with the grid.
+   */
+  protected readonly pillFilters: GridPillFilter<Employee>[] = [
+    { field: 'type', label: 'Type', options: ['Full-time', 'Contractor'], colors: TYPE_COLORS },
+    { field: 'status', label: 'Status', options: Object.keys(STATUS_COLORS), colors: STATUS_COLORS },
+  ];
 
   protected readonly columns: GridColumn<Employee>[] = [
     { field: 'id', label: 'ID', width: '80px' },
@@ -53,6 +73,11 @@ export class EmployeesDemo {
     // Long name: the header shows the short text, the full name shows on hover and in the column menu.
     { field: 'startDate', label: 'Employment start date', shortLabel: 'Start…' },
     { field: 'status', tag: status => STATUS_COLORS[status] },
+    { field: 'type', tag: type => TYPE_COLORS[type] },
+    // The data holds a timestamp; only the cell shows it as a date. Searching "jun 2026" still finds it.
+    { field: 'updatedAt', label: 'Last updated', format: value => updated.format(value) },
+    // An array of people: one line each, name and a mail link.
+    { field: 'assignees', label: 'Assigned to', each: p => ({ text: p.name, href: mailto(p.email) }) },
   ];
 
   /** Each entry has its own label, icon and function, called with the row's employee. */
@@ -89,8 +114,6 @@ export class EmployeesDemo {
       this.loading.set(false);
     }
   }
-
-
 
   protected columnOrderText(columns: GridColumnState[]): string {
     return columns

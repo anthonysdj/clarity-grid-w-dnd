@@ -1,4 +1,5 @@
 import { A11yModule } from '@angular/cdk/a11y';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { CdkConnectedOverlay, ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import {
   afterNextRender,
@@ -6,6 +7,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  contentChild,
   DestroyRef,
   effect,
   ElementRef,
@@ -17,6 +19,7 @@ import {
   OnInit,
   output,
   signal,
+  untracked,
   viewChild,
   ViewEncapsulation,
 } from '@angular/core';
@@ -28,8 +31,18 @@ import {
   GridLayoutModel,
 } from '@clr/addons/datagrid';
 import { ClrCheckboxModule } from '@clr/angular/forms/checkbox';
-import { angleIcon, ClarityIcons, ClrIcon, cogIcon, refreshIcon, windowCloseIcon } from '@clr/angular/icon';
+import {
+  angleIcon,
+  ClarityIcons,
+  ClrIcon,
+  cogIcon,
+  dragHandleIcon,
+  refreshIcon,
+  windowCloseIcon,
+} from '@clr/angular/icon';
 import { ContentCell, ContentCellConfig, resolveIcon, RowActionsCell, RowActionsConfig } from './cells';
+import { DATA_GRID_STORAGE, parseSavedState, SavedGridState } from './grid-storage';
+import { DataGridToolbar } from './toolbar';
 import {
   GridColumn,
   GridColumnState,
@@ -37,9 +50,10 @@ import {
   GridRowActionEvent,
   GridRowColor,
   GridSelection,
+  GridTheme,
 } from './data-grid.types';
 
-ClarityIcons.addIcons(angleIcon, cogIcon, refreshIcon, windowCloseIcon);
+ClarityIcons.addIcons(angleIcon, cogIcon, dragHandleIcon, refreshIcon, windowCloseIcon);
 
 /** uid of the sticky right-hand column: row menus, with the column menu (cog) in its header. */
 const ACTIONS_ID = '__actions';
@@ -64,7 +78,16 @@ const ACTIONS_ID = '__actions';
  */
 @Component({
   selector: 'dg-data-grid',
-  imports: [AppfxDatagridModule, OverlayModule, A11yModule, ClrCheckboxModule, ClrIcon],
+  imports: [
+    AppfxDatagridModule,
+    OverlayModule,
+    A11yModule,
+    CdkDrag,
+    CdkDragHandle,
+    CdkDropList,
+    ClrCheckboxModule,
+    ClrIcon,
+  ],
   templateUrl: './data-grid.html',
   styleUrl: './data-grid.scss',
   // The styles reach into Clarity's own elements, so they can't be encapsulated. They're all scoped to
@@ -77,6 +100,8 @@ const ACTIONS_ID = '__actions';
     '[style.--dg-font-size]': "liveFontSize() ? liveFontSize() + 'px' : null",
     // Loading with rows on screen: they stay, dimmed, under a progress bar (data-grid.scss).
     '[class.dg-loading]': 'loading()',
+    // Only when overridden: otherwise the grid follows the nearest cds-theme above it (see `theme`).
+    '[attr.cds-theme]': 'theme() ?? null',
     '[attr.aria-busy]': 'loading()',
   },
 })
@@ -107,7 +132,11 @@ export class DataGrid<T> implements OnInit {
 
   // ---- Columns -------------------------------------------------------------------------------
 
-  /** Save the user's column order in localStorage under this key. Without it, the order isn't saved. */
+  /**
+   * Remembers the user's settings under this key: column order, hidden columns, widths, sort, filter text
+   * and font size. Give each grid in the app its own key (`'orders-grid'`, `'users-grid'`). Without it,
+   * nothing is saved. Storage and an app-wide key prefix are set with `provideDataGridStorage()`.
+   */
   readonly storageKey = input<string>();
   /** Show the cog that lets the user show and hide columns. */
   readonly columnMenu = input(true);
@@ -142,6 +171,60 @@ export class DataGrid<T> implements OnInit {
    * to control it yourself: `[(fontSize)]`.
    */
   readonly fontSize = model<number | null>(null);
+
+  /**
+   * Your own value, saved and restored with the grid's settings (needs a `storageKey`), e.g. the status
+   * filter picked in the toolbar: `[(extraState)]="filters"`. Anything JSON can hold. Restored when the
+   * grid starts; "Reset columns" leaves it alone.
+   */
+  readonly extraState = model<any>(undefined);
+
+  /** The total shown while a toolbar filter (pills, team member) is in use, e.g. for another language. */
+  readonly filterTotalLabel = input<(shown: number, total: number) => string>(
+    (shown, total) => `Showing ${shown} of ${total}`,
+  );
+
+  /**
+   * @internal The toolbar filters (`<dg-filter-pills>`, `<dg-member-filter>`), by key: which rows each
+   * lets through. The grid shows the rows all of them let through.
+   */
+  readonly toolbarRowFilters = signal<Record<string, (item: T) => boolean>>({});
+  /** @internal What each toolbar filter picked, by key: saved and restored with the grid's settings. */
+  readonly toolbarState = signal<Record<string, unknown>>({});
+
+  /** @internal Sets (or with `null`, removes) a toolbar filter's row test. */
+  setToolbarFilter(key: string, filter: ((item: T) => boolean) | null): void {
+    this.toolbarRowFilters.update(({ [key]: _old, ...rest }) => (filter ? { ...rest, [key]: filter } : rest));
+  }
+
+  /** @internal Sets (or with `undefined`, removes) a toolbar filter's saved picks. */
+  setToolbarState(key: string, value: unknown): void {
+    this.toolbarState.update(({ [key]: _old, ...rest }) => (value === undefined ? rest : { ...rest, [key]: value }));
+  }
+
+  /**
+   * @internal The rows every toolbar filter but `key` lets through: a filter counts its options on these,
+   * so its counts follow the other filters' picks.
+   */
+  rowsWithout(key: string): T[] {
+    const filters = Object.entries(this.toolbarRowFilters())
+      .filter(([k]) => k !== key)
+      .map(([, filter]) => filter);
+    const items = this.items();
+    return filters.length ? items.filter(item => filters.every(filter => filter(item))) : items;
+  }
+
+  /** The rows the grid renders: `items`, less any the toolbar filters leave out. */
+  protected readonly shownItems = computed(() => this.rowsWithout(''));
+  /** Whether a toolbar filter is in use: then the toolbar shows "Showing X of Y". */
+  protected readonly toolbarFiltering = computed(() => Object.keys(this.toolbarRowFilters()).length > 0);
+
+  /**
+   * Leave it unset to follow the app: the grid uses the nearest Clarity `cds-theme` attribute above it
+   * (usually on `<html>` or `<body>`), so a top-level light/dark switch themes it with the rest of the app.
+   * Set `'light'` or `'dark'` to fix this grid's theme regardless.
+   */
+  readonly theme = input<GridTheme>();
   protected readonly fontSizeMin = 10;
   protected readonly fontSizeMax = 24;
   /** Follows `fontSize`, and the slider while it's being dragged. Drives the CSS (see host). */
@@ -163,30 +246,76 @@ export class DataGrid<T> implements OnInit {
 
   ngOnInit(): void {
     // Inputs are set by now, so storageKey is known.
-    const saved = Number(this.readStorage(this.fontSizeKey()));
-    if (saved >= this.fontSizeMin && saved <= this.fontSizeMax) this.fontSize.set(saved);
+    const state = this.readState();
+    const saved = state?.fontSize;
+    if (saved !== undefined && saved >= this.fontSizeMin && saved <= this.fontSizeMax) this.fontSize.set(saved);
+    if (state?.extra !== undefined) this.extraState.set(state.extra);
+    if (state?.toolbar) this.toolbarState.set(state.toolbar);
   }
 
-  /** Back to the default column order, visibility, sort and widths, and forget the saved order. */
+  /**
+   * The theme in effect here: the override, or the nearest `cds-theme` above. The cog menu renders in the
+   * CDK overlay, outside this element, so it carries this itself.
+   */
+  protected effectiveTheme(): string | null {
+    return this.host.nativeElement.closest('[cds-theme]')?.getAttribute('cds-theme') ?? null;
+  }
+
+  /**
+   * Whether the columns differ from the defaults (order, visibility, widths, sort, filters): enables the
+   * cog menu's "Reset columns". A method, not a computed: appfx changes widths, sort and filters on the
+   * definitions in place, outside any signal; the menu re-checks it whenever it renders.
+   */
+  protected isCustomized(): boolean {
+    const defaults = this.columns().map(toDefinition);
+    const managed = this.managedColumns();
+    if (managed.length !== defaults.length) return true;
+    const empty = (value: unknown) => value === undefined || value === null || value === '';
+    return managed.some((column, i) => {
+      const initial = defaults[i];
+      return (
+        column.uid !== initial.uid ||
+        !!column.hidden !== !!initial.hidden ||
+        (column.width ?? '') !== (initial.width ?? '') ||
+        (column.defaultSortOrder || 0) !== (initial.defaultSortOrder || 0) ||
+        (empty(column.defaultFilterValue) ? '' : column.defaultFilterValue) !==
+          (empty(initial.defaultFilterValue) ? '' : initial.defaultFilterValue)
+      );
+    });
+  }
+
+  /**
+   * Back to the default column order, visibility, widths, sort and filters, and forget the saved ones.
+   * The font size is kept (the cog menu's slider has its own Reset).
+   */
   resetColumns(): void {
-    this.writeSavedOrder(null);
     // Reuse the definitions the grid already holds: put them back in the default order with the default
     // visibility, like a drag does. Fresh definition objects (or a whole new grid) leave Clarity's
     // per-column state out of step, so rows stop lining up with the header, or are slow to rebuild.
     const current = new Map(this.gridColumns().map(c => [c.uid, c]));
     this.gridColumns.set(
-      this.buildColumns([]).map(fresh => {
+      this.buildColumns(null).map(fresh => {
         const existing = current.get(fresh.uid);
         if (!existing) return fresh;
         existing.hidden = fresh.hidden;
         // appfx keeps the current sort in defaultSortOrder and binds `defaultSortOrder || UNSORTED` to
         // Clarity, so putting the default back clears the sort and its arrow (or restores a default sort).
         existing.defaultSortOrder = fresh.defaultSortOrder;
-        // appfx also keeps a width the user dragged to on the definition.
+        // appfx also keeps a width the user dragged to, and the filter text, on the definition.
         existing.width = fresh.width;
+        existing.defaultFilterValue = fresh.defaultFilterValue;
         return existing;
       }),
     );
+    // Keep what isn't about columns: the font size, the toolbar filters and the app's own state.
+    const kept: SavedGridState = { version: 1 };
+    const fontSize = this.fontSize();
+    if (fontSize !== null) kept.fontSize = fontSize;
+    const extra = this.extraState();
+    if (extra !== undefined) kept.extra = extra;
+    const toolbar = this.toolbarState();
+    if (Object.keys(toolbar).length) kept.toolbar = toolbar;
+    this.writeState(Object.keys(kept).length > 1 ? kept : null);
     // Once the new order and sort are rendered, measure the columns from scratch.
     afterNextRender(() => this.remeasureColumns(), { injector: this.injector });
   }
@@ -197,9 +326,17 @@ export class DataGrid<T> implements OnInit {
   /** The built-in "Manage Columns" footer button is replaced by the cog in the header. */
   protected readonly footerModel: GridFooterModel = { showFooter: true, hideColumnToggle: true };
 
-  // The actions cell is also what tints its row (appfx has no row hook), so rowColor needs the column too.
-  private readonly hasActionsColumn = computed(
-    () => this.columnMenu() || this.rowActions().length > 0 || !!this.rowColor(),
+  /** Only with row actions: Refresh and the settings cog live in the toolbar above the grid. */
+  private readonly hasActionsColumn = computed(() => this.rowActions().length > 0);
+
+  /**
+   * The column whose cells tint their rows for `rowColor` (appfx has no row hook, see CellBase): the
+   * actions column when there is one, else the first visible column the grid renders itself.
+   */
+  private readonly rowPainter = computed(() =>
+    this.hasActionsColumn()
+      ? ACTIONS_ID
+      : this.managedColumns().find(c => !c.hidden && c.columnRenderer === ContentCell)?.uid,
   );
 
   /** The row menu's entries with icons resolved once (not per row). */
@@ -221,6 +358,7 @@ export class DataGrid<T> implements OnInit {
       rowLabel: this.rowLabel,
       buttonLabel: this.rowActionsLabel,
       rowColor: this.rowColor,
+      rowPainter: this.rowPainter,
       onAction: (action, item) => {
         action.run?.(item);
         this.rowAction.emit({ action: action.id ?? action.label, item });
@@ -229,7 +367,7 @@ export class DataGrid<T> implements OnInit {
   };
 
   /** What the grid renders. Rebuilt (from the saved order) when the `columns` input changes. */
-  protected readonly gridColumns = linkedSignal(() => this.buildColumns(this.readSavedOrder()));
+  protected readonly gridColumns = linkedSignal(() => this.buildColumns(this.readState()));
 
   /** Columns listed in the cog menu: every one except the actions column. */
   /** Full labels by column id. The grid's `displayName` is the short label where there is one. */
@@ -261,12 +399,49 @@ export class DataGrid<T> implements OnInit {
   ];
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly gridSettings = viewChild<ElementRef<HTMLElement>>('gridSettings');
   private readonly columnMenuOverlay = viewChild(CdkConnectedOverlay);
   private readonly datagrid = viewChild(DatagridComponent);
+  private readonly toolbarStart = viewChild<ElementRef<HTMLElement>>('toolbarStart');
   private readonly injector = inject(Injector);
+  private readonly storageOptions = inject(DATA_GRID_STORAGE, { optional: true });
+  /** Content the app put in the toolbar (`<div dgToolbar>`): the toolbar shows even without Refresh or the cog. */
+  protected readonly toolbarContent = contentChild(DataGridToolbar);
 
   constructor() {
+    // The toolbar's filter row scrolls sideways when it doesn't fit: fade the edge(s) with more to see
+    // (dg-more-start / dg-more-end, see data-grid.scss). On scroll, and when it or its contents resize
+    // (window, counts, picks). Classes set directly: nothing else in the view depends on them.
+    effect(onCleanup => {
+      const row = this.toolbarStart()?.nativeElement;
+      if (!row) return;
+      const update = () => {
+        const max = row.scrollWidth - row.clientWidth;
+        row.classList.toggle('dg-more-start', row.scrollLeft > 1);
+        row.classList.toggle('dg-more-end', row.scrollLeft < max - 1);
+      };
+      row.addEventListener('scroll', update, { passive: true });
+      const resizes = new ResizeObserver(update);
+      resizes.observe(row);
+      for (const child of Array.from(row.children)) resizes.observe(child);
+      onCleanup(() => {
+        row.removeEventListener('scroll', update);
+        resizes.disconnect();
+      });
+    });
+
+    // Save the app's own state and the toolbar filters' picks when they change. Skips the first run: that's
+    // the restored (or initial) value.
+    let firstExtra = true;
+    effect(() => {
+      this.extraState();
+      this.toolbarState();
+      if (firstExtra) {
+        firstExtra = false;
+        return;
+      }
+      untracked(() => this.saveState());
+    });
+
     // A new font size changes how wide the columns need to be. Clarity can measure them again in place
     // (`resize()` clears the widths it set and keeps ones the user dragged); alignCells then updates the
     // rows. Much faster than re-creating the grid, and the open cog menu stays open. Skips the first run:
@@ -328,7 +503,39 @@ export class DataGrid<T> implements OnInit {
       // Keep the array the grid already holds, so binding it back doesn't re-render the grid.
       this.gridColumns.set(columns);
     }
-    this.writeSavedOrder(this.managedColumns().map(c => c.uid!));
+    this.saveState();
+  }
+
+  /** A column dropped at a new place in the cog menu's list. */
+  protected onMenuDrop(event: CdkDragDrop<unknown>): void {
+    this.moveColumn(event.previousIndex, event.currentIndex);
+  }
+
+  /** ↑/↓ on a column's handle in the cog menu moves it, and keeps focus on the handle. */
+  protected onHandleKey(event: KeyboardEvent, index: number): void {
+    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+    const target = index + step;
+    if (!step) return;
+    event.preventDefault();
+    if (target < 0 || target >= this.managedColumns().length) return;
+    const uid = this.managedColumns()[index].uid!;
+    const list = (event.target as HTMLElement).closest('ul');
+    this.moveColumn(index, target);
+    // The row moves in the DOM, which can drop focus: put it back on the same handle.
+    afterNextRender(
+      () => list?.querySelector<HTMLElement>(`[data-dg-handle="${CSS.escape(uid)}"]`)?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  /** Moves a column in the order (like dragging its header) and saves the order. Actions stay last. */
+  private moveColumn(from: number, to: number): void {
+    if (from === to) return;
+    const managed = [...this.managedColumns()];
+    moveItemInArray(managed, from, to);
+    // A new array, so the grid re-renders the columns in this order.
+    this.gridColumns.set(this.hasActionsColumn() ? [...managed, this.actionsColumn] : managed);
+    this.saveState();
   }
 
   /** On release of the slider (or reset, with `null`): keep the size and re-render the grid at it. */
@@ -336,25 +543,28 @@ export class DataGrid<T> implements OnInit {
     if (size === this.defaultFontSize()) size = null;
     this.liveFontSize.set(size);
     this.fontSize.set(size);
-    this.writeStorage(this.fontSizeKey(), size === null ? null : String(size));
+    this.saveState();
   }
 
   protected toggleColumn(column: ColumnDefinition<T>, visible: boolean): void {
     // The grid wants the definition changed in place, then a new array.
     column.hidden = !visible;
     this.gridColumns.set([...this.gridColumns()]);
+    this.saveState();
+  }
+
+  /**
+   * After a width, sort or filter change in the grid. appfx keeps those on the column definitions, but
+   * reports a sort before it updates the definition, so save once its handler has finished.
+   */
+  protected scheduleSave(): void {
+    queueMicrotask(() => this.saveState());
   }
 
   protected showAllColumns(): void {
     this.gridColumns().forEach(c => (c.hidden = false));
     this.gridColumns.set([...this.gridColumns()]);
-  }
-
-  /** Space and Enter on the cog must not reach the header, which would grab the column to move it. */
-  protected stopHeaderKeys(event: KeyboardEvent): void {
-    if (event.key === ' ' || event.key === 'Enter') {
-      event.stopPropagation();
-    }
+    this.saveState();
   }
 
   /**
@@ -388,7 +598,7 @@ export class DataGrid<T> implements OnInit {
       '.datagrid-header .datagrid-row-scrollable > clr-dg-column:not(.cdk-drag-preview, .cdk-drag-placeholder)',
     );
     this.showFullLabels(headerCells);
-    this.placeGridSettings(headerCells);
+    this.tagActionsHeader(headerCells);
     this.alignCells(headerCells);
     this.observeHeaderSizes(headerCells);
   }
@@ -469,28 +679,42 @@ export class DataGrid<T> implements OnInit {
     });
   }
 
-  private placeGridSettings(headerCells: NodeListOf<HTMLElement>): void {
-    if (!this.hasActionsColumn()) return;
-    const actionsHeader = headerCells[headerCells.length - 1];
-    if (!actionsHeader) return;
-    // Clarity reuses header cells when columns move. A column dropped after the actions column is last for
-    // a moment (until onColumnOrderChange puts the actions column back), so it gets tagged here; untag it,
-    // or its title stays hidden like the actions column's.
-    headerCells.forEach(cell => {
-      if (cell !== actionsHeader) cell.classList.remove('dg-actions-column');
-    });
-    actionsHeader.classList.add('dg-actions-column');
-
-    const settings = this.gridSettings()?.nativeElement;
-    const target = actionsHeader.querySelector('.datagrid-column-flex') ?? actionsHeader;
-    if (settings && settings.parentElement !== target) {
-      target.appendChild(settings);
-    }
+  /** The actions column's header sticks to the right edge like its cells (data-grid.scss). */
+  private tagActionsHeader(headerCells: NodeListOf<HTMLElement>): void {
+    const actionsHeader = this.hasActionsColumn() ? headerCells[headerCells.length - 1] : undefined;
+    // Clarity reuses header cells when columns move, so a column briefly dropped last gets tagged: untag
+    // every other header.
+    headerCells.forEach(cell => cell.classList.toggle('dg-actions-column', cell === actionsHeader));
   }
 
-  /** Column definitions for the grid, in `savedOrder` (ids) where given, then any others. */
-  private buildColumns(savedOrder: string[]): ColumnDefinition<T>[] {
+
+  /** Column definitions for the grid: the defaults, with the user's saved settings (if any) applied. */
+  private buildColumns(state: SavedGridState | null): ColumnDefinition<T>[] {
     const defs = this.columns().map(toDefinition);
+    // Row tinting needs a cell of ours in each row: with rowColor, plain columns use ContentCell too
+    // (it shows the value the same way), and every ContentCell can tint (see rowPainter).
+    const rowColor = this.rowColor();
+    for (const def of defs) {
+      if (rowColor && !def.columnRenderer) {
+        def.columnRenderer = ContentCell;
+        def.columnRendererConfig = {};
+      }
+      if (def.columnRenderer === ContentCell) {
+        def.columnRendererConfig = { ...def.columnRendererConfig, rowColor: this.rowColor, rowPainter: this.rowPainter };
+      }
+    }
+    const savedOrder = state?.order ?? [];
+    for (const def of defs) {
+      const id = def.uid!;
+      // Hidden state only for columns the user has seen (in the saved order): new ones keep their default.
+      if (state?.hidden && savedOrder.includes(id) && def.hideable !== false) def.hidden = state.hidden.includes(id);
+      const width = state?.widths?.[id];
+      if (width) def.width = width;
+      if (state?.filters && id in state.filters) def.defaultFilterValue = state.filters[id];
+      if (state?.sort?.column === id && def.sortAndFilterByField) def.defaultSortOrder = state.sort.order;
+    }
+    // Never restore a grid with every column hidden.
+    if (defs.length && defs.every(d => d.hidden)) defs[0].hidden = false;
     const byId = new Map(defs.map(d => [d.uid!, d]));
     const ordered = [
       ...savedOrder.map(id => byId.get(id)).filter(d => d !== undefined),
@@ -500,41 +724,88 @@ export class DataGrid<T> implements OnInit {
     return this.hasActionsColumn() ? [...ordered, this.actionsColumn] : ordered;
   }
 
-  private readSavedOrder(): string[] {
-    try {
-      const saved = JSON.parse(this.readStorage(this.storageKey()) ?? '[]');
-      return Array.isArray(saved) ? saved.filter(id => typeof id === 'string') : [];
-    } catch {
-      return [];
+  /** Saves the current settings (from the column definitions, where appfx keeps them) under the key. */
+  private saveState(): void {
+    if (!this.fullKey()) return;
+    const defaults = new Map(this.columns().map(c => [c.id ?? c.field, c.width]));
+    const managed = this.managedColumns();
+    const state: SavedGridState = {
+      version: 1,
+      order: managed.map(c => c.uid!),
+      hidden: managed.filter(c => c.hidden).map(c => c.uid!),
+    };
+    const widths: Record<string, string> = {};
+    const filters: Record<string, unknown> = {};
+    for (const column of managed) {
+      const id = column.uid!;
+      if (column.width && column.width !== defaults.get(id)) widths[id] = column.width;
+      const filter = column.defaultFilterValue;
+      if (filter !== undefined && filter !== null && filter !== '') filters[id] = filter;
+      const sort = column.defaultSortOrder as number | undefined;
+      if (sort === 1 || sort === -1) state.sort = { column: id, order: sort };
     }
+    if (Object.keys(widths).length) state.widths = widths;
+    if (Object.keys(filters).length) state.filters = filters;
+    const fontSize = this.fontSize();
+    if (fontSize !== null) state.fontSize = fontSize;
+    const extra = this.extraState();
+    if (extra !== undefined) state.extra = extra;
+    const toolbar = this.toolbarState();
+    if (Object.keys(toolbar).length) state.toolbar = toolbar;
+    this.writeState(state);
   }
 
-  private writeSavedOrder(order: string[] | null): void {
-    this.writeStorage(this.storageKey(), order && JSON.stringify(order));
-  }
-
-  private fontSizeKey(): string | undefined {
-    const key = this.storageKey();
-    return key && `${key}-font-size`;
-  }
-
-  private readStorage(key: string | undefined): string | null {
+  private readState(): SavedGridState | null {
+    const key = this.fullKey();
     if (!key) return null;
+    let state: SavedGridState | null = null;
     try {
-      return localStorage.getItem(key);
+      state = parseSavedState(JSON.parse(this.storage()?.getItem(key) ?? 'null'));
     } catch {
-      return null;
+      // Unreadable: start from the defaults.
     }
+    // Older versions kept the font size in an entry of its own.
+    const legacyFontSize = Number(this.readRaw(`${key}-font-size`));
+    if (legacyFontSize > 0 && state?.fontSize === undefined) state = { ...(state ?? { version: 1 }), fontSize: legacyFontSize };
+    return state;
   }
 
-  /** Stores `value` under `key`, or removes it for `null`. Does nothing without a key. */
-  private writeStorage(key: string | undefined, value: string | null): void {
+  /** Writes the entry, or removes it for `null` (and the older separate font-size entry either way). */
+  private writeState(state: SavedGridState | null): void {
+    const key = this.fullKey();
     if (!key) return;
     try {
-      if (value === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, value);
+      const storage = this.storage();
+      if (state === null) storage?.removeItem(key);
+      else storage?.setItem(key, JSON.stringify(state));
+      storage?.removeItem(`${key}-font-size`);
     } catch {
-      // Storage can be unavailable (private mode); the setting just won't persist.
+      // Storage can be unavailable (private mode) or full; the settings just won't persist.
+    }
+  }
+
+  /** The grid's key with the app-wide prefix, or nothing when there's no `storageKey`. */
+  private fullKey(): string | undefined {
+    const key = this.storageKey();
+    if (!key) return undefined;
+    const prefix = this.storageOptions?.prefix;
+    return (typeof prefix === 'function' ? prefix() : (prefix ?? '')) + key;
+  }
+
+  private storage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null {
+    if (this.storageOptions?.storage) return this.storageOptions.storage;
+    try {
+      return typeof localStorage === 'undefined' ? null : localStorage;
+    } catch {
+      return null; // Reading localStorage itself throws in some sandboxed frames.
+    }
+  }
+
+  private readRaw(key: string): string | null {
+    try {
+      return this.storage()?.getItem(key) ?? null;
+    } catch {
+      return null;
     }
   }
 }

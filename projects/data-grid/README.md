@@ -3,7 +3,8 @@
 A ready-made Clarity datagrid for Angular 22, built on `appfx-datagrid` from `@clr/addons`:
 
 - drag (or keyboard) to reorder columns, saved per grid in `localStorage`
-- a cog menu to show and hide columns, with a font-size slider
+- a toolbar at the top right with a settings (cog) menu to show, hide and reorder columns (drag the ⋮⋮ handle, or
+  ↑/↓ on it) and set the font size, and an optional Refresh button
 - an **Actions** menu on each row, pinned to the right
 - fixed header and footer, rows scroll; columns keep their width and the grid scrolls sideways
 - rich cells: formatting, links (including `mailto:` with fields filled in), icons, extra lines, pills
@@ -64,9 +65,9 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `items` | required | The rows |
 | `columns` | `[]` | `GridColumn<T>[]` in default order (see below) |
 | `trackBy` | | Property that identifies a row, e.g. `'id'` |
-| `storageKey` | | Save the user's column order in localStorage under this key |
-| `columnMenu` | `true` | Show the cog that hides and shows columns |
-| `rowActions` | `[]` | `GridRowAction<T>[]` for each row's **Actions** menu (no menu without any): `{ label, run?, icon?, id?, separatorBefore? }`. `run(item)` is called with the row; `icon` is a Clarity icon (`pencilIcon`) or a registered name |
+| `storageKey` | | Remember the user's settings under this key: column order, hidden columns, widths, sort, filter text and font size. One key per grid (see **Saved settings**) |
+| `columnMenu` | `true` | Show the settings cog (top right) to show, hide and reorder columns |
+| `rowActions` | `[]` | `GridRowAction<T>[]` for each row's **Actions** menu (no menu without any): `{ label, run?, icon?, id?, separatorBefore? }`. `run(item)` is called with the row; `icon` is a Clarity icon (`pencilIcon`) or a registered name. The **Actions** column only exists when there are row actions |
 | `rowActionsLabel` | `'Actions'` | Text of that menu's button |
 | `rowLabel` | | `item => string` naming a row for screen readers ("Actions for Ana Santos") |
 | `rowColor` | | `item => GridRowColor \| null` tints a row from its data, e.g. `e => !e.isRead && 'blue'`. Colours: `blue` `cyan` `teal` `green` `yellow` `orange` `red` `pink` `purple` `gray` (override with `--dg-row-<name>`). Selected rows keep the selection colour |
@@ -75,12 +76,162 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `[(selected)]` | `[]` | The selected rows |
 | `pageSize` / `pageSizeOptions` | `25` / `[10, 25, 50, 100]` | |
 | `loading` | `false` | A progress bar under the header; the rows stay, dimmed, until new ones arrive (a spinner when there are none yet). Also disables the Refresh button |
-| `refreshButton` | `false` | Shows a **Refresh** button in the footer. The grid doesn't fetch: handle `(refresh)` and set `loading` while you re-fetch |
+| `refreshButton` | `false` | Shows a **Refresh** button at the top right, next to the cog. The grid doesn't fetch: handle `(refresh)` and set `loading` while you re-fetch |
 | `(refresh)` | | The Refresh button was clicked |
 | `[(fontSize)]` | `null` | Cell text size in px (headers scale with it); `null` is Clarity's size. Users change it with the slider in the cog menu; saved with `storageKey` |
+| `[(extraState)]` | | Your own value (anything JSON can hold), saved and restored with the grid's settings, e.g. a toolbar filter. Needs a `storageKey` |
+| `theme` | follows the app | Light/dark follows the nearest Clarity `cds-theme` above the grid (set it once on `<html>` for the whole app). Set `'light'` or `'dark'` to fix one grid's theme |
 
 Public API on the instance (`<dg-data-grid #grid>`): `grid.resetColumns()` and the `grid.columnState()`
 signal (`{ id, label, hidden }[]` in the user's current order).
+
+## Search
+
+A search box for the toolbar (put it first). Typing filters the rows as you go; **Enter** keeps what you typed
+as a keyword chip so you can type another. Every keyword must match, so each one narrows the rows. Backspace in
+an empty box takes the last keyword back for editing; × removes one, or clears everything.
+
+```html
+<dg-data-grid [items]="rows()" [columns]="columns" storageKey="tests-grid">
+  <dg-search />
+  <dg-filter-pills [filters]="pillFilters" />
+</dg-data-grid>
+```
+
+What it searches, in every column (shown or hidden), or just `[fields]`:
+
+- what the cells show: `format`, link texts, `each` lines, `subtext`;
+- the raw values, arrays and objects included (`[{ name, email }]` finds names and emails);
+- **dates, however they're written**: `Date` objects, ISO strings (`2026-06-03`, `2026-06-03T14:30:00Z`),
+  millisecond timestamps, and second timestamps in fields named like dates (`…Date`, `…At`, `…_at`, `…time`).
+  Each is searchable as `2026-06-03`, `Jun 3, 2026`, `June 3, 2026`, `3 Jun 2026`, `6/3/2026` and the user's
+  own format, so `jun 2026`, `june 3` or `2026-06` all find it, even when the data holds a raw timestamp.
+
+A keyword's words must all be in the same column: `jun 2026` matches a date in June 2026, not "Jun" in a name
+plus 2026 somewhere else. Case and accents don't matter. The keywords are saved with the grid's settings
+(typed text isn't), and the search combines with the pills and the team member filter.
+
+Also: `placeholder`, `morePlaceholder` (once there are keywords), `label` (for screen readers), `hint`,
+`debounce` (ms, default 150) and `[(keywords)]`.
+
+## Filter pills
+
+Pills above the grid that filter the rows, one labelled group per field, each pill with its count:
+
+```html
+<dg-data-grid [items]="tests()" [columns]="columns" storageKey="tests-grid">
+  <dg-filter-pills [filters]="pillFilters" />
+</dg-data-grid>
+```
+
+```ts
+import { DataGrid, FilterPills, GridPillFilter } from '@tontonton/clarity-grid-w-dnd';
+
+pillFilters: GridPillFilter<Test>[] = [
+  { field: 'type', label: 'Type' },   // one pill per value found in the rows
+  {
+    field: 'status',
+    label: 'Status',
+    options: ['complete', 'in-progress', 'not started'],   // these pills, in this order
+    colors: { complete: 'green', 'in-progress': 'blue', 'not started': 'gray' },
+  },
+];
+```
+
+- **Combining:** pick several pills in a group to match any of them; groups combine, so
+  `test-element` + `complete` + `in-progress` shows test-elements that are complete or in progress.
+- **Counts** follow the other groups' picks (with `test-element` picked, the status pills count test-elements
+  only). Each group's **All** clears it; "Showing 32 of 120" appears while anything is picked.
+- **Saved** with the grid's settings when it has a `storageKey`. Reset columns keeps the picks.
+- The grid filters the rows itself: pass all of them in `items`. Column filters and sort apply on top.
+
+| Filter option | Default | |
+|---|---|---|
+| `field` | | Row field to filter on; an array field matches if any entry is picked |
+| `label` | | Shown before the group |
+| `options` | values in the rows | `string` or `{ value, label?, color? }`, in pill order |
+| `colors` | grey | Colour per value, or `true` for an automatic colour per value |
+| `multiple` | `true` | `false`: one value at a time |
+| `allLabel` | `'All'` | Text of the pill that clears the group; `false` for none |
+
+On the component: `[(selected)]` (`{ status: ['complete'] }`) to read or set the picks. The "Showing X of Y"
+total belongs to the grid (it counts every toolbar filter): change its wording with the grid's
+`[filterTotalLabel]` (`(shown, total) => string`).
+
+## Team member filter
+
+A **Team member ▾** button in the toolbar (after the pills) that opens a searchable list of people, each
+with the number of rows they're on. Pick one or more to show the rows that include any of them:
+
+```html
+<dg-data-grid [items]="tests()" [columns]="columns" storageKey="tests-grid">
+  <dg-filter-pills [filters]="pillFilters" />
+  <dg-member-filter [fields]="['assignees', 'reviewer']" />
+</dg-data-grid>
+```
+
+- **`fields`** are the row fields holding people. Each can be a name or email string, an object
+  (`{ name, email }`, also `id`, `username`, `displayName`), an array of these, or a dotted path into nested
+  data (`'team.members'`, searched through arrays at every step). A row matches if any field includes a picked
+  person.
+- **The list** is everyone found in those fields, sorted by name. Pass `[members]` (`GridMember[]`:
+  `{ id, name, email? }`) for your own list and order; rows are matched to it by id, email or name, in any case.
+  For other data shapes, `[toMember]` reads a row value as a `GridMember`.
+- Search matches names and emails. Picked people also show in a **Selected** panel at the top of the list, as
+  chips you can remove one by one (or Clear); the list itself keeps its order. The × next to the button clears them.
+- It combines with the pills (rows must pass both), the counts on each follow the other's picks, and the
+  picks are saved with the grid's settings (by id).
+- Also: `label` ("Team member"), `searchPlaceholder`, `emptyText`, `[multiple]="false"` for one person at a
+  time, and `[(selected)]` (member ids).
+
+## Toolbar content
+
+For anything else, put your own controls in the toolbar above the grid, on the left of Refresh and the cog,
+with `dgToolbar` (import `DataGridToolbar` next to `DataGrid`). The toolbar wraps onto more lines on a narrow grid.
+
+`dg-pill` buttons are styled for it, in the same colours as tag pills (`data-color`), with `aria-pressed`
+for the selected one. For example, hand-made pills remembered with the grid's settings via `extraState`:
+
+```html
+<dg-data-grid [items]="visible()" [columns]="columns" storageKey="orders-grid" [(extraState)]="extras">
+  <div dgToolbar role="group" aria-label="Filter by status">
+    @for (s of statusCounts(); track s.status) {
+      <button type="button" class="dg-pill" [attr.data-color]="s.color"
+              [attr.aria-pressed]="extras()?.status === s.status" (click)="extras.set({ status: s.status })">
+        {{ s.status }} <span class="dg-pill-count">{{ s.count }}</span>
+      </button>
+    }
+  </div>
+</dg-data-grid>
+```
+
+The grid doesn't filter or count for you: compute `visible` and `statusCounts` from your data (or get the
+counts from your backend). The grid's own column filters and sort apply on top.
+
+## Saved settings
+
+A grid with a `storageKey` remembers what the user changed and restores it next time: column order, hidden
+columns, dragged widths, sort, filter text, font size and your `extraState`. **Reset columns** in the cog menu (or `grid.resetColumns()` from your own UI) goes back to
+your defaults (the font size has its own Reset in the cog menu).
+
+- **One key per grid.** Each grid needs its own key, wherever it appears: `storageKey="orders-grid"` on the
+  orders screen, `storageKey="users-grid"` on the users screen. Use the same key for the same grid on two
+  screens if they should share settings.
+- **App-wide prefix and storage**, once, in your app config:
+
+  ```ts
+  import { provideDataGridStorage } from '@tontonton/clarity-grid-w-dnd';
+
+  providers: [
+    provideDataGridStorage({
+      prefix: () => `my-app:${auth.userId()}:`,   // or a fixed 'my-app:'
+      storage: localStorage,                       // the default; sessionStorage or your own store work too
+    }),
+  ]
+  ```
+
+- Columns you add later appear at the end; saved settings for columns you remove are ignored.
+- Everything for one grid is one JSON entry (`SavedGridState`), so you can also read it or clear it yourself.
 
 ## Columns
 

@@ -26,23 +26,58 @@ import {
  * changes. Anything else they need comes through `column.columnRendererConfig`.
  */
 
-/** Base for the renderers here: keeps `item`/`column` and re-renders when the grid swaps them. */
+/**
+ * What a cell needs to tint its row (`rowColor`). Every renderer here gets it in its config; only the cell
+ * in the column named by `rowPainter` does the tinting, so each row is tinted once.
+ */
+export interface RowPaintConfig<T> {
+  rowColor?: Signal<((item: T) => GridRowColor | null | undefined | false) | undefined>;
+  /** The id of the column whose cells tint their rows: the actions column, or the first visible one. */
+  rowPainter?: Signal<string | undefined>;
+}
+
+/** Base for the renderers here: keeps `item`/`column`, re-renders when the grid swaps them, tints rows. */
 abstract class CellBase<T> implements ColumnRenderer<T> {
   private readonly cdr = inject(ChangeDetectorRef);
+  protected readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   item!: T;
   column?: ColumnDefinition<T>;
+
+  constructor() {
+    afterEveryRender({ write: () => this.paintRow() });
+  }
 
   onChange(item: T, column?: ColumnDefinition<T>): void {
     this.item = item;
     this.column = column;
     this.cdr.markForCheck();
   }
+
+  /**
+   * appfx-datagrid has no way to style a row, but a cell knows its item: the painter column's cell puts the
+   * `rowColor` result on its `clr-dg-row` as `data-dg-row-color` (data-grid.scss does the rest).
+   * After every render, not in a lifecycle hook: appfx creates cells before Clarity has moved them into
+   * their row, and OnPush can skip later checks. This way it also follows item edits, swapped items (rows
+   * are reused), a new `rowColor` function and a new painter column (e.g. the first one was hidden).
+   */
+  private paintRow(): void {
+    const config = this.column?.columnRendererConfig as RowPaintConfig<T> | undefined;
+    const rowColor = config?.rowColor?.();
+    if (!rowColor || config?.rowPainter?.() !== this.column?.uid) return;
+    const row = this.host.nativeElement.closest('clr-dg-row');
+    if (!row) return;
+    const color = (this.item && rowColor(this.item)) || null;
+    if (row.getAttribute('data-dg-row-color') !== color) {
+      if (color) row.setAttribute('data-dg-row-color', color);
+      else row.removeAttribute('data-dg-row-color');
+    }
+  }
 }
 
 export type RowActionView<T> = GridRowAction<T> & { iconView: ContentView['icon'] };
 
-export interface RowActionsConfig<T> {
+export interface RowActionsConfig<T> extends RowPaintConfig<T> {
   /** The menu entries, with their icons resolved (and registered) once. */
   actions: Signal<RowActionView<T>[]>;
   onAction: (action: GridRowAction<T>, item: T) => void;
@@ -50,8 +85,6 @@ export interface RowActionsConfig<T> {
   rowLabel: Signal<((item: T) => string) | undefined>;
   /** The button's text. */
   buttonLabel: Signal<string>;
-  /** Tints the row this cell is in. */
-  rowColor: Signal<((item: T) => GridRowColor | null | undefined | false) | undefined>;
 }
 
 /** The sticky actions column: one icon button opening the row's menu. */
@@ -71,7 +104,7 @@ export interface RowActionsConfig<T> {
           {{ config.buttonLabel() }}
           <cds-icon shape="angle" direction="down" size="12" aria-hidden="true"></cds-icon>
         </button>
-        <clr-dropdown-menu *clrIfOpen clrPosition="bottom-right">
+        <clr-dropdown-menu *clrIfOpen clrPosition="bottom-right" [attr.cds-theme]="menuTheme">
           @for (action of config.actions(); track $index) {
             @if (action.separatorBefore) {
               <div class="dropdown-divider" role="separator"></div>
@@ -107,7 +140,7 @@ export interface RowActionsConfig<T> {
     /* A small, quiet button that fits the light grid: sentence case, thin border, caret on the right. */
     .row-actions-trigger {
       /* White, so it stands out on tinted rows (rowColor) as well as plain ones. */
-      --clr-btn-default-outline-bg-color: #fff;
+      --clr-btn-default-outline-bg-color: var(--dg-button-background, #fff);
       display: inline-flex;
       align-items: center;
       gap: var(--cds-global-space-3);
@@ -123,32 +156,13 @@ export interface RowActionsConfig<T> {
   `,
 })
 export class RowActionsCell<T> extends CellBase<T> {
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-
-  constructor() {
-    super();
-    afterEveryRender({ write: () => this.paintRow() });
-  }
-
   protected get config(): RowActionsConfig<T> {
     return this.column!.columnRendererConfig;
   }
 
-  /**
-   * appfx-datagrid has no way to style a row, but this cell is in every row and knows its item: it puts
-   * the `rowColor` result on its `clr-dg-row` as `data-dg-row-color` (data-grid.scss does the rest).
-   * After every render, not in a lifecycle hook: appfx creates this cell before Clarity has moved it into
-   * its row, and OnPush can skip later checks. This way it also follows item edits, swapped items (rows
-   * are reused) and a new `rowColor` function.
-   */
-  private paintRow(): void {
-    const row = this.host.nativeElement.closest('clr-dg-row');
-    if (!row || !this.column) return;
-    const color = (this.item && this.config.rowColor()?.(this.item)) || null;
-    if (row.getAttribute('data-dg-row-color') !== color) {
-      if (color) row.setAttribute('data-dg-row-color', color);
-      else row.removeAttribute('data-dg-row-color');
-    }
+  /** The menu renders in the CDK overlay, outside the grid: give it the theme in effect at this row. */
+  protected get menuTheme(): string | null {
+    return this.host.nativeElement.closest('[cds-theme]')?.getAttribute('cds-theme') ?? null;
   }
 
   protected get ariaLabel(): string {
@@ -160,7 +174,7 @@ export class RowActionsCell<T> extends CellBase<T> {
 }
 
 /** The column options `ContentCell` reads, as `toDefinition` hands them over. */
-export interface ContentCellConfig<T> {
+export interface ContentCellConfig<T> extends RowPaintConfig<T> {
   format?: (value: unknown, item: T) => string;
   link?: (value: unknown, item: T) => string | GridCellLink[] | null | undefined;
   icon?: GridCellIconInput | ((value: unknown, item: T) => GridCellIconInput | null | undefined);
@@ -183,7 +197,8 @@ export interface ContentView {
 const TAG_COLORS: GridTagColor[] = ['blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple'];
 
 /** The same text always gets the same colour. */
-function colorFor(text: string): GridTagColor {
+/** A colour picked from the text, so the same value always gets the same colour. */
+export function colorFor(text: string): GridTagColor {
   let hash = 0;
   for (const char of text) hash = (hash * 31 + char.charCodeAt(0)) | 0;
   return TAG_COLORS[Math.abs(hash) % TAG_COLORS.length];
@@ -306,7 +321,7 @@ export function resolveIcon(input: GridCellIconInput | null | undefined): Conten
     .content-cell-link-label {
       flex: 0 0 4.5em;
       font-size: 0.85em;
-      color: var(--cds-alias-typography-color-300, #666);
+      color: var(--dg-muted, #616670);
     }
     .content-cell-tags {
       display: flex;
@@ -323,22 +338,22 @@ export function resolveIcon(input: GridCellIconInput | null | undefined): Conten
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      color: #1d1f25;
-      background: #eeeeee;
+      color: var(--dg-tag-text, #1d1f25);
+      background: var(--dg-tag-gray, #eeeeee);
     }
-    .content-cell-tag[data-color='blue'] { background: #cfdfff; }
-    .content-cell-tag[data-color='cyan'] { background: #d0f0fd; }
-    .content-cell-tag[data-color='teal'] { background: #c2f5e9; }
-    .content-cell-tag[data-color='green'] { background: #d1f7c4; }
-    .content-cell-tag[data-color='yellow'] { background: #ffeab6; }
-    .content-cell-tag[data-color='orange'] { background: #fee2d5; }
-    .content-cell-tag[data-color='red'] { background: #ffdce5; }
-    .content-cell-tag[data-color='pink'] { background: #ffdaf6; }
-    .content-cell-tag[data-color='purple'] { background: #ede2fe; }
-    .content-cell-tag[data-color='gray'] { background: #eeeeee; }
+    .content-cell-tag[data-color='blue'] { background: var(--dg-tag-blue, #cfdfff); }
+    .content-cell-tag[data-color='cyan'] { background: var(--dg-tag-cyan, #d0f0fd); }
+    .content-cell-tag[data-color='teal'] { background: var(--dg-tag-teal, #c2f5e9); }
+    .content-cell-tag[data-color='green'] { background: var(--dg-tag-green, #d1f7c4); }
+    .content-cell-tag[data-color='yellow'] { background: var(--dg-tag-yellow, #ffeab6); }
+    .content-cell-tag[data-color='orange'] { background: var(--dg-tag-orange, #fee2d5); }
+    .content-cell-tag[data-color='red'] { background: var(--dg-tag-red, #ffdce5); }
+    .content-cell-tag[data-color='pink'] { background: var(--dg-tag-pink, #ffdaf6); }
+    .content-cell-tag[data-color='purple'] { background: var(--dg-tag-purple, #ede2fe); }
+    .content-cell-tag[data-color='gray'] { background: var(--dg-tag-gray, #eeeeee); }
     .content-cell-subtext {
       font-size: 0.85em;
-      color: var(--cds-alias-typography-color-300, #666);
+      color: var(--dg-muted, #616670);
     }
   `,
 })

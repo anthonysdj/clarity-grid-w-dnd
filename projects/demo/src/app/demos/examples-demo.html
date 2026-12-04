@@ -2,8 +2,8 @@
   <section class="example">
     <h2 cds-text="section">1. The minimum</h2>
     <p cds-text="body">
-      Rows and columns, nothing else. You still get sorting, filtering, paging, drag-to-reorder and the cog
-      column menu. Headers come from the field names.
+      Rows and columns, nothing else. You still get sorting, filtering, paging, drag-to-reorder and the settings
+      cog at the top right. No row actions, so no actions column. Headers come from the field names.
     </p>
     <dg-data-grid style="height: 320px" [items]="basicProducts" [columns]="basicColumns" />
     <div class="code">
@@ -44,7 +44,7 @@
   <section class="example">
     <h2 cds-text="section">3. Read-only and compact</h2>
     <p cds-text="body">
-      No cog and no row menus, so there's no actions column. Five rows a page, and price can't be sorted.
+      No cog and no row menus, so no toolbar and no actions column. Five rows a page, and price can't be sorted.
     </p>
     <dg-data-grid
       style="height: 300px"

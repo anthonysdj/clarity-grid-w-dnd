@@ -93,6 +93,9 @@ export type GridTagColor = 'blue' | 'cyan' | 'teal' | 'green' | 'yellow' | 'oran
  */
 export type GridRowColor = GridTagColor;
 
+/** The grid's colours: `'light'`, or `'dark'` (a soft, charcoal dark rather than black). */
+export type GridTheme = 'light' | 'dark';
+
 /** One of several links in a cell: see `GridColumn.link`. */
 export interface GridCellLink {
   text: string;

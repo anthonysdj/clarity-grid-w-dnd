@@ -11,6 +11,11 @@ export interface Employee {
   salary: number;
   startDate: string;
   status: 'Active' | 'On leave' | 'Inactive';
+  type: 'Full-time' | 'Contractor';
+  /** The people this employee's work is assigned to: one to three of the team below. */
+  assignees: { name: string; email: string }[];
+  /** A raw timestamp (ms), shown as a date only by the column's `format`: the search still finds "jun 2026". */
+  updatedAt: number;
   /** False for new rows (every 6th), which the demo tints until they're viewed. */
   isRead: boolean;
 }
@@ -31,6 +36,11 @@ const places: [string, string][] = [
   ['Toronto', 'Canada'], ['Austin', 'United States'],
 ];
 const statuses: Employee['status'][] = ['Active', 'Active', 'Active', 'On leave', 'Inactive'];
+
+/** The team rows are assigned to (the demo's "Team member" filter lists them). */
+export const team = [
+  'Ana Santos', 'Ben Reyes', 'Carlo Cruz', 'Diana Garcia', 'Ethan Smith', 'Fatima Patel', 'Gabriel Kim', 'Hana Tanaka',
+].map(name => ({ name, email: `${name.toLowerCase().replace(/ /g, '.')}@team.example` }));
 
 /** Small seeded random generator so the same 1,000 rows come back on every reload. */
 function seededRandom(seed: number): () => number {
@@ -67,6 +77,12 @@ export function generateEmployees(count = 1000): Employee[] {
       salary: 30000 + Math.round(rand() * 150) * 1000,
       startDate: start.toISOString().slice(0, 10),
       status: pick(statuses),
+      // From the row number, not rand(), so the other columns don't change.
+      type: i % 4 === 3 ? 'Contractor' : 'Full-time',
+      // From the row number too: 1–3 people, spread over the team.
+      // From the row number: spread over Jul 2025 – Aug 2026, at different hours.
+      updatedAt: Date.UTC(2025, 6, 1) + ((i * 7919) % 400) * 86_400_000 + (i % 24) * 3_600_000,
+      assignees: Array.from({ length: 1 + (i % 3) }, (_, k) => team[(i * 3 + k * 5) % team.length]),
       isRead: i % 6 !== 0,
     };
   });
