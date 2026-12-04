@@ -1,13 +1,13 @@
-export { DataGrid } from './lib/data-grid';
-export { DataGridToolbar } from './lib/toolbar';
-export { FilterPills } from './lib/filter-pills';
-export { MemberFilter } from './lib/member-filter';
-export { GridSearch } from './lib/grid-search';
-export type { GridMember } from './lib/member-filter';
-export type { GridPillFilter, GridPillOption, GridPillSelection } from './lib/filter-pills';
-export { DATA_GRID_STORAGE, provideDataGridStorage } from './lib/grid-storage';
-export type { DataGridStorageOptions, DataGridStore, SavedGridState } from './lib/grid-storage';
-export { mailto, mailtoLinks } from './lib/data-grid.types';
+export { DataGrid } from './lib/grid/data-grid';
+export { DataGridToolbar } from './lib/toolbar/toolbar';
+export { FilterPills } from './lib/toolbar/filter-pills';
+export { MemberFilter } from './lib/toolbar/member-filter';
+export { GridSearch } from './lib/toolbar/grid-search';
+export type { GridMember } from './lib/toolbar/member-filter';
+export type { GridPillFilter, GridPillOption, GridPillSelection } from './lib/toolbar/filter-pills';
+export { DATA_GRID_STORAGE, provideDataGridStorage } from './lib/settings/grid-storage';
+export type { DataGridStorageOptions, DataGridStore, SavedGridState } from './lib/settings/grid-storage';
+export { mailto, mailtoLinks } from './lib/grid/data-grid.types';
 export type {
   EmailList,
   GridCellIcon,
@@ -22,4 +22,4 @@ export type {
   GridTagColor,
   GridTheme,
   MailtoFields,
-} from './lib/data-grid.types';
+} from './lib/grid/data-grid.types';

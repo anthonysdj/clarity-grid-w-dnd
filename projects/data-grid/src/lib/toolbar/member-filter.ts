@@ -15,7 +15,8 @@ import {
   untracked,
 } from '@angular/core';
 import { angleIcon, ClarityIcons, ClrIcon, userIcon, windowCloseIcon } from '@clr/angular/icon';
-import { DataGrid } from './data-grid';
+import { DataGrid } from '../grid/data-grid';
+import { ToolbarFilterRegistration } from './toolbar-filters';
 import { DataGridToolbar } from './toolbar';
 
 ClarityIcons.addIcons(angleIcon, userIcon, windowCloseIcon);
@@ -211,8 +212,9 @@ const norm = (text: string | undefined) => text?.trim().toLowerCase() ?? '';
 export class MemberFilter implements OnInit {
   private readonly grid = inject(DataGrid) as DataGrid<unknown>;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  /** Set once the saved picks are taken (ngOnInit): until then, don't overwrite the grid's saved ones. */
-  private readonly ready = signal(false);
+  /** Set in ngOnInit, once the saved picks are taken: until then, don't overwrite the grid's saved ones. */
+  private readonly registration = signal<ToolbarFilterRegistration<any> | null>(null);
+  private readonly destroyRef = inject(DestroyRef);
 
   /**
    * The row fields holding the people, e.g. `['assignees']` or `['owner', 'reviewers']`. Each can be a
@@ -296,7 +298,7 @@ export class MemberFilter implements OnInit {
   private readonly allMembers = computed<MemberView[]>(() => {
     const { byRow, found } = this.rowMembers();
     const counts = new Map<string, number>();
-    for (const item of this.grid.rowsWithout(this.key())) {
+    for (const item of (this.registration()?.otherRows() ?? this.grid.items())) {
       for (const id of byRow.get(item) ?? []) counts.set(id, (counts.get(id) ?? 0) + 1);
     }
     const picked = new Set(this.picked());
@@ -340,41 +342,27 @@ export class MemberFilter implements OnInit {
   constructor() {
     // Tell the grid which rows to show and what to save.
     effect(() => {
-      if (!this.ready()) return;
+      const registration = this.registration();
+      if (!registration) return;
       const filter = this.rowFilter();
       const picked = this.picked();
       untracked(() => {
-        this.grid.setToolbarFilter(this.key(), filter);
-        this.grid.setToolbarState(this.key(), picked.length ? picked : undefined);
+        registration.update(filter, picked);
       });
-    });
-    // The grid's "Reset all": nothing picked. (Only resets after this filter was created.)
-    let resets = this.grid.toolbarResets();
-    effect(() => {
-      const count = this.grid.toolbarResets();
-      if (count === resets) return;
-      resets = count;
-      untracked(() => {
-        this.selected.set([]);
-      });
-    });
-    inject(DestroyRef).onDestroy(() => {
-      this.grid.setToolbarFilter(this.key(), null);
-      this.grid.setToolbarState(this.key(), undefined);
-      this.grid.toolbarFilterCount.update(n => n - 1);
     });
   }
 
   ngOnInit(): void {
-    // The grid keeps room for its "Showing X of Y" while there are toolbar filters.
-    this.grid.toolbarFilterCount.update(n => n + 1);
     // The grid restored its saved settings first (it comes before this in the template): take the saved
     // picks, unless the app set some itself.
-    const saved = this.grid.toolbarState()[this.key()];
+    // Registered once the inputs (key) are set. The grid restored its saved settings first (its ngOnInit runs
+    // before its content's): take the saved picks, unless the app set some itself.
+    const registration = this.grid.toolbarFilters.register(this.key(), this.destroyRef, () => this.selected.set([]));
+    const saved = registration.saved;
     if (Array.isArray(saved) && !this.selected().length) {
       this.selected.set(saved.filter((v): v is string => typeof v === 'string'));
     }
-    this.ready.set(true);
+    this.registration.set(registration);
   }
 
   protected toggleOpen(): void {

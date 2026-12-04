@@ -1,0 +1,692 @@
+import { A11yModule } from '@angular/cdk/a11y';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
+import { CdkConnectedOverlay, ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
+import {
+  afterNextRender,
+  booleanAttribute,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  contentChild,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  linkedSignal,
+  model,
+  OnInit,
+  output,
+  signal,
+  untracked,
+  viewChild,
+  ViewEncapsulation,
+} from '@angular/core';
+import {
+  AppfxDatagridModule,
+  ColumnDefinition,
+  DatagridComponent,
+  GridFooterModel,
+  GridLayoutModel,
+} from '@clr/addons/datagrid';
+import { ClrCheckboxModule } from '@clr/angular/forms/checkbox';
+import {
+  angleIcon,
+  checkIcon,
+  ClarityIcons,
+  ClrIcon,
+  cogIcon,
+  dragHandleIcon,
+  floppyIcon,
+  refreshIcon,
+  windowCloseIcon,
+} from '@clr/angular/icon';
+import { ContentCell, ContentCellConfig, resolveIcon, RowActionsCell, RowActionsConfig } from './cells';
+import {
+  clarityPager,
+  maintainClarityHeaders,
+  maintainToolbarLayout,
+  measureBaseFontSize,
+  remeasureColumns,
+} from './clarity-dom';
+import { ColumnList } from './column-list';
+import { DATA_GRID_STORAGE, DataGridStore, SavedGridState } from '../settings/grid-storage';
+import { applySettings, NO_EXTRAS, SavedSettings, sameSettings, settingsOf } from '../settings/saved-settings';
+import { DataGridToolbar } from '../toolbar/toolbar';
+import { ToolbarFilters } from '../toolbar/toolbar-filters';
+import {
+  GridColumn,
+  GridColumnState,
+  GridRowAction,
+  GridRowActionEvent,
+  GridRowColor,
+  GridSelection,
+  GridTheme,
+} from './data-grid.types';
+
+ClarityIcons.addIcons(
+  angleIcon,
+  checkIcon,
+  cogIcon,
+  dragHandleIcon,
+  floppyIcon,
+  refreshIcon,
+  windowCloseIcon,
+);
+
+/** uid of the sticky right-hand column that holds each row's Actions menu. */
+const ACTIONS_ID = '__actions';
+
+/**
+ * A Clarity datagrid with the usual setup done for you: drag-to-reorder columns (saved if you give a
+ * `storageKey`), a cog menu to show and hide columns, an Actions menu on each row, a fixed header and footer
+ * with only the rows scrolling, and columns that keep their width (the grid scrolls sideways instead).
+ *
+ * ```html
+ * <dg-data-grid
+ *   [items]="employees()"
+ *   [columns]="columns"
+ *   trackBy="id"
+ *   storageKey="employee-grid"
+ *   [rowActions]="rowActions"
+ *   (rowAction)="onRowAction($event)"
+ * />
+ * ```
+ *
+ * The grid fills its own box, so give it a height: `height: 600px`, or `flex: 1` in a flex column.
+ */
+@Component({
+  selector: 'dg-data-grid',
+  imports: [
+    AppfxDatagridModule,
+    OverlayModule,
+    A11yModule,
+    CdkDrag,
+    CdkDragHandle,
+    CdkDropList,
+    ClrCheckboxModule,
+    ClrIcon,
+  ],
+  templateUrl: './data-grid.html',
+  styleUrl: './data-grid.scss',
+  // The styles reach into Clarity's own elements, so they can't be encapsulated. They're all scoped to
+  // the `dg-data-grid` class on the host (and the column menu's own class in the overlay).
+  encapsulation: ViewEncapsulation.None,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    class: 'dg-data-grid',
+    // While the slider moves, liveFontSize changes the text at once; the grid re-renders on release.
+    '[style.--dg-font-size]': "liveFontSize() ? liveFontSize() + 'px' : null",
+    // Loading with rows on screen: they stay, dimmed, under a progress bar (data-grid.scss).
+    '[class.dg-loading]': 'loading()',
+    // Only when overridden: otherwise the grid follows the nearest cds-theme above it (see `theme`).
+    '[attr.cds-theme]': 'theme() ?? null',
+    '[attr.aria-busy]': 'loading()',
+  },
+})
+export class DataGrid<T> implements OnInit {
+  // ---- Data ----------------------------------------------------------------------------------
+
+  /** The rows. */
+  readonly items = input.required<T[]>();
+  /**
+   * The columns, in their default order. Not `input.required`: the public `columnState()` can be read
+   * from a template before this input is set (a toolbar above the grid), and a required input throws then.
+   */
+  readonly columns = input<GridColumn<T>[]>([]);
+  /** The property that identifies a row, e.g. `'id'`. Keeps selection stable when `items` changes. */
+  readonly trackBy = input<keyof T & string>();
+  /**
+   * Loading: a progress bar under the header, rows dimmed and not clickable, and the Refresh button
+   * disabled with its icon spinning. With no rows yet, Clarity's spinner instead.
+   */
+  readonly loading = input(false);
+  /**
+   * Shows a Refresh button in the toolbar, which emits `(refresh)`: re-fetch there, with `loading` set
+   * while it runs. The grid doesn't fetch anything itself.
+   */
+  readonly refreshButton = input(false, { transform: booleanAttribute });
+  /** The Refresh button was clicked. */
+  readonly refresh = output<void>();
+
+  // ---- Saved settings ------------------------------------------------------------------------
+
+  /**
+   * Remembers the user's settings under this key: column order, hidden columns, widths, sort, filter text,
+   * font size and the toolbar filters' picks. Give each grid in the app its own key (`'orders-grid'`,
+   * `'users-grid'`). Without it, nothing is saved. Storage and an app-wide key prefix are set with
+   * `provideDataGridStorage()`.
+   */
+  readonly storageKey = input<string>();
+  /**
+   * When the settings are stored: `'auto'` on every change, or `'manual'` only when the user presses the
+   * toolbar's **Save** button (or the app calls `save()`). Changes apply right away either way; in manual mode
+   * a reload goes back to the last saved settings.
+   */
+  readonly saveMode = input<'auto' | 'manual'>('auto');
+  /** Manual save mode: whether the settings differ from the stored ones. Enables the Save button. */
+  readonly unsavedChanges = signal(false);
+  protected readonly showSaveButton = computed(() => this.saveMode() === 'manual' && !!this.storageKey());
+  /** Show the cog that lets the user show and hide columns. */
+  readonly columnMenu = input(true);
+
+  // ---- Rows ----------------------------------------------------------------------------------
+
+  /** Entries for each row's Actions menu. Without any, rows have no menu (and there's no actions column). */
+  readonly rowActions = input<GridRowAction<T>[]>([]);
+  /** Text of each row's menu button. */
+  readonly rowActionsLabel = input('Actions');
+  /** Names a row for screen readers, e.g. `e => e.name` reads "Actions for Ana Santos". */
+  readonly rowLabel = input<(item: T) => string>();
+  /**
+   * Tints rows from their data, e.g. `e => !e.isRead && 'blue'` for new items. Return a `GridRowColor`, or
+   * nothing for the normal background. Checked on every change detection, so it follows changes to the
+   * items (replaced or edited in place). Selected rows keep the selection colour.
+   */
+  readonly rowColor = input<(item: T) => GridRowColor | null | undefined | false>();
+  /** Fires when the user picks an entry from a row's menu. */
+  readonly rowAction = output<GridRowActionEvent<T>>();
+
+  /** `'single'` or `'multi'` adds a checkbox/radio column. */
+  readonly selection = input<GridSelection>('none');
+  /** The selected rows. Bind it two-way: `[(selected)]="selected"`. */
+  readonly selected = model<T[]>([]);
+
+  // ---- Font size and app state ---------------------------------------------------------------
+
+  /**
+   * Cell text size in px; headers and footer scale with it. `null` keeps Clarity's own size. The user
+   * changes it with the slider in the cog menu; it's saved when there's a `storageKey`. Bind it two-way
+   * to control it yourself: `[(fontSize)]`.
+   */
+  readonly fontSize = model<number | null>(null);
+
+  /**
+   * Your own value, saved and restored with the grid's settings (needs a `storageKey`), e.g. the status
+   * filter picked in the toolbar: `[(extraState)]="filters"`. Anything JSON can hold. Restored when the
+   * grid starts; "Reset all" leaves it alone (it's the app's).
+   */
+  readonly extraState = model<any>(undefined);
+
+  /**
+   * Leave it unset to follow the app: the grid uses the nearest Clarity `cds-theme` attribute above it
+   * (usually on `<html>` or `<body>`), so a top-level light/dark switch themes it with the rest of the app.
+   * Set `'light'` or `'dark'` to fix this grid's theme regardless.
+   */
+  readonly theme = input<GridTheme>();
+  protected readonly fontSizeMin = 10;
+  protected readonly fontSizeMax = 24;
+  /** Follows `fontSize`, and the slider while it's being dragged. Drives the CSS (see host). */
+  protected readonly liveFontSize = linkedSignal(() => this.fontSize());
+  /** The theme's cell font size in px, measured after render: where the slider starts and resets to. */
+  protected readonly defaultFontSize = signal(13);
+
+  // ---- Toolbar filters -----------------------------------------------------------------------
+
+  /** The total shown with toolbar filters (search, pills, team member), e.g. for another language. */
+  readonly filterTotalLabel = input<(shown: number, total: number) => string>(
+    (shown, total) => `Showing ${shown} of ${total}`,
+  );
+
+  /**
+   * @internal The toolbar filters (`<dg-search>`, `<dg-filter-pills>`, `<dg-member-filter>`, or your own)
+   * register here: which rows each lets through, and what each picked (saved with the settings).
+   */
+  readonly toolbarFilters = new ToolbarFilters<T>(() => this.items());
+  /** The rows the grid renders: `items`, less any the toolbar filters leave out. */
+  protected readonly shownItems = this.toolbarFilters.shown;
+  /**
+   * The text that sizes the "Showing X of Y" slot: its widest form (every row shown), so the slot keeps one
+   * width as the numbers change and doesn't shift the toolbar.
+   */
+  protected readonly filterTotalSizer = computed(() =>
+    this.filterTotalLabel()(this.items().length, this.items().length),
+  );
+  /** Content the app put in the toolbar (`<div dgToolbar>`, filters): the toolbar shows even without buttons. */
+  protected readonly toolbarContent = contentChild(DataGridToolbar);
+
+  // ---- Paging --------------------------------------------------------------------------------
+
+  /** Rows per page to start with. The user can pick another (not saved: each visit starts here). */
+  readonly pageSize = input(25);
+  readonly pageSizeOptions = input<number[]>([10, 25, 50, 100]);
+  /** Rows per page as the user has it: `pageSize`, or what they picked in the footer. Not saved. */
+  protected readonly currentPageSize = linkedSignal(() => this.pageSize());
+  /** The page on show, from 1 (Clarity's pager reports it). Not saved. */
+  private readonly currentPage = signal(1);
+
+  // ---- Columns -------------------------------------------------------------------------------
+
+  protected readonly layoutModel: GridLayoutModel = { stretchToParentHeight: true };
+  /** The built-in "Manage Columns" footer button is replaced by the cog in the toolbar. */
+  protected readonly footerModel: GridFooterModel = { showFooter: true, hideColumnToggle: true };
+
+  /** Only with row actions: a grid without them has no actions column at all. */
+  private readonly hasActionsColumn = computed(() => this.rowActions().length > 0);
+
+  /**
+   * The column whose cells tint their rows for `rowColor` (appfx has no row hook, see CellBase): the
+   * actions column when there is one, else the first visible column the grid renders itself.
+   */
+  private readonly rowPainter = computed(() =>
+    this.hasActionsColumn()
+      ? ACTIONS_ID
+      : this.columnList.managed().find(c => !c.hidden && c.columnRenderer === ContentCell)?.uid,
+  );
+
+  /** The row menu's entries with icons resolved once (not per row). */
+  private readonly rowActionViews = computed(() =>
+    this.rowActions().map(action => ({ ...action, iconView: resolveIcon(action.icon) })),
+  );
+
+  /** Built once, so the grid sees the same definition every time. */
+  private readonly actionsColumn: ColumnDefinition<T> = {
+    uid: ACTIONS_ID,
+    displayName: 'Actions',
+    field: '',
+    hideable: false,
+    // Fits the "Actions ▾" button.
+    width: '112px',
+    columnRenderer: RowActionsCell,
+    columnRendererConfig: {
+      actions: this.rowActionViews,
+      rowLabel: this.rowLabel,
+      buttonLabel: this.rowActionsLabel,
+      rowColor: this.rowColor,
+      rowPainter: this.rowPainter,
+      onAction: (action, item) => {
+        action.run?.(item);
+        this.rowAction.emit({ action: action.id ?? action.label, item });
+      },
+    } satisfies RowActionsConfig<T>,
+  };
+  private readonly actions = computed(() => (this.hasActionsColumn() ? this.actionsColumn : null));
+
+  private readonly storageOptions = inject(DATA_GRID_STORAGE, { optional: true });
+  /** The grid's key with the app-wide prefix, or nothing when there's no `storageKey`. */
+  private readonly settingsKey = computed(() => {
+    const key = this.storageKey();
+    if (!key) return undefined;
+    const prefix = this.storageOptions?.prefix;
+    return (typeof prefix === 'function' ? prefix() : (prefix ?? '')) + key;
+  });
+  private readonly settings = new SavedSettings(
+    () => this.settingsKey(),
+    () => this.store(),
+  );
+
+  /**
+   * What the grid renders. Rebuilt when the columns, row colours or row actions change: with the saved
+   * settings the first time (and when the key changes, e.g. another user), and after that with the user's
+   * current ones, so unsaved changes survive.
+   */
+  protected readonly gridColumns = linkedSignal<
+    { key: string | undefined; columns: GridColumn<T>[]; actions: ColumnDefinition<T> | null; rowColor: unknown },
+    ColumnDefinition<T>[]
+  >({
+    source: () => ({
+      key: this.settingsKey(),
+      columns: this.columns(),
+      actions: this.actions(),
+      rowColor: this.rowColor(),
+    }),
+    computation: (source, previous) =>
+      untracked(() => {
+        const keep = previous && previous.source.key === source.key;
+        const state = keep
+          ? settingsOf(
+              previous.value.filter(c => c.uid !== ACTIONS_ID),
+              this.defaultDefinitions(),
+              NO_EXTRAS,
+            )
+          : this.settings.read();
+        const columns = applySettings(this.defaultDefinitions(), state);
+        return source.actions ? [...columns, source.actions] : columns;
+      }),
+  });
+  /** The only way the columns change (see ColumnList for Clarity's rules). */
+  private readonly columnList = new ColumnList<T>(this.gridColumns, () => this.actions());
+  protected readonly managedColumns = this.columnList.managed;
+  protected readonly visibleCount = computed(() => this.managedColumns().filter(c => !c.hidden).length);
+  protected readonly allVisible = computed(() => this.managedColumns().every(c => !c.hidden));
+
+  /** Full labels by column id. The grid's `displayName` is the short label where there is one. */
+  private readonly fullLabels = computed(
+    () => new Map(this.columns().map(c => [toDefinition(c).uid, c.label ?? humanize(c.field)] as const)),
+  );
+  /** Full labels by short label, to put back on the header cells (see clarity-dom.ts). */
+  private readonly labelsByShortLabel = computed(
+    () =>
+      new Map(
+        this.columns()
+          .filter(c => c.shortLabel)
+          .map(c => [c.shortLabel!, c.label ?? humanize(c.field)] as const),
+      ),
+  );
+
+  protected labelOf(column: ColumnDefinition<T>): string {
+    return this.fullLabels().get(column.uid) ?? column.displayName;
+  }
+
+  // ---- Public state --------------------------------------------------------------------------
+
+  /** The columns as the user has them now: order, labels and hidden state (actions column left out). */
+  readonly columnState = computed<GridColumnState[]>(() =>
+    this.managedColumns().map(c => ({ id: c.uid!, label: this.labelOf(c), hidden: !!c.hidden })),
+  );
+
+  protected readonly columnMenuOpen = signal(false);
+  protected readonly columnMenuPositions: ConnectedPosition[] = [
+    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },
+    { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -4 },
+  ];
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly columnMenuOverlay = viewChild(CdkConnectedOverlay);
+  private readonly datagrid = viewChild(DatagridComponent);
+  private readonly toolbarStart = viewChild<ElementRef<HTMLElement>>('toolbarStart');
+  private readonly toolbarSearch = viewChild<ElementRef<HTMLElement>>('toolbarSearch');
+  private readonly injector = inject(Injector);
+
+  constructor() {
+    // The toolbar's two-line layout and fades (see clarity-dom.ts).
+    effect(onCleanup => {
+      const row = this.toolbarStart()?.nativeElement;
+      const search = this.toolbarSearch()?.nativeElement;
+      const toolbar = row?.closest<HTMLElement>('.dg-toolbar');
+      if (row && search && toolbar) onCleanup(maintainToolbarLayout(toolbar, search, row));
+    });
+
+    // Save the app's own state and the toolbar filters' picks when they change. Skips the first run: that's
+    // the restored (or initial) value.
+    let firstExtra = true;
+    effect(() => {
+      this.extraState();
+      this.toolbarFilters.picks();
+      if (firstExtra) {
+        firstExtra = false;
+        return;
+      }
+      untracked(() => this.saveState());
+    });
+
+    // A new font size changes how wide the columns need to be. Clarity can measure them again in place
+    // (`resize()` clears the widths it set and keeps ones the user dragged); the header fixes then update the
+    // rows. Much faster than re-creating the grid, and the open cog menu stays open. Skips the first run:
+    // the grid measures itself when it first renders.
+    let firstRun = true;
+    effect(() => {
+      this.fontSize();
+      if (firstRun) {
+        firstRun = false;
+        return;
+      }
+      afterNextRender(
+        () => {
+          this.datagrid()?.resize();
+          this.columnMenuOverlay()?.overlayRef?.updatePosition();
+        },
+        { injector: this.injector },
+      );
+    });
+
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      this.watchPaging(destroyRef);
+      this.defaultFontSize.set(measureBaseFontSize(this.host.nativeElement));
+      destroyRef.onDestroy(
+        maintainClarityHeaders(this.host.nativeElement, {
+          hasActionsColumn: () => this.hasActionsColumn(),
+          labelsByShortLabel: () => this.labelsByShortLabel(),
+        }),
+      );
+    });
+  }
+
+  ngOnInit(): void {
+    // Inputs are set by now, so storageKey is known. (The columns restore themselves: see gridColumns.)
+    const state = this.settings.read();
+    const saved = state?.fontSize;
+    if (saved !== undefined && saved >= this.fontSizeMin && saved <= this.fontSizeMax) this.fontSize.set(saved);
+    if (state?.extra !== undefined) this.extraState.set(state.extra);
+    // Before the toolbar filters' own ngOnInit (they're content, after the grid): they take their picks from here.
+    this.toolbarFilters.restore(state?.toolbar);
+  }
+
+  /**
+   * The theme in effect here: the override, or the nearest `cds-theme` above. The cog menu renders in the
+   * CDK overlay, outside this element, so it carries this itself.
+   */
+  protected effectiveTheme(): string | null {
+    return this.host.nativeElement.closest('[cds-theme]')?.getAttribute('cds-theme') ?? null;
+  }
+
+  // ---- Saving and resetting ------------------------------------------------------------------
+
+  /**
+   * Stores the current settings now: the toolbar's Save button in manual save mode. Works in auto mode too
+   * (there's rarely anything left to store).
+   */
+  save(): void {
+    const change = this.settings.change(this.currentSettings(), this.defaultSettings());
+    if (change !== undefined) this.settings.write(change);
+    this.unsavedChanges.set(false);
+  }
+
+  /**
+   * The cog menu's "Reset all": the columns (see resetColumns), the font size, the toolbar filters (search,
+   * pills, team member), rows per page and the page all back to the defaults, and the saved settings
+   * forgotten. The app's own `extraState` is kept.
+   */
+  reset(): void {
+    this.columnList.restore(applySettings(this.defaultDefinitions(), null));
+    this.liveFontSize.set(null);
+    this.fontSize.set(null);
+    this.toolbarFilters.reset();
+    this.currentPageSize.set(this.pageSize());
+    this.currentPage.set(1);
+    // Once the page size is bound (it can move the page), back to the first page.
+    setTimeout(() => {
+      const pager = clarityPager(this.datagrid());
+      if (pager) pager.currentPage = 1;
+    });
+    this.saveState();
+    afterNextRender(() => remeasureColumns(this.datagrid(), this.columnList.visible()), { injector: this.injector });
+  }
+
+  /**
+   * Back to the default column order, visibility, widths, sort and filters, and save that. The font size,
+   * the toolbar filters and paging are kept (Reset all does those too).
+   */
+  resetColumns(): void {
+    this.columnList.restore(applySettings(this.defaultDefinitions(), null));
+    this.saveState();
+    afterNextRender(() => remeasureColumns(this.datagrid(), this.columnList.visible()), { injector: this.injector });
+  }
+
+  /**
+   * Whether "Reset all" would change anything: the settings it resets (all but the app's `extraState`), rows
+   * per page or the page. A method, not a computed: appfx changes widths, sort and filters on the definitions
+   * in place, outside any signal; the menu re-checks it whenever it renders.
+   */
+  protected canReset(): boolean {
+    const current = { ...this.currentSettings(), extra: undefined };
+    return (
+      !sameSettings(current, this.defaultSettings()) ||
+      this.currentPageSize() !== this.pageSize() ||
+      this.currentPage() > 1
+    );
+  }
+
+  /**
+   * After any change: stores the settings in auto mode; in manual mode, only notes whether they differ from
+   * the stored ones (the Save button).
+   */
+  private saveState(): void {
+    const change = this.settings.change(this.currentSettings(), this.defaultSettings());
+    if (this.saveMode() === 'manual') {
+      this.unsavedChanges.set(change !== undefined);
+    } else if (change !== undefined) {
+      this.settings.write(change);
+    }
+  }
+
+  /** The settings as the user has them now (appfx keeps widths, sort and filters on the definitions). */
+  private currentSettings(): SavedGridState {
+    return settingsOf(this.managedColumns(), this.defaultDefinitions(), {
+      fontSize: this.fontSize(),
+      extra: this.extraState(),
+      toolbar: this.toolbarFilters.picks(),
+    });
+  }
+
+  /** The settings of an untouched grid. */
+  private defaultSettings(): SavedGridState {
+    const defaults = this.defaultDefinitions();
+    return settingsOf(applySettings(defaults, null), defaults, NO_EXTRAS);
+  }
+
+  /** Fresh definitions for the `columns` input, in its order, ready for the grid. */
+  private defaultDefinitions(): ColumnDefinition<T>[] {
+    const defs = this.columns().map(toDefinition);
+    // Row tinting needs a cell of ours in each row: with rowColor, plain columns use ContentCell too
+    // (it shows the value the same way), and every ContentCell can tint (see rowPainter).
+    const rowColor = this.rowColor();
+    for (const def of defs) {
+      if (rowColor && !def.columnRenderer) {
+        def.columnRenderer = ContentCell;
+        def.columnRendererConfig = {};
+      }
+      if (def.columnRenderer === ContentCell) {
+        def.columnRendererConfig = { ...def.columnRendererConfig, rowColor: this.rowColor, rowPainter: this.rowPainter };
+      }
+    }
+    return defs;
+  }
+
+  private store(): DataGridStore | null {
+    if (this.storageOptions?.storage) return this.storageOptions.storage;
+    try {
+      return typeof localStorage === 'undefined' ? null : localStorage;
+    } catch {
+      return null; // Reading localStorage itself throws in some sandboxed frames.
+    }
+  }
+
+  // ---- Column changes (header drag, cog menu) --------------------------------------------------
+
+  /** After a column is dragged (or moved with the keyboard) to a new position. */
+  protected onColumnOrderChange(event: { columns: ColumnDefinition<any>[] }): void {
+    this.columnList.adoptOrder(event.columns as ColumnDefinition<T>[]);
+    this.saveState();
+  }
+
+  /** A column dropped at a new place in the cog menu's list. */
+  protected onMenuDrop(event: CdkDragDrop<unknown>): void {
+    this.columnList.move(event.previousIndex, event.currentIndex);
+    this.saveState();
+  }
+
+  /** ↑/↓ on a column's handle in the cog menu moves it, and keeps focus on the handle. */
+  protected onHandleKey(event: KeyboardEvent, index: number): void {
+    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+    const target = index + step;
+    if (!step) return;
+    event.preventDefault();
+    if (target < 0 || target >= this.managedColumns().length) return;
+    const uid = this.managedColumns()[index].uid!;
+    const list = (event.target as HTMLElement).closest('ul');
+    this.columnList.move(index, target);
+    this.saveState();
+    // The row moves in the DOM, which can drop focus: put it back on the same handle.
+    afterNextRender(
+      () => list?.querySelector<HTMLElement>(`[data-dg-handle="${CSS.escape(uid)}"]`)?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  protected toggleColumn(column: ColumnDefinition<T>, visible: boolean): void {
+    this.columnList.setVisible(column, visible);
+    this.saveState();
+  }
+
+  protected showAllColumns(): void {
+    this.columnList.showAll();
+    this.saveState();
+  }
+
+  /** On release of the slider (or reset, with `null`): keep the size and re-render the grid at it. */
+  protected commitFontSize(size: number | null): void {
+    if (size === this.defaultFontSize()) size = null;
+    this.liveFontSize.set(size);
+    this.fontSize.set(size);
+    this.saveState();
+  }
+
+  /**
+   * After a width, sort or filter change in the grid. appfx keeps those on the column definitions, but
+   * reports a sort before it updates the definition, so save once its handler has finished.
+   */
+  protected scheduleSave(): void {
+    queueMicrotask(() => this.saveState());
+  }
+
+  /**
+   * Follows the footer's page and "items per page", for "Reset all" (they're not saved: each visit starts
+   * on page 1 at `pageSize`).
+   */
+  private watchPaging(destroyRef: DestroyRef): void {
+    const page = clarityPager(this.datagrid())?.page;
+    if (!page) return;
+    const subscriptions = [
+      page.sizeChange.subscribe(size => {
+        if (size > 0 && size !== this.currentPageSize()) this.currentPageSize.set(size);
+      }),
+      page.change.subscribe(current => {
+        if (current !== this.currentPage()) this.currentPage.set(current);
+      }),
+    ];
+    destroyRef.onDestroy(() => subscriptions.forEach(s => s.unsubscribe()));
+  }
+}
+
+/** Turns the short `GridColumn` form into appfx-datagrid's `ColumnDefinition`. Always a fresh object. */
+function toDefinition<T>(column: GridColumn<T>): ColumnDefinition<T> {
+  // The per-field function types (value: T[K]) don't survive the generic; ContentCell passes the field's value.
+  const content: ContentCellConfig<T> = {
+    format: column.format as ContentCellConfig<T>['format'],
+    link: column.link as ContentCellConfig<T>['link'],
+    icon: column.icon as ContentCellConfig<T>['icon'],
+    subtext: column.subtext as ContentCellConfig<T>['subtext'],
+    each: column.each as ContentCellConfig<T>['each'],
+    tag: column.tag,
+  };
+  const definition: ColumnDefinition<T> = {
+    uid: column.id ?? column.field,
+    displayName: column.shortLabel ?? column.label ?? humanize(column.field),
+    field: column.field,
+    hidden: column.hidden ?? false,
+    hideable: column.hideable ?? true,
+  };
+  if (column.sortable ?? true) definition.sortAndFilterByField = column.field;
+  if (column.width) definition.width = column.width;
+  if (column.renderer) {
+    definition.columnRenderer = column.renderer;
+    definition.columnRendererConfig = column.rendererConfig;
+  } else if (content.format || content.link || content.icon || content.subtext || content.each || content.tag) {
+    definition.columnRenderer = ContentCell;
+    definition.columnRendererConfig = content;
+  }
+  return { ...definition, ...column.options };
+}
+
+/** `startDate` → "Start date", `first_name` → "First name". */
+function humanize(field: string): string {
+  const words = field
+    .replace(/[_-]+/g, ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .trim()
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

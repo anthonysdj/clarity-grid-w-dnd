@@ -15,9 +15,10 @@ import {
   untracked,
 } from '@angular/core';
 import { calendarIcon, ClarityIcons, ClrIcon, searchIcon, windowCloseIcon } from '@clr/angular/icon';
-import { DataGrid } from './data-grid';
+import { DataGrid } from '../grid/data-grid';
+import { ToolbarFilterRegistration } from './toolbar-filters';
 import { DatePicker } from './date-picker';
-import { GridCellLink, GridColumn } from './data-grid.types';
+import { GridCellLink, GridColumn } from '../grid/data-grid.types';
 import { DataGridToolbar } from './toolbar';
 
 ClarityIcons.addIcons(calendarIcon, searchIcon, windowCloseIcon);
@@ -28,7 +29,7 @@ const chipDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric
 const chipMonth = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' });
 
 /** Lower case, accents removed, spaces collapsed: "Émile  Zola" → "emile zola". */
-function normalize(text: string): string {
+export function normalize(text: string): string {
   return text
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
@@ -45,7 +46,7 @@ const DATE_FIELD = /(date|time|stamp|_at|At)$/;
  * The value as a date, when it is one: a `Date`, an ISO string (`2026-06-03`, `2026-06-03T14:30:00Z`), a
  * timestamp in milliseconds (years 2001–2099), or in seconds when the field is named like a date.
  */
-function asDate(value: unknown, field: string): Date | null {
+export function asDate(value: unknown, field: string): Date | null {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
   if (typeof value === 'string') {
     const m = ISO_DATE.exec(value.trim());
@@ -80,7 +81,7 @@ function dateTexts(date: Date): string[] {
 }
 
 /** Every bit of text in a value: plain values, dates in several forms, arrays and objects (a few levels). */
-function collect(value: unknown, field: string, out: string[], depth = 0): void {
+export function collect(value: unknown, field: string, out: string[], depth = 0): void {
   if (value === null || value === undefined || depth > 3) return;
   const date = asDate(value, field);
   if (date) {
@@ -126,7 +127,7 @@ function shownTexts<T>(column: GridColumn<T>, item: T, value: unknown, out: stri
 }
 
 /** A keyword matches a field when every word of it is in that field: "jun 2026" in "Jun 3, 2026". */
-function matchesTerm(fields: string[], words: string[]): boolean {
+export function matchesTerm(fields: string[], words: string[]): boolean {
   return fields.some(text => words.every(word => text.includes(word)));
 }
 
@@ -251,8 +252,9 @@ let nextId = 0;
 export class GridSearch implements OnInit {
   // `any`: GridColumn<unknown> maps over no keys (never); rows are read by field name anyway.
   private readonly grid = inject(DataGrid) as DataGrid<any>;
-  /** Set once the saved keywords are taken (ngOnInit): until then, don't overwrite the grid's saved ones. */
-  private readonly ready = signal(false);
+  /** Set in ngOnInit, once the saved picks are taken: until then, don't overwrite the grid's saved ones. */
+  private readonly registration = signal<ToolbarFilterRegistration<any> | null>(null);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly hintId = `dg-search-hint-${nextId++}`;
 
   /** The fields to search. Default: every column of the grid, shown or hidden. */
@@ -341,47 +343,35 @@ export class GridSearch implements OnInit {
 
   constructor() {
     effect(() => {
-      if (!this.ready()) return;
+      const registration = this.registration();
+      if (!registration) return;
       const filter = this.rowFilter();
       const keywords = this.keywords();
       // The typed text once typing pauses (what filters), not every keystroke.
       const text = this.typed().trim();
       untracked(() => {
-        this.grid.setToolbarFilter(this.key(), filter);
-        this.grid.setToolbarState(this.key(), keywords.length || text ? { keywords, text } : undefined);
+        registration.update(filter, { keywords, text });
       });
     });
-    // The grid's "Reset all": nothing picked. (Only resets after this filter was created.)
-    let resets = this.grid.toolbarResets();
-    effect(() => {
-      const count = this.grid.toolbarResets();
-      if (count === resets) return;
-      resets = count;
-      untracked(() => {
-        this.keywords.set([]);
-          this.setText('');
-      });
-    });
-    inject(DestroyRef).onDestroy(() => {
-      clearTimeout(this.timer);
-      this.grid.setToolbarFilter(this.key(), null);
-      this.grid.setToolbarState(this.key(), undefined);
-      this.grid.toolbarFilterCount.update(n => n - 1);
-    });
+    this.destroyRef.onDestroy(() => clearTimeout(this.timer));
   }
 
   ngOnInit(): void {
-    // The grid keeps room for its "Showing X of Y" while there are toolbar filters.
-    this.grid.toolbarFilterCount.update(n => n + 1);
+    // Registered once the inputs (key) are set. The grid restored its saved settings first (its ngOnInit runs
+    // before its content's): take the saved picks, unless the app set some itself.
+    const registration = this.grid.toolbarFilters.register(this.key(), this.destroyRef, () => {
+      this.keywords.set([]);
+      this.setText('');
+    });
     // Saved as { keywords, text }; older versions saved the keywords alone, as an array.
-    const saved = this.grid.toolbarState()[this.key()] as { keywords?: unknown; text?: unknown } | unknown[] | undefined;
+    const saved = registration.saved as { keywords?: unknown; text?: unknown } | unknown[] | undefined;
     const keywords = Array.isArray(saved) ? saved : saved?.keywords;
     if (Array.isArray(keywords) && !this.keywords().length) {
       this.keywords.set(keywords.filter((k): k is string => typeof k === 'string' && !!k.trim()));
     }
     const text = Array.isArray(saved) ? undefined : saved?.text;
     if (typeof text === 'string' && text && !this.text()) this.setText(text);
-    this.ready.set(true);
+    this.registration.set(registration);
   }
 
   protected onInput(value: string): void {

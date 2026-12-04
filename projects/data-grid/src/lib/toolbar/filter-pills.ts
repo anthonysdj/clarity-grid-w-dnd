@@ -11,9 +11,10 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { colorFor } from './cells';
-import { DataGrid } from './data-grid';
-import { GridTagColor } from './data-grid.types';
+import { colorFor } from '../grid/cells';
+import { DataGrid } from '../grid/data-grid';
+import { ToolbarFilterRegistration } from './toolbar-filters';
+import { GridTagColor } from '../grid/data-grid.types';
 import { DataGridToolbar } from './toolbar';
 
 /** One pill: the value to match, and optionally its text and colour. */
@@ -130,8 +131,9 @@ function matches(item: unknown, field: string, picked: string[]): boolean {
 export class FilterPills implements OnInit {
   // Not generic: Angular would infer the row type from `field`, which fails. Rows are read by field name.
   private readonly grid = inject(DataGrid) as DataGrid<unknown>;
-  /** Set once the saved picks are taken (ngOnInit): until then, don't overwrite the grid's saved ones. */
-  private readonly ready = signal(false);
+  /** Set in ngOnInit, once the saved picks are taken: until then, don't overwrite the grid's saved ones. */
+  private readonly registration = signal<ToolbarFilterRegistration<any> | null>(null);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** One entry per group of pills (per field), shown in this order. */
   readonly filters = input<GridPillFilter[]>([]);
@@ -165,7 +167,7 @@ export class FilterPills implements OnInit {
   protected readonly groups = computed<GroupView[]>(() => {
     const all = this.grid.items();
     // Counted on the rows the grid's other toolbar filters (e.g. team member) let through.
-    const items = this.grid.rowsWithout(this.key());
+    const items = this.registration()?.otherRows() ?? this.grid.items();
     const picks = this.picks();
     return this.filters().map(filter => {
       const field = filter.field as string;
@@ -198,42 +200,28 @@ export class FilterPills implements OnInit {
   constructor() {
     // Tell the grid which rows to show and what to save.
     effect(() => {
-      if (!this.ready()) return;
+      const registration = this.registration();
+      if (!registration) return;
       const filter = this.rowFilter();
       const picks = [...this.picks()].filter(([, picked]) => picked.length);
       untracked(() => {
-        this.grid.setToolbarFilter(this.key(), filter);
-        this.grid.setToolbarState(this.key(), picks.length ? Object.fromEntries(picks) : undefined);
+        registration.update(filter, Object.fromEntries(picks));
       });
-    });
-    // The grid's "Reset all": nothing picked. (Only resets after this filter was created.)
-    let resets = this.grid.toolbarResets();
-    effect(() => {
-      const count = this.grid.toolbarResets();
-      if (count === resets) return;
-      resets = count;
-      untracked(() => {
-        this.selected.set({});
-      });
-    });
-    inject(DestroyRef).onDestroy(() => {
-      this.grid.setToolbarFilter(this.key(), null);
-      this.grid.setToolbarState(this.key(), undefined);
-      this.grid.toolbarFilterCount.update(n => n - 1);
     });
   }
 
   ngOnInit(): void {
-    // The grid keeps room for its "Showing X of Y" while there are toolbar filters.
-    this.grid.toolbarFilterCount.update(n => n + 1);
     // The grid restored its saved settings first (it comes before this in the template): take the saved
     // picks, unless the app set some itself.
-    const saved = this.grid.toolbarState()[this.key()];
+    // Registered once the inputs (key) are set. The grid restored its saved settings first (its ngOnInit runs
+    // before its content's): take the saved picks, unless the app set some itself.
+    const registration = this.grid.toolbarFilters.register(this.key(), this.destroyRef, () => this.selected.set({}));
+    const saved = registration.saved;
     const own = Object.values(this.selected()).some(picked => picked.length);
     if (saved && typeof saved === 'object' && !Array.isArray(saved) && !own) {
       this.selected.set(saved as GridPillSelection);
     }
-    this.ready.set(true);
+    this.registration.set(registration);
   }
 
   protected toggle(field: string, value: string): void {

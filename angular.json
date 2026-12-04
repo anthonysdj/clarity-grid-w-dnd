@@ -32,6 +32,13 @@
             }
           },
           "defaultConfiguration": "production"
+        },
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/data-grid/tsconfig.spec.json",
+            "buildTarget": "data-grid:build:development"
+          }
         }
       }
     },
@@ -73,8 +80,8 @@
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "8kB",
-                  "maximumError": "16kB"
+                  "maximumWarning": "40kB",
+                  "maximumError": "64kB"
                 }
               ],
               "outputHashing": "all"

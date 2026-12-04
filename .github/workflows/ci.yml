@@ -1,4 +1,4 @@
-# Builds the library and the demo on every push and pull request.
+# Tests and builds the library, and builds the demo, on every push and pull request.
 name: CI
 
 on:
@@ -22,6 +22,7 @@ jobs:
 
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
+      - run: npm test             # library unit tests (Vitest, jsdom)
       - run: npm run build        # library → dist/data-grid
       - run: npm run build:demo   # demo app
 

@@ -29,17 +29,21 @@ library's source, so edits to the library show up live; no library build is need
 ```bash
 npm run build    # → dist/data-grid
 npm run watch    # rebuild on change
+npm test         # the library's unit tests (Vitest, jsdom)
 ```
+
+The tests (`*.spec.ts` next to each file in `projects/data-grid/src/lib/`) cover what matters most: saved settings (nothing written
+while loading, auto and manual save, Reset all), reading saved entries, search matching (dates included) and
+the filter pills' rules and counts.
 
 ## Where things are
 
 | File | What it does |
 | --- | --- |
 | `projects/data-grid/src/public-api.ts` | What the package exports |
-| `projects/data-grid/src/lib/data-grid.ts` | The `<dg-data-grid>` component: inputs/outputs, column order saving, cog menu |
-| `projects/data-grid/src/lib/data-grid.types.ts` | `GridColumn`, `GridRowAction` and friends; `mailto()` helpers |
-| `projects/data-grid/src/lib/cells.ts` | Internal cell renderers: the row Actions menu, and rich content cells |
-| `projects/data-grid/src/lib/data-grid.scss` | All grid styles (unencapsulated, scoped to the `dg-data-grid` class) |
+| `projects/data-grid/src/lib/grid/` | The `<dg-data-grid>` component (`data-grid.ts`, `.html`, `.scss`: all styles, unencapsulated, scoped to the `dg-data-grid` class), its types (`data-grid.types.ts`: `GridColumn`, `GridRowAction`, `mailto()` helpers), cell renderers (`cells.ts`), column changes (`column-list.ts`) and the Clarity DOM workarounds (`clarity-dom.ts`) |
+| `projects/data-grid/src/lib/settings/` | Saved settings: storage options and the saved format (`grid-storage.ts`), reading, comparing and writing them (`saved-settings.ts`) |
+| `projects/data-grid/src/lib/toolbar/` | The toolbar: `dgToolbar`, how filters connect to the grid (`toolbar-filters.ts`), search with its calendar, filter pills, team member filter |
 | `projects/data-grid/package.json`, `ng-package.json` | Package name, version, peer dependencies; build output |
 | `projects/demo/src/app/app.ts` | Demo shell with two tabs: **Tasks demo** and **Examples** (`#examples`) |
 | `projects/demo/src/app/demos/` | The task demo and the examples page |

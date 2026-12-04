@@ -1,0 +1,215 @@
+import type { Observable } from 'rxjs';
+import { ColumnDefinition, DatagridComponent } from '@clr/addons/datagrid';
+
+/*
+ * Everything that depends on appfx-datagrid's and Clarity's DOM and private fields lives here: the
+ * checklist for an appfx or Clarity upgrade. See CLAUDE.md ("appfx-datagrid / Clarity 18 gotchas").
+ */
+
+/** What the header fixes need to know about the grid. */
+export interface HeaderFacts {
+  /** Whether the last column is the actions column (sticky on the right). */
+  hasActionsColumn: () => boolean;
+  /** Full labels by short label: headers showing a short label get the full one as tooltip and name. */
+  labelsByShortLabel: () => Map<string, string>;
+}
+
+/**
+ * Keeps Clarity's header and rows in shape, for as long as the returned function isn't called: full labels on
+ * short headers, the sticky actions header, and body cells as wide as their header cells. Runs on every DOM or
+ * style change in the grid (Clarity sets widths as inline styles) and on size changes (a wider window stretches
+ * the headers without any mutation). Call after the grid's first render.
+ */
+export function maintainClarityHeaders(host: HTMLElement, facts: HeaderFacts): () => void {
+  let observed = new Set<HTMLElement>();
+  let frame = 0;
+  // On the next frame, not in the callback: decorating writes cell widths, and layout changes inside a
+  // ResizeObserver callback make the browser report a "ResizeObserver loop" error.
+  const resizes = new ResizeObserver(() => {
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      decorate();
+    });
+  });
+
+  const decorate = () => {
+    const headers = headerCells(host);
+    showFullLabels(headers, facts.labelsByShortLabel());
+    tagActionsHeader(headers, facts.hasActionsColumn());
+    alignCells(host, headers);
+    // Header cells are re-created as columns change: watch the current ones, drop the ones that are gone.
+    const current = new Set(headers);
+    for (const cell of observed) if (!current.has(cell)) resizes.unobserve(cell);
+    for (const cell of current) if (!observed.has(cell)) resizes.observe(cell);
+    observed = current;
+  };
+
+  const mutations = new MutationObserver(decorate);
+  mutations.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+  resizes.observe(host);
+  decorate();
+  return () => {
+    cancelAnimationFrame(frame);
+    mutations.disconnect();
+    resizes.disconnect();
+  };
+}
+
+/**
+ * Real header cells only. While a column is dragged, CDK adds a copy of it to the header row (appfx sets the
+ * preview container to 'parent'), as its last cell, plus a placeholder where it was.
+ */
+function headerCells(host: HTMLElement): HTMLElement[] {
+  return Array.from(
+    host.querySelectorAll<HTMLElement>(
+      '.datagrid-header .datagrid-row-scrollable > clr-dg-column:not(.cdk-drag-preview, .cdk-drag-placeholder)',
+    ),
+  );
+}
+
+/**
+ * Gives every body cell the width of its header cell, so rows always line up with the header. Clarity hands
+ * header widths to cells by position at several moments, and after drags, sorts and resets those get out of
+ * step. `flex-basis`, not `width`: Clarity sets `width` itself and clears it when it re-measures.
+ */
+function alignCells(host: HTMLElement, headers: HTMLElement[]): void {
+  const rows = host.querySelectorAll<HTMLElement>('.datagrid-rows .datagrid-row-scrollable > .datagrid-scrolling-cells');
+  if (!rows.length || !headers.length) return;
+  // Read every width first, then write, so the browser lays out once.
+  const flex = headers.map(cell => `0 0 ${cell.getBoundingClientRect().width}px`);
+  rows.forEach(row => {
+    const cells = row.querySelectorAll<HTMLElement>(':scope > clr-dg-cell');
+    if (cells.length !== flex.length) return;
+    cells.forEach((cell, index) => {
+      // Only write when it changes: each write is a style mutation that runs this again. Compared with what
+      // was last written (a data attribute, not watched), since the browser may reformat style.flex.
+      if (cell.dataset['dgFlex'] !== flex[index]) {
+        cell.dataset['dgFlex'] = flex[index];
+        cell.style.flex = flex[index];
+      }
+    });
+  });
+}
+
+/**
+ * Headers with a short label get the full label as their tooltip and as the title's accessible name. Header
+ * cells are reused as columns move, so match them by their label text, and clear what no longer applies.
+ */
+function showFullLabels(headers: HTMLElement[], labels: Map<string, string>): void {
+  for (const cell of headers) {
+    const title = cell.querySelector<HTMLElement>('.datagrid-column-title');
+    if (!title) continue;
+    // Only the title's own text: it also holds the sort icon, whose SVG has text of its own.
+    const text = Array.from(title.childNodes)
+      .filter(node => node.nodeType === Node.TEXT_NODE)
+      .map(node => node.textContent)
+      .join('')
+      .trim();
+    const full = labels.get(text);
+    if (full) {
+      cell.title = full;
+      cell.setAttribute('data-dg-full-label', '');
+      title.setAttribute('aria-label', full);
+    } else if (cell.hasAttribute('data-dg-full-label')) {
+      // Only undo what this set, never Clarity's own attributes.
+      cell.removeAttribute('title');
+      cell.removeAttribute('data-dg-full-label');
+      title.removeAttribute('aria-label');
+    }
+  }
+}
+
+/**
+ * The actions column's header sticks to the right edge like its cells (data-grid.scss). Clarity reuses header
+ * cells when columns move, so every other header is untagged.
+ */
+function tagActionsHeader(headers: HTMLElement[], hasActionsColumn: boolean): void {
+  const actionsHeader = hasActionsColumn ? headers[headers.length - 1] : undefined;
+  for (const cell of headers) cell.classList.toggle('dg-actions-column', cell === actionsHeader);
+}
+
+/** What the grid uses of Clarity's pager (ClrDatagridPagination and its Page service), private in appfx. */
+export interface ClarityPager {
+  currentPage: number;
+  page: { change: Observable<number>; sizeChange: Observable<number> };
+}
+
+/** Clarity's pager inside appfx, once rendered. */
+export function clarityPager(grid: DatagridComponent<unknown> | undefined): ClarityPager | undefined {
+  return (grid as unknown as { clrDatagridPagination?: ClarityPager } | undefined)?.clrDatagridPagination;
+}
+
+/**
+ * Columns back to measured widths. Clarity remembers a dragged width in the header and keeps forcing it, so
+ * the header views have to be re-created: appfx's `rebuildColumnViews` does that (re-creates column and cell
+ * views, binds sort/filter/width back from the definitions, re-measures). It's private in its typings, so it's
+ * called guarded, falling back to the public `resize()` (re-measures, but keeps dragged widths).
+ */
+export function remeasureColumns<T>(grid: DatagridComponent<T> | undefined, visible: ColumnDefinition<T>[]): void {
+  const appfx = grid as unknown as
+    | { rebuildColumnViews?: (visible: ColumnDefinition<T>[]) => void; resize(): void }
+    | undefined;
+  if (!appfx) return;
+  if (typeof appfx.rebuildColumnViews === 'function') appfx.rebuildColumnViews(visible);
+  else appfx.resize();
+}
+
+/**
+ * The toolbar's layout, for as long as the returned function isn't called:
+ * 1. With a search and filters, two lines (`dg-toolbar-stacked`): search with Refresh and the cog on top, the
+ *    filters and their total below. A search alone stays on one line.
+ * 2. The filter row scrolls sideways if it doesn't fit: the edges with more to see fade (`dg-more-start/end`).
+ * Follows scrolling, size changes, and filters added or removed later.
+ */
+export function maintainToolbarLayout(toolbar: HTMLElement, search: HTMLElement, row: HTMLElement): () => void {
+  const update = () => {
+    toolbar.classList.toggle('dg-toolbar-stacked', search.childElementCount > 0 && !!row.querySelector('.dg-toolbar-content'));
+    const max = row.scrollWidth - row.clientWidth;
+    row.classList.toggle('dg-more-start', row.scrollLeft > 1);
+    row.classList.toggle('dg-more-end', row.scrollLeft < max - 1);
+  };
+  // From observers, update on the next frame: update changes the layout, which inside a ResizeObserver
+  // callback makes the browser report a "ResizeObserver loop" error. Several changes in a frame make one update.
+  let frame = 0;
+  const soon = () => {
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      update();
+    });
+  };
+  const resizes = new ResizeObserver(soon);
+  const observeAll = () => {
+    resizes.disconnect();
+    const actions = toolbar.querySelector<HTMLElement>('.dg-toolbar-actions');
+    for (const el of [toolbar, search, row, actions, ...Array.from(row.children), ...Array.from(search.children)]) {
+      if (el) resizes.observe(el);
+    }
+  };
+  // Filters can come and go (an @if in the app's template): observe the new ones too.
+  const children = new MutationObserver(() => {
+    observeAll();
+    soon();
+  });
+  children.observe(row, { childList: true });
+  children.observe(search, { childList: true });
+  row.addEventListener('scroll', update, { passive: true });
+  observeAll();
+  return () => {
+    cancelAnimationFrame(frame);
+    row.removeEventListener('scroll', update);
+    children.disconnect();
+    resizes.disconnect();
+  };
+}
+
+/** The theme's cell font size in px (`--dg-base-font-size`, which the slider doesn't change), measured in the grid. */
+export function measureBaseFontSize(host: HTMLElement): number {
+  const probe = document.createElement('span');
+  probe.style.fontSize = 'var(--dg-base-font-size)';
+  probe.style.position = 'absolute';
+  probe.style.visibility = 'hidden';
+  host.appendChild(probe);
+  const size = parseFloat(getComputedStyle(probe).fontSize);
+  probe.remove();
+  return Number.isFinite(size) && size > 0 ? Math.round(size) : 13;
+}
