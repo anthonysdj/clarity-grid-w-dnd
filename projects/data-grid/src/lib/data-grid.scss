@@ -15,6 +15,10 @@
  * with theme="dark" on the grid (see the dark block below).
  */
 
+// The colour names used by tags, pills and row tints. Quoted: bare names like `pink` are colour values in
+// Sass, and interpolating them can produce invalid CSS (Sass warns about it).
+$dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple', 'gray';
+
 .dg-data-grid {
   --dg-column-max-width: 20rem;
   --dg-actions-shadow: -4px 0 5px -2px rgb(0 0 0 / 8%);
@@ -247,7 +251,7 @@
    * colour, the sticky actions cell included, so it stays opaque, and so does the row's cell strip, so the
    * gap before a right-aligned actions column is tinted too. Hover darkens it a little; selection wins.
    */
-  @each $color in blue, cyan, teal, green, yellow, orange, red, pink, purple, gray {
+  @each $color in $dg-colors {
     clr-dg-row[data-dg-row-color='#{$color}'] {
       --dg-row-tint: var(--dg-row-#{$color});
     }
@@ -550,7 +554,7 @@
     }
   }
 
-  @each $color in blue, cyan, teal, green, yellow, orange, red, pink, purple, gray {
+  @each $color in $dg-colors {
     .dg-pill[data-color='#{$color}'] {
       --dg-pill-color: var(--dg-tag-#{$color});
     }
