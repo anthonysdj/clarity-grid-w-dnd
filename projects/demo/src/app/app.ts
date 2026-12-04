@@ -1,17 +1,17 @@
 import { ChangeDetectionStrategy, Component, DOCUMENT, effect, inject, signal } from '@angular/core';
 import { ClarityIcons, ClrIcon, moonIcon, sunIcon } from '@clr/angular/icon';
-import { EmployeesDemo } from './demos/employees-demo';
+import { TasksDemo } from './demos/tasks-demo';
 import { ExamplesDemo } from './demos/examples-demo';
 
-type Tab = 'employees' | 'examples';
+type Tab = 'tasks' | 'examples';
 type Theme = 'light' | 'dark';
 
 ClarityIcons.addIcons(moonIcon, sunIcon);
 
-/** Shell with two tabs: the full employee demo and the small `<dg-data-grid>` examples. */
+/** Shell with two tabs: the full task demo and the small `<dg-data-grid>` examples. */
 @Component({
   selector: 'app-root',
-  imports: [ClrIcon, EmployeesDemo, ExamplesDemo],
+  imports: [ClrIcon, TasksDemo, ExamplesDemo],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav class="tabs" aria-label="Demo pages">
@@ -44,8 +44,8 @@ ClarityIcons.addIcons(moonIcon, sunIcon);
 
     <main [class.scrolls]="tab() === 'examples'">
       @switch (tab()) {
-        @case ('employees') {
-          <app-employees-demo />
+        @case ('tasks') {
+          <app-tasks-demo />
         }
         @case ('examples') {
           <app-examples-demo />
@@ -66,7 +66,7 @@ ClarityIcons.addIcons(moonIcon, sunIcon);
       flex: 0 0 auto;
       padding: 0 var(--cds-global-space-9);
     }
-    /* The employee demo fills the rest of the viewport; the examples page scrolls instead. */
+    /* The task demo fills the rest of the viewport; the examples page scrolls instead. */
     main {
       flex: 1 1 auto;
       min-height: 0;
@@ -87,12 +87,12 @@ ClarityIcons.addIcons(moonIcon, sunIcon);
 })
 export class App {
   protected readonly tabs: { id: Tab; label: string }[] = [
-    { id: 'employees', label: 'Employees demo' },
+    { id: 'tasks', label: 'Tasks demo' },
     { id: 'examples', label: 'Examples' },
   ];
 
   /** Kept in the URL hash, so a reload (or a shared link) opens the same tab. */
-  protected readonly tab = signal<Tab>(location.hash === '#examples' ? 'examples' : 'employees');
+  protected readonly tab = signal<Tab>(location.hash === '#examples' ? 'examples' : 'tasks');
 
   /**
    * The app's light/dark state, at the top: Clarity's cds-theme attribute on <html>. Every Clarity

@@ -5,7 +5,7 @@ An Angular workspace with two projects:
 | Project | Where | What |
 | --- | --- | --- |
 | `data-grid` | `projects/data-grid/` | The library, published as `@tontonton/clarity-grid-w-dnd`. Its README is the package docs. |
-| `demo` | `projects/demo/` | A demo app: a full employee grid, plus small samples with their code (Examples tab). |
+| `demo` | `projects/demo/` | A demo app: a full task grid (test elements and instances), plus small samples with their code (Examples tab). |
 
 ## Run the demo
 
@@ -36,6 +36,6 @@ npm run watch    # rebuild on change
 | `projects/data-grid/src/lib/cells.ts` | Internal cell renderers: the row Actions menu, and rich content cells |
 | `projects/data-grid/src/lib/data-grid.scss` | All grid styles (unencapsulated, scoped to the `dg-data-grid` class) |
 | `projects/data-grid/package.json`, `ng-package.json` | Package name, version, peer dependencies; build output |
-| `projects/demo/src/app/app.ts` | Demo shell with two tabs: **Employees demo** and **Examples** (`#examples`) |
-| `projects/demo/src/app/demos/` | The employee demo and the examples page |
+| `projects/demo/src/app/app.ts` | Demo shell with two tabs: **Tasks demo** and **Examples** (`#examples`) |
+| `projects/demo/src/app/demos/` | The task demo and the examples page |
 | `angular.json` | Both projects; the demo loads `@clr/ui/clr-ui.min.css` in `styles` |

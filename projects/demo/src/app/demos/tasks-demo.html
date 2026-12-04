@@ -1,11 +1,13 @@
 <div class="page">
-  <h1 cds-text="title">Employees</h1>
+  <h1 cds-text="title">Test paper tasks</h1>
   <p cds-text="body">
     Drag a column header left or right to reorder it. Keyboard: focus a header, press <kbd>Space</kbd> to grab it,
-    use <kbd>←</kbd>/<kbd>→</kbd> to move it, and <kbd>Space</kbd> again to drop. The order is saved in your browser.
-    Use the cog at the top right of the grid to show, hide or reorder columns. New employees have a green row
+    use <kbd>←</kbd>/<kbd>→</kbd> to move it, and <kbd>Space</kbd> again to drop.
+    Each task is part of authoring test papers: <em>test-element</em> tasks write and check the pieces
+    (passages, questions, mark schemes), <em>test-instance</em> tasks put a paper together for an exam session.
+    Use the cog at the top right of the grid to show, hide or reorder columns. New tasks have a green row
     until you <em>View</em> them. The Type and Status pills above the grid filter the rows: pick one or several
-    in each (Contractor + On leave, say). <em>Team member</em> shows the rows assigned to the people you pick
+    in each (test-instance + In Progress, say). <em>Team member</em> shows the rows assigned to the people you pick
     (search by name or email). <em>Search</em> looks through every column as you type; press <kbd>Enter</kbd> to
     keep a keyword and add another (each narrows the rows). Dates are found however they're written: try
     <em>jun 2026</em>. Counts follow your picks, and all of it is saved: here to a fake server in memory (below),
@@ -19,14 +21,14 @@
   <dg-data-grid
     #grid
     class="grid"
-    [items]="employees()"
+    [items]="tasks()"
     [columns]="columns"
     trackBy="id"
-    storageKey="employees-grid"
+    storageKey="tasks-grid"
     selection="multi"
     [(selected)]="selected"
     [rowActions]="rowActions"
-    [rowLabel]="employeeName"
+    [rowLabel]="taskName"
     [rowColor]="rowColor"
     [loading]="loading()"
     refreshButton

@@ -9,7 +9,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   Public API in `src/public-api.ts`; code in `src/lib/`.
 - Releases are done by the user only (bump version, tag `vX.Y.Z` on main → `.github/workflows/publish.yml`
   publishes with provenance via npm Trusted Publishing). Don't put publishing steps in the READMEs.
-- `projects/demo/`: the demo app (`npm start`). It imports `@tontonton/clarity-grid-w-dnd`, mapped in the root
+- `projects/demo/`: the demo app (`npm start`). Main tab: **Tasks** (`task-data.ts`, 1,000 seeded test tasks, the
+  user's real domain: type test-element/test-instance, status Completed/In Progress/Not Started). The Examples tab
+  still uses `employee-data.ts` (contact samples). It imports `@tontonton/clarity-grid-w-dnd`, mapped in the root
   `tsconfig.json` `paths` to the library **source**, so library edits show live.
 - Prefix is `dg` (user's choice): `<dg-data-grid>`, classes `dg-…`, CSS variables `--dg-…`, cell selectors
   `dg-row-actions` / `dg-content-cell`. The grid's CSS is in `projects/data-grid/src/lib/data-grid.scss` with `ViewEncapsulation.None`,
@@ -33,13 +35,13 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - Saved settings (user's choice, 2026-12-04): with a `storageKey`, one JSON entry (`SavedGridState` in
   `grid-storage.ts`) holds order, hidden columns, dragged widths, sort, filter text and font size. Key = optional
   app-wide prefix (`provideDataGridStorage({ prefix, storage })`, demo: `'dg-demo:'`, saved to the fake server) + `storageKey` (demo:
-  `employees-grid`). Explicit key per grid, not derived from the URL. Old formats (bare order array, separate
+  `tasks-grid`). Explicit key per grid, not derived from the URL. Old formats (bare order array, separate
   `-font-size` entry) are still read.
 - Server storage (user's app saves uiSettings via a context API, Redis): `provideDataGridStorage` also takes a factory
   (`() => ({ storage: inject(Svc) })`). The storage stays synchronous (`DataGridStore`): the app preloads at startup
   (`provideAppInitializer`), keeps settings in memory, debounces a PUT, flushes on `pagehide` with `keepalive`.
   README has the example. The demo uses a fake in-memory backend (`fake-backend.ts`, user's request: memory only,
-  so a reload starts empty) via `server-grid-storage.ts`; the Employees page shows what the fake server holds.
+  so a reload starts empty) via `server-grid-storage.ts`; the Tasks page shows what the fake server holds.
   Server must take the user from the session, not the payload (the fake ignores `userLoginName`).
 - Saving: appfx keeps width/sort/filter on the column definitions; `(columnResize|SortOrderChange|FilterChange)`
   → `scheduleSave()` in a microtask (appfx emits the sort *before* updating `defaultSortOrder`). Restoring sets
@@ -50,7 +52,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   height derive from `--dg-cell-size` (base 13px, or the font-size slider's inline value).
 - Toolbar content (2026-12-04): `<div dgToolbar>` (directive `DataGridToolbar`, found by `contentChild`) is projected
   on the left of the toolbar; `.dg-pill` buttons (tag colours, `aria-pressed`) are styled for it. The app filters
-  and counts (demo: status pills on Employees); the grid only hosts. `[(extraState)]` (any JSON) is saved in the
+  and counts (demo: Type/Status pills on Tasks); the grid only hosts. `[(extraState)]` (any JSON) is saved in the
   grid's entry as `extra`, restored in ngOnInit, kept by Reset columns: that's how the status pick is remembered.
 - Filter pills (2026-12-04, user's choices): `<dg-filter-pills [filters]>` (filter-pills.ts) inside the grid,
   projected into the toolbar (`hostDirectives: [DataGridToolbar]`, `ng-content select="[dgToolbar], dg-filter-pills"`).
@@ -67,7 +69,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   keyword chip; all keywords AND; a keyword's words must all be in one column. Index per row/column: raw values
   (recursive), shown text (format/link/each/subtext), and dates in several written forms (Date, ISO, ms timestamps,
   s timestamps in date-named fields), so "jun 2026" finds a raw timestamp. Saves keywords (not typed text).
-  Demo: `updatedAt` (ms) shown via `format`.
+  Demo: `updatedAt` (ms) shown via `format`, `dueDate` (ISO string).
 - Toolbar filters share one internal grid API: `setToolbarFilter(key, fn)` (all must pass → `shownItems`),
   `setToolbarState(key, picks)` (saved as `toolbar: { pills, members }`, kept by Reset), `rowsWithout(key)` (what a
   filter counts on, so counts follow the other filters). The grid shows "Showing X of Y" (`filterTotalLabel`).
@@ -78,7 +80,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   button → CDK overlay list (reuses `.dg-column-menu` panel look) with search, avatars, counts, checkboxes.
   Picks show in a separate **Selected** chips panel above the search; the list never reorders (user found
   picked-move-to-top confusing). Fields can
-  be strings, `{name,email}` objects, arrays, dotted paths. Demo: `assignees` on Employees, with Type + Status pills.
+  be strings, `{name,email}` objects, arrays, dotted paths. Demo: `assignees` on Tasks, with Type + Status pills.
 - Column options for content: `format`, `link`, `icon`, `subtext`, `each` (array → one line per entry), `tag` (pills).
 
 ## appfx-datagrid / Clarity 18 gotchas (learned from node_modules source)
