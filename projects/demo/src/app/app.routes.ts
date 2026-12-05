@@ -25,5 +25,6 @@ export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'tasks' },
   screen('tasks', 'taskScreen', () => import('./demos/tasks-demo').then(m => m.TasksDemo)),
   screen('examples', 'examplesScreen', () => import('./demos/examples-demo').then(m => m.ExamplesDemo)),
+  screen('virtual', 'virtualScreen', () => import('./demos/virtual-demo').then(m => m.VirtualDemo)),
   { path: '**', redirectTo: 'tasks' },
 ];

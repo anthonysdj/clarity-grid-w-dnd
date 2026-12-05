@@ -165,6 +165,7 @@ export class App {
   protected readonly tabs = [
     { path: '/tasks', label: 'Tasks demo' },
     { path: '/examples', label: 'Examples' },
+    { path: '/virtual', label: 'Virtual scrolling' },
   ];
 
   /** The page on show (the router's URL). */

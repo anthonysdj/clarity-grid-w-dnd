@@ -1,8 +1,10 @@
+import { RouterLink } from '@angular/router';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { eyeIcon, pencilIcon, tasksIcon, trashIcon, userIcon } from '@clr/angular/icon';
 import {
   DataGrid,
   FilterPills,
+  GridBulkAction,
   GridColumn,
   GridColumnState,
   GridPillFilter,
@@ -38,7 +40,7 @@ const updated = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyl
 /** The full-page demo: 1,000 test-paper authoring tasks, every feature on. */
 @Component({
   selector: 'app-tasks-demo',
-  imports: [DataGrid, GridSearch, FilterPills, MemberFilter],
+  imports: [DataGrid, GridSearch, FilterPills, MemberFilter, RouterLink],
   templateUrl: './tasks-demo.html',
   styleUrl: './tasks-demo.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -115,12 +117,29 @@ export class TasksDemo {
     this.selected.update(list => list.filter(t => t.id !== task.id));
   }
 
-  /** The toolbar's Delete button, next to "N selected". */
-  protected removeSelected(): void {
-    const ids = new Set(this.selected().map(t => t.id));
-    this.tasks.update(list => list.filter(t => !ids.has(t.id)));
-    this.selected.set([]);
-  }
+  /** The toolbar's Bulk actions menu: each entry runs on the selected tasks. */
+  protected readonly bulkActions: GridBulkAction<Task>[] = [
+    {
+      label: 'Mark as read',
+      icon: eyeIcon,
+      // Nothing to do when they're all read already.
+      disabled: tasks => tasks.every(t => t.isRead),
+      run: tasks => {
+        const ids = new Set(tasks.map(t => t.id));
+        this.tasks.update(list => list.map(t => (ids.has(t.id) ? { ...t, isRead: true } : t)));
+      },
+    },
+    {
+      label: 'Delete',
+      icon: trashIcon,
+      separatorBefore: true,
+      run: tasks => {
+        const ids = new Set(tasks.map(t => t.id));
+        this.tasks.update(list => list.filter(t => !ids.has(t.id)));
+        this.selected.set([]);
+      },
+    },
+  ];
 
   protected readonly taskName = (t: Task) => `${t.key} ${t.title}`;
 

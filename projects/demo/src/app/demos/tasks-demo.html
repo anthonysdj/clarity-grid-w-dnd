@@ -5,6 +5,8 @@
     <p cds-text="body">
       1,000 test paper tasks: <em>test-element</em> tasks write the pieces, <em>test-instance</em> tasks put a paper
       together. Filter, search, rearrange, then press <strong>Save</strong>.
+      Pick <strong>All</strong> in "Items per page" for one long list; the <a routerLink="/virtual">Virtual
+      scrolling</a> tab has 50,000 rows.
     </p>
     <details class="tips">
       <summary cds-text="secondary">How to use this demo</summary>
@@ -22,7 +24,10 @@
           <strong>Search:</strong> looks through every column as you type; <kbd>Enter</kbd> keeps a keyword so you
           can add another. Dates are found however they're written: try <em>jun 2026</em>.
         </li>
-        <li><strong>Rows:</strong> new tasks are green until you <em>View</em> them. Select rows to delete several.</li>
+        <li>
+          <strong>Rows:</strong> new tasks are green until you <em>View</em> them. Select rows, then use
+          <em>Bulk actions</em> to mark them as read or delete them.
+        </li>
         <li>
           <strong>Saving:</strong> this grid uses <code>saveMode="manual"</code>. <em>Save</em> sends the settings to
           the mock server (<code>server/mock-api.mjs</code>), kept in memory: a reload brings them back, restarting
@@ -43,6 +48,7 @@
     selection="multi"
     [(selected)]="selected"
     [rowActions]="rowActions"
+    [bulkActions]="bulkActions"
     [rowLabel]="taskName"
     [rowColor]="rowColor"
     [loading]="loading()"
@@ -50,15 +56,12 @@
     compactRowActions
     (refresh)="reload()"
     [pageSizeOptions]="[25, 50, 100, 250]"
+    showAllOption
   >
     <!-- In the toolbar, left of Refresh and the cog: search, Type and Status pills, team member filter. -->
     <dg-search />
     <dg-filter-pills [filters]="pillFilters" />
     <dg-member-filter [fields]="['assignees']" />
-    <!-- Shown next to "N selected" while rows are selected. -->
-    <button type="button" class="btn btn-sm btn-danger-outline" dgSelectionActions (click)="removeSelected()">
-      Delete
-    </button>
   </dg-data-grid>
 
   <details class="server">

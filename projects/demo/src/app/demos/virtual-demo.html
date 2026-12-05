@@ -1,0 +1,16 @@
+<div class="page">
+  <h1 cds-text="title">Virtual scrolling</h1>
+  <p cds-text="body">
+    50,000 tasks in one list. With <code>virtualScroll</code> the grid draws only the rows on screen (about 30), so
+    scrolling, sorting, searching and filtering stay quick however many rows there are. Every row is as tall as the
+    tallest one, and long text ends in "…".
+  </p>
+
+  <!-- The whole example: [items], [columns] and virtualScroll. The search and pills are optional. -->
+  <dg-data-grid class="grid" [items]="tasks" [columns]="columns" trackBy="id" virtualScroll>
+    <dg-search />
+    <dg-filter-pills [filters]="pillFilters" />
+  </dg-data-grid>
+
+  <pre class="code"><code>&lt;dg-data-grid [items]="tasks" [columns]="columns" trackBy="id" virtualScroll /&gt;</code></pre>
+</div>
