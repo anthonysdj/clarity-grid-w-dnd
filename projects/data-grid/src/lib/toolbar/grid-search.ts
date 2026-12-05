@@ -17,6 +17,7 @@ import {
 import { calendarIcon, ClarityIcons, ClrIcon, searchIcon, windowCloseIcon } from '@clr/angular/icon';
 import { DataGrid } from '../grid/data-grid';
 import { ToolbarFilterRegistration } from './toolbar-filters';
+import { lastKey, valueAt } from '../shared/paths';
 import { DatePicker } from './date-picker';
 import { GridCellLink, GridColumn } from '../grid/data-grid.types';
 import { DataGridToolbar } from './toolbar';
@@ -257,7 +258,10 @@ export class GridSearch implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly hintId = `dg-search-hint-${nextId++}`;
 
-  /** The fields to search. Default: every column of the grid, shown or hidden. */
+  /**
+   * The fields to search, each a row property or a dotted path into nested data (`'data.task.title'`).
+   * Default: every column of the grid, shown or hidden.
+   */
   readonly fields = input<string[]>();
   /** The search box's name for screen readers. */
   readonly label = input('Search rows');
@@ -312,9 +316,10 @@ export class GridSearch implements OnInit {
       index.set(
         item,
         searched.map(({ field, column }) => {
-          const value = (item as Record<string, unknown>)?.[field];
+          const value = valueAt(item, field);
           const out: string[] = [];
-          collect(value, field, out);
+          // Named by its last key: date detection goes by the name (`dueDate`, `updatedAt`).
+          collect(value, lastKey(field), out);
           if (column) shownTexts(column, item, value, out);
           return normalize(out.join('   '));
         }),

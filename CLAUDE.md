@@ -8,8 +8,10 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   (`publishConfig.access: public`). Built with `@angular/build:ng-packagr` (`npm run build` → `dist/data-grid`).
   Public API in `src/public-api.ts`; code in `src/lib/`, by folder (2026-12-05, user's request): `grid/` (the
   component, template, styles, types, cells, column-list, clarity-dom), `settings/` (grid-storage, saved-settings),
-  `toolbar/` (toolbar directive, toolbar-filters, search, date picker, pills, member filter). Specs sit next to
-  their files.
+  `toolbar/` (toolbar directive, toolbar-filters, search, date picker, pills, member filter), `shared/` (paths.ts:
+  `valueAt`/`valuesAt` read dotted paths, stepping through arrays, for all three filters; `GridPath<T>` public type
+  to check them, used by `GridPillFilter<T>.field`; member/search `fields` inputs stay `string[]`: the app types its
+  arrays with `GridPath<T>[]`). Specs sit next to their files.
 - Releases are done by the user only (bump version, tag `vX.Y.Z` on main → `.github/workflows/publish.yml`
   publishes with provenance via npm Trusted Publishing). Don't put publishing steps in the READMEs.
 - `projects/demo/`: the demo app (`npm start`). Main tab: **Tasks** (`task-data.ts`, 1,000 seeded test tasks, the

@@ -99,7 +99,8 @@ an empty box takes the last keyword back for editing; × removes one, or clears 
 </dg-data-grid>
 ```
 
-What it searches, in every column (shown or hidden), or just `[fields]`:
+What it searches, in every column (shown or hidden), or just `[fields]` (row properties or dotted paths, see
+[Nested data](#nested-data-and-type-checked-paths)):
 
 - what the cells show: `format`, link texts, `each` lines, `subtext`;
 - the raw values, arrays and objects included (`[{ name, email }]` finds names and emails);
@@ -192,6 +193,32 @@ with the number of rows they're on. Pick one or more to show the rows that inclu
   picks are saved with the grid's settings (by id).
 - Also: `label` ("Team member"), `searchPlaceholder`, `emptyText`, `[multiple]="false"` for one person at a
   time, and `[(selected)]` (member ids).
+
+## Nested data and type-checked paths
+
+The toolbar filters' fields (`<dg-search [fields]>`, a pill group's `field`, `<dg-member-filter [fields]>`)
+can be dotted paths into nested data, read the same way by all three: `'data.task.assignees'`. Arrays along
+the way are stepped through (`'tasks.owner'` collects every task's owner), and a missing step just gives
+nothing.
+
+To have the compiler check them, type them with `GridPath<T>`: a typo, or a path that goes nowhere, is a
+compile error. Pill filters are already checked through `GridPillFilter<T>`.
+
+```ts
+import { GridPath, GridPillFilter } from '@tontonton/clarity-grid-w-dnd';
+
+memberFields: GridPath<Task>[] = ['data.task.assignees'];
+searchFields: GridPath<Task>[] = ['title', 'data.task.assignees.name'];
+pillFilters: GridPillFilter<Task>[] = [{ field: 'data.task.status', label: 'Status' }];
+```
+
+```html
+<dg-search [fields]="searchFields" />
+<dg-member-filter [fields]="memberFields" />
+```
+
+Write the paths in the component class as above, not inline in the template: a template array like
+`[fields]="['data.task.assignees']"` is only checked as `string[]`.
 
 ## Toolbar content
 

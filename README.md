@@ -44,6 +44,7 @@ the filter pills' rules and counts.
 | `projects/data-grid/src/lib/grid/` | The `<dg-data-grid>` component (`data-grid.ts`, `.html`, `.scss`: all styles, unencapsulated, scoped to the `dg-data-grid` class), its types (`data-grid.types.ts`: `GridColumn`, `GridRowAction`, `mailto()` helpers), cell renderers (`cells.ts`), column changes (`column-list.ts`) and the Clarity DOM workarounds (`clarity-dom.ts`) |
 | `projects/data-grid/src/lib/settings/` | Saved settings: storage options and the saved format (`grid-storage.ts`), reading, comparing and writing them (`saved-settings.ts`) |
 | `projects/data-grid/src/lib/toolbar/` | The toolbar: `dgToolbar`, how filters connect to the grid (`toolbar-filters.ts`), search with its calendar, filter pills, team member filter |
+| `projects/data-grid/src/lib/shared/` | Reading row values by dotted path, shared by the toolbar filters, and the `GridPath<T>` type that checks paths |
 | `projects/data-grid/package.json`, `ng-package.json` | Package name, version, peer dependencies; build output |
 | `projects/demo/src/app/app.ts` | Demo shell with two tabs: **Tasks demo** and **Examples** (`#examples`) |
 | `projects/demo/src/app/demos/` | The task demo and the examples page |

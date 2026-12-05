@@ -14,6 +14,7 @@ import {
 import { colorFor } from '../grid/cells';
 import { DataGrid } from '../grid/data-grid';
 import { ToolbarFilterRegistration } from './toolbar-filters';
+import { GridPath, valuesAt } from '../shared/paths';
 import { GridTagColor } from '../grid/data-grid.types';
 import { DataGridToolbar } from './toolbar';
 
@@ -27,8 +28,11 @@ export interface GridPillOption {
 
 /** One group of pills, filtering on one field of the rows. */
 export interface GridPillFilter<T = any> {
-  /** The row field to filter on. An array field matches if any of its entries is picked. */
-  field: keyof T & string;
+  /**
+   * The row field to filter on, or a dotted path into nested data (`'data.task.status'`). An array field
+   * matches if any of its entries is picked.
+   */
+  field: GridPath<T>;
   /** Shown before the group, e.g. "Status". */
   label?: string;
   /**
@@ -67,9 +71,7 @@ interface GroupView {
 
 /** A row's values for a field, as text: one for a plain value, one per entry for an array. */
 function valuesOf(item: unknown, field: string): string[] {
-  const value = (item as Record<string, unknown>)[field];
-  if (value === null || value === undefined) return [];
-  return Array.isArray(value) ? value.filter(v => v !== null && v !== undefined).map(String) : [String(value)];
+  return valuesAt(item, field).map(String);
 }
 
 function matches(item: unknown, field: string, picked: string[]): boolean {

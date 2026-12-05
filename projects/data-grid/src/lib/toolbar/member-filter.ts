@@ -17,6 +17,7 @@ import {
 import { angleIcon, ClarityIcons, ClrIcon, userIcon, windowCloseIcon } from '@clr/angular/icon';
 import { DataGrid } from '../grid/data-grid';
 import { ToolbarFilterRegistration } from './toolbar-filters';
+import { valuesAt } from '../shared/paths';
 import { DataGridToolbar } from './toolbar';
 
 ClarityIcons.addIcons(angleIcon, userIcon, windowCloseIcon);
@@ -40,20 +41,6 @@ interface MemberView extends GridMember {
   initials: string;
   count: number;
   picked: boolean;
-}
-
-/**
- * The values at `path` in a row: `'assignees'`, or nested, `'team.members'`. Arrays are searched at
- * every step (and nested arrays flattened), so `[{ user: {...} }, ...]` with `'assignees.user'` works.
- */
-function valuesAt(item: unknown, path: string): unknown[] {
-  let values: unknown[] = [item];
-  for (const key of path.split('.')) {
-    values = values
-      .flatMap(v => (Array.isArray(v) ? v.flat(Infinity) : [v]))
-      .map(v => (v !== null && typeof v === 'object' ? (v as Record<string, unknown>)[key] : undefined));
-  }
-  return values.flatMap(v => (Array.isArray(v) ? v.flat(Infinity) : [v])).filter(v => v !== null && v !== undefined && v !== '');
 }
 
 /**
