@@ -1,4 +1,4 @@
-import { DestroyRef, inject, Injectable } from '@angular/core';
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { DataGridStore } from '@tontonton/clarity-grid-w-dnd';
 import { ContextApi } from './context-api';
 
@@ -31,6 +31,8 @@ interface Context {
 export class ServerGridStorage implements DataGridStore {
   private readonly api = inject(ContextApi);
   private readonly contexts = new Map<string, Context>();
+  /** Contexts whose last load failed (server unreachable): their grids started from the defaults. */
+  readonly failed = signal<ReadonlySet<string>>(new Set());
 
   constructor() {
     // Closing or reloading the page within the second before a save: save now. keepalive lets the request
@@ -81,9 +83,11 @@ export class ServerGridStorage implements DataGridStore {
       const { grids, ...other } = JSON.parse(record?.contextValue ?? '{}').uiSettings ?? {};
       context.grids = grids && typeof grids === 'object' ? grids : {};
       context.other = other;
+      this.failed.update(set => new Set([...set].filter(t => t !== type)));
     } catch {
       // Server down (e.g. `npm run start:ui` without the mock API): defaults now, and the next load() retries.
       context.loading = undefined;
+      this.failed.update(set => new Set([...set, type]));
     }
   }
 

@@ -115,6 +115,13 @@ export class TasksDemo {
     this.selected.update(list => list.filter(t => t.id !== task.id));
   }
 
+  /** The toolbar's Delete button, next to "N selected". */
+  protected removeSelected(): void {
+    const ids = new Set(this.selected().map(t => t.id));
+    this.tasks.update(list => list.filter(t => !ids.has(t.id)));
+    this.selected.set([]);
+  }
+
   protected readonly taskName = (t: Task) => `${t.key} ${t.title}`;
 
   /** New (unread) tasks get a green row. Any field works: return a colour, or nothing. */

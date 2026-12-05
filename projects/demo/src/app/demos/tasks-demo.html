@@ -1,23 +1,35 @@
 <div class="page">
   <h1 cds-text="title">Test paper tasks</h1>
-  <p cds-text="body">
-    Drag a column header left or right to reorder it. Keyboard: focus a header, press <kbd>Space</kbd> to grab it,
-    use <kbd>←</kbd>/<kbd>→</kbd> to move it, and <kbd>Space</kbd> again to drop.
-    Each task is part of authoring test papers: <em>test-element</em> tasks write and check the pieces
-    (passages, questions, mark schemes), <em>test-instance</em> tasks put a paper together for an exam session.
-    Use the cog at the top right of the grid to show, hide or reorder columns. New tasks have a green row
-    until you <em>View</em> them. The Type and Status pills above the grid filter the rows: pick one or several
-    in each (test-instance + In Progress, say). <em>Team member</em> shows the rows assigned to the people you pick
-    (search by name or email). <em>Search</em> looks through every column as you type; press <kbd>Enter</kbd> to
-    keep a keyword and add another (each narrows the rows). Dates are found however they're written: try
-    <em>jun 2026</em>. Counts follow your picks, and all of it can be saved: press <strong>Save</strong>
-    at the top right of the grid (this grid uses <code>saveMode="manual"</code>), and it goes to a mock server
-    (<code>server/mock-api.mjs</code>, below) that keeps it in memory: a reload brings back what you saved,
-    restarting <code>npm start</code> starts fresh.
-  </p>
-
-  <div class="toolbar">
-    <span cds-text="secondary"><strong>Column order:</strong> {{ columnOrderText(grid.columnState()) }}</span>
+  <!-- A div, not <header>: Clarity styles <header> as its dark app header bar. -->
+  <div class="intro">
+    <p cds-text="body">
+      1,000 test paper tasks: <em>test-element</em> tasks write the pieces, <em>test-instance</em> tasks put a paper
+      together. Filter, search, rearrange, then press <strong>Save</strong>.
+    </p>
+    <details class="tips">
+      <summary cds-text="secondary">How to use this demo</summary>
+      <ul cds-text="body">
+        <li>
+          <strong>Columns:</strong> drag a header to reorder it (keyboard: focus it, <kbd>Space</kbd> to grab,
+          <kbd>←</kbd>/<kbd>→</kbd> to move, <kbd>Space</kbd> to drop). The cog shows, hides and reorders them, and
+          sets the font size.
+        </li>
+        <li>
+          <strong>Filters:</strong> pick one or more Type and Status pills; <em>Team member</em> finds people by name
+          or email. Counts follow your other picks. Header filters show as chips; <em>Clear filters</em> clears all.
+        </li>
+        <li>
+          <strong>Search:</strong> looks through every column as you type; <kbd>Enter</kbd> keeps a keyword so you
+          can add another. Dates are found however they're written: try <em>jun 2026</em>.
+        </li>
+        <li><strong>Rows:</strong> new tasks are green until you <em>View</em> them. Select rows to delete several.</li>
+        <li>
+          <strong>Saving:</strong> this grid uses <code>saveMode="manual"</code>. <em>Save</em> sends the settings to
+          the mock server (<code>server/mock-api.mjs</code>), kept in memory: a reload brings them back, restarting
+          <code>npm start</code> starts fresh. <em>Discard</em> goes back to what's saved.
+        </li>
+      </ul>
+    </details>
   </div>
 
   <dg-data-grid
@@ -35,6 +47,7 @@
     [rowColor]="rowColor"
     [loading]="loading()"
     refreshButton
+    compactRowActions
     (refresh)="reload()"
     [pageSizeOptions]="[25, 50, 100, 250]"
   >
@@ -42,12 +55,17 @@
     <dg-search />
     <dg-filter-pills [filters]="pillFilters" />
     <dg-member-filter [fields]="['assignees']" />
+    <!-- Shown next to "N selected" while rows are selected. -->
+    <button type="button" class="btn btn-sm btn-danger-outline" dgSelectionActions (click)="removeSelected()">
+      Delete
+    </button>
   </dg-data-grid>
 
   <details class="server">
     <summary cds-text="secondary">
       Saved on the mock server, context <code>taskScreen</code> ({{ saves() }} {{ saves() === 1 ? 'save' : 'saves' }} from this page, in memory)
     </summary>
-    <pre><code>{{ serverRecord() || 'Nothing yet: move, sort, filter or pick something.' }}</code></pre>
+    <p cds-text="secondary"><strong>Column order now:</strong> {{ columnOrderText(grid.columnState()) }}</p>
+    <pre><code>{{ serverRecord() || 'Nothing yet: move, sort, filter or pick something, then Save.' }}</code></pre>
   </details>
 </div>

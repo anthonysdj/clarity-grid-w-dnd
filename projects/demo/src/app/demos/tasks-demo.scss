@@ -15,12 +15,27 @@
   gap: var(--cds-global-space-6);
 }
 
-.toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cds-global-space-6);
-  flex-wrap: wrap;
+/* One line of text, with the tips folded away. */
+.intro p {
+  margin: 0;
+}
+
+.tips {
+  margin-top: var(--cds-global-space-3);
+
+  summary {
+    cursor: pointer;
+  }
+
+  ul {
+    margin: var(--cds-global-space-4) 0 0;
+    padding-left: var(--cds-global-space-8);
+    max-width: 60rem;
+  }
+
+  li + li {
+    margin-top: var(--cds-global-space-3);
+  }
 }
 
 /* Takes the rest of the viewport height; the grid scrolls inside it under a fixed header. */
