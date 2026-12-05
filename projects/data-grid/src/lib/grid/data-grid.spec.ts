@@ -57,8 +57,11 @@ function memoryStore(initial: Record<string, unknown> = {}) {
 
 @Component({
   imports: [DataGrid, GridSearch, FilterPills],
+  // columnState() read above the grid, as an app's toolbar might (the demo does): the grid builds its columns
+  // once before its own bindings are set.
   template: `
-    <dg-data-grid [items]="rows" [columns]="columns()" storageKey="grid" [saveMode]="saveMode()">
+    <span>{{ grid.columnState().length }} columns</span>
+    <dg-data-grid #grid [items]="rows" [columns]="columns()" storageKey="grid" [saveMode]="saveMode()">
       <!-- One element per @if: a block with several is projected whole, into the default slot. -->
       @if (withFilters) {
         <dg-search />
@@ -130,6 +133,30 @@ describe('DataGrid saved settings', () => {
     expect(ids()).toEqual(['status', 'name', 'id']);
     expect(hidden()).toEqual(['id']);
     expect(store.setItem).not.toHaveBeenCalled();
+  });
+
+  it('restores sort, filter text and dragged widths', async () => {
+    await setUp({
+      [KEY]: {
+        version: 1,
+        order: ['id', 'name', 'status'],
+        widths: { name: '240px' },
+        sort: { column: 'status', order: -1 },
+        filters: { name: 'an' },
+      },
+    });
+    const columns = (grid as unknown as { managedColumns: () => Record<string, unknown>[] }).managedColumns();
+    const byId = Object.fromEntries(columns.map(c => [c['uid'], c]));
+    expect(byId['name']['width']).toBe('240px');
+    expect(byId['name']['defaultFilterValue']).toBe('an');
+    expect(byId['status']['defaultSortOrder']).toBe(-1);
+    expect(store.setItem).not.toHaveBeenCalled();
+  });
+
+  it('counts the toolbar filters on the rows the header filters let through', async () => {
+    await setUp({ [KEY]: { version: 1, order: ['id', 'name', 'status'], filters: { name: 'an' } } });
+    // "an" in the Name column: Ana, not Ben. Pills, member counts and "Showing X of Y" count these.
+    expect(grid.toolbarFilters.shown().map(r => r.name)).toEqual(['Ana']);
   });
 
   it('saves a change straight away in auto mode', async () => {

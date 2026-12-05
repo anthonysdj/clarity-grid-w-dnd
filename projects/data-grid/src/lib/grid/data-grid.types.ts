@@ -25,6 +25,12 @@ interface GridColumnOptions<T> {
   hideable?: boolean;
   /** Sort and filter by this column's field. Default `true`. */
   sortable?: boolean;
+  /**
+   * Shown when a row has no value here (missing, `null`, `''`, an empty array), e.g. `'No status'`. With `tag`,
+   * as a pill (grey unless your `tag` function gives it a colour). Search finds it; sorting uses the raw value,
+   * so those rows stay together. Pair it with the pill group's `empty`.
+   */
+  empty?: string;
   /** Your own cell component, for anything `format` can't do. */
   renderer?: Type<ColumnRenderer<T>>;
   /** Handed to `renderer` as `column.columnRendererConfig`. */

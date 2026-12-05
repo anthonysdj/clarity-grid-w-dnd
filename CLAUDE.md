@@ -8,7 +8,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   (`publishConfig.access: public`). Built with `@angular/build:ng-packagr` (`npm run build` → `dist/data-grid`).
   Public API in `src/public-api.ts`; code in `src/lib/`, by folder (2026-12-05, user's request): `grid/` (the
   component, template, styles, types, cells, column-list, clarity-dom), `settings/` (grid-storage, saved-settings),
-  `toolbar/` (toolbar directive, toolbar-filters, search, date picker, pills, member filter), `shared/` (paths.ts:
+  `toolbar/` (toolbar directive, toolbar-filters, search, date picker, pills, member filter), `shared/` (row-text.ts: searchable text of a row field, for the search and header filters; paths.ts:
   `valueAt`/`valuesAt` read dotted paths, stepping through arrays, for all three filters; `GridPath<T>` public type
   to check them, used by `GridPillFilter<T>.field`; member/search `fields` inputs stay `string[]`: the app types its
   arrays with `GridPath<T>[]`). Specs sit next to their files.
@@ -47,13 +47,19 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `--dg-column-max-width` (20rem), and longer cell text wraps (`overflow-wrap: anywhere`).
 - Saved settings (user's choice, 2026-12-04): with a `storageKey`, one JSON entry (`SavedGridState` in
   `grid-storage.ts`) holds order, hidden columns, dragged widths, sort, filter text and font size. Key = optional
-  app-wide prefix (`provideDataGridStorage({ prefix, storage })`, demo: `'dg-demo:'`, saved to the mock API) + `storageKey` (demo:
+  app-wide prefix (`provideDataGridStorage({ prefix, storage })`, demo: `'<context>:'` per route, saved to the mock API) + `storageKey` (demo:
   `tasks-grid`). Explicit key per grid, not derived from the URL. Old formats (bare order array, separate
   `-font-size` entry) are still read.
 - Server storage (user's app saves uiSettings via a context API, Redis): `provideDataGridStorage` also takes a factory
   (`() => ({ storage: inject(Svc) })`). The storage stays synchronous (`DataGridStore`): the app preloads at startup
   (`provideAppInitializer`), keeps settings in memory, debounces a PUT, flushes on `pagehide` with `keepalive`.
-  README has the example. The demo saves to a mock Node server (`server/mock-api.mjs`, no deps, in memory: survives
+  README has the example. Demo (user's request, 2026-12-05): no app initializer; the tabs are lazy routes
+  (`app.routes.ts`, `screen(path, context, page)`), each with route `providers` (`provideDataGridStorage` with
+  prefix `'<context>:'`) and a `resolve` calling `load(context)`. `ServerGridStorage` keeps one record per
+  context (split from the key's prefix), loads each once (shared promise, reset on failure; different contexts
+  load in parallel), saves per context. Shell shows "Loading X settings…" while a route resolves (latest
+  navigation id only). `npm run start:slow` = mock API reads delayed 1.5 s (`--api-delay`, `MOCK_API_DELAY`),
+  reads logged. The demo saves to a mock Node server (`server/mock-api.mjs`, no deps, in memory: survives
   reloads, not restarts; user's request, replacing the in-browser fake) via `context-api.ts` (fetch) and
   `server-grid-storage.ts` (also flushes on `pagehide` with keepalive). `npm start` = `server/start.mjs` (API +
   `ng serve demo`); the dev server proxies `/api` to 127.0.0.1:3000 (`projects/demo/proxy.conf.json`).
@@ -74,7 +80,10 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   same as the stored entry, or when nothing is stored and they're the defaults. (A text compare once flagged
   "Unsaved changes" on load because the filters re-reported their picks in another key order.) Restoring sets
   those fields in `applySettings()` before the first render. `gridColumns` reads storage only the first time and
-  when the key changes; when `columns`/`rowColor`/`rowActions` change it keeps the user's current (unsaved) state.
+  when the key changes; when `columns`/`rowColor`/`rowActions` change it keeps the user's current (unsaved) state, but only if the
+  previous build had columns: a parent reading `columnState()` above the grid (demo) builds once with `columns = []`
+  while the static `storageKey` is already set; keeping that lost every saved column setting (user's bug, 2026-12-05).
+  The grid spec's host reads `columnState()` above the grid to cover it.
   `canReset()` = current settings (minus `extra`) differ from the defaults, or paging moved.
 
 - Look: Airtable-like (user's request): thin lines on every cell, pale grey header, 13px cells, compact rows,
@@ -123,7 +132,11 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   Picks show in a separate **Selected** chips panel above the search; the list never reorders (user found
   picked-move-to-top confusing). Fields can
   be strings, `{name,email}` objects, arrays, dotted paths. Demo: `assignees` on Tasks, with Type + Status pills.
-- Column options for content: `format`, `link`, `icon`, `subtext`, `each` (array → one line per entry), `tag` (pills).
+- Column options for content: `format`, `link`, `icon`, `subtext`, `each` (array → one line per entry), `tag` (pills), `empty`.
+- Missing values (user's real data has tasks without a status, 2026-12-05): column `empty` (text, and a grey pill with
+  `tag`; ContentCell `emptyView`; search finds the text) and pill group `empty` (`string | GridPillOption`: a new
+  value = own pill, last; an existing value = those rows count as it). Demo: ~1 in 37 tasks has no status, both set
+  to 'No status'.
 
 ## appfx-datagrid / Clarity 18 gotchas (learned from node_modules source)
 
@@ -133,6 +146,13 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   columns move, so non-last headers must be untagged. appfx puts the CDK drag preview *in the header row*
   (`previewContainer = 'parent'`), as the last cell: header queries must skip `.cdk-drag-preview` and
   `.cdk-drag-placeholder`.
+- **Header (column) filter:** appfx's default matches `'' + item[field]`, so object/array values (Author, Assigned
+  to) never matched ("[object Object]", user's bug, 2026-12-05). `toDefinition` sets `stringFilter` to
+  `textMatches(fieldText(item, field, column), search)` from `shared/row-text.ts`, the same text the toolbar
+  search indexes (raw values recursively, dates, shown text, `empty`); all typed words must match.
+  The grid also applies the header filters itself (`columnFilteredItems`, bumped by `(columnFilterChange)`):
+  `ToolbarFilters` takes those rows, so pill/member counts and "Showing X of Y" follow them (user's request).
+  Clarity filters again on top (same result). Custom `filter` components can't be applied, so not counted.
 - **Pinning is left-only**, so the right column uses CSS sticky. This works because `.datagrid-table` is a flex item
   with `min-width: auto` (rows are as wide as their content). Sticky cells need explicit hover and selected backgrounds.
 - **Cell renderers** are created with `createComponent`, and `item`/`column` are assigned as plain properties (not signal

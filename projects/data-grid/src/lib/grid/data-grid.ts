@@ -53,6 +53,7 @@ import {
 import { ColumnList } from './column-list';
 import { DATA_GRID_STORAGE, DataGridStore, SavedGridState } from '../settings/grid-storage';
 import { applySettings, NO_EXTRAS, SavedSettings, sameSettings, settingsOf } from '../settings/saved-settings';
+import { fieldText, textMatches } from '../shared/row-text';
 import { DataGridToolbar } from '../toolbar/toolbar';
 import { ToolbarFilters } from '../toolbar/toolbar-filters';
 import {
@@ -233,7 +234,8 @@ export class DataGrid<T> implements OnInit {
    * @internal The toolbar filters (`<dg-search>`, `<dg-filter-pills>`, `<dg-member-filter>`, or your own)
    * register here: which rows each lets through, and what each picked (saved with the settings).
    */
-  readonly toolbarFilters = new ToolbarFilters<T>(() => this.items());
+  // On the rows the column (header) filters let through, so their counts and the total follow those too.
+  readonly toolbarFilters = new ToolbarFilters<T>(() => this.columnFilteredItems());
   /** The rows the grid renders: `items`, less any the toolbar filters leave out. */
   protected readonly shownItems = this.toolbarFilters.shown;
   /**
@@ -333,7 +335,11 @@ export class DataGrid<T> implements OnInit {
     }),
     computation: (source, previous) =>
       untracked(() => {
-        const keep = previous && previous.source.key === source.key;
+        // Keep the user's current columns only if there were some. A first build can happen before the
+        // `columns` binding is set (a parent reading `columnState()` above the grid, while `storageKey`, a
+        // static attribute, is already known): built from no columns, it holds nothing to keep, so the
+        // real columns must come from storage.
+        const keep = previous && previous.source.key === source.key && previous.source.columns.length > 0;
         const state = keep
           ? settingsOf(
               previous.value.filter(c => c.uid !== ACTIONS_ID),
@@ -350,6 +356,27 @@ export class DataGrid<T> implements OnInit {
   protected readonly managedColumns = this.columnList.managed;
   protected readonly visibleCount = computed(() => this.managedColumns().filter(c => !c.hidden).length);
   protected readonly allVisible = computed(() => this.managedColumns().every(c => !c.hidden));
+
+  /** Bumped when a header filter's text changes: appfx keeps the text on the definition, outside any signal. */
+  private readonly columnFilterChanges = signal(0);
+
+  /**
+   * The rows every visible column's header filter lets through. Clarity filters the rows it shows itself, but the
+   * grid needs them too: the toolbar filters count on these, and "Showing X of Y" counts them. Uses each column's
+   * `stringFilter` (see toDefinition), as Clarity does; a column with only a custom `filter` component (through
+   * `options`) can't be applied here, so it's left out of the counts.
+   */
+  private readonly columnFilteredItems = computed(() => {
+    this.columnFilterChanges();
+    const active = this.managedColumns().filter(
+      c => !c.hidden && c.stringFilter && typeof c.defaultFilterValue === 'string' && c.defaultFilterValue.trim(),
+    );
+    const items = this.items();
+    if (!active.length) return items;
+    // Clarity hands the filter the text lower-cased and trimmed: the same here.
+    const tests = active.map(c => ({ filter: c.stringFilter!, search: (c.defaultFilterValue as string).toLowerCase().trim() }));
+    return items.filter(item => tests.every(({ filter, search }) => filter.accepts(item, search)));
+  });
 
   /** Full labels by column id. The grid's `displayName` is the short label where there is one. */
   private readonly fullLabels = computed(
@@ -624,6 +651,12 @@ export class DataGrid<T> implements OnInit {
     this.saveState();
   }
 
+  /** A header filter's text changed (appfx has put it on the definition): recount, and save. */
+  protected onColumnFilterChange(): void {
+    this.columnFilterChanges.update(n => n + 1);
+    this.scheduleSave();
+  }
+
   /**
    * After a width, sort or filter change in the grid. appfx keeps those on the column definitions, but
    * reports a sort before it updates the definition, so save once its handler has finished.
@@ -661,6 +694,7 @@ function toDefinition<T>(column: GridColumn<T>): ColumnDefinition<T> {
     subtext: column.subtext as ContentCellConfig<T>['subtext'],
     each: column.each as ContentCellConfig<T>['each'],
     tag: column.tag,
+    empty: column.empty,
   };
   const definition: ColumnDefinition<T> = {
     uid: column.id ?? column.field,
@@ -669,12 +703,28 @@ function toDefinition<T>(column: GridColumn<T>): ColumnDefinition<T> {
     hidden: column.hidden ?? false,
     hideable: column.hideable ?? true,
   };
-  if (column.sortable ?? true) definition.sortAndFilterByField = column.field;
+  if (column.sortable ?? true) {
+    definition.sortAndFilterByField = column.field;
+    // The header filter. appfx's own compares `'' + value`, so objects and arrays (an author `{ name, email }`,
+    // a list of people) never match: "[object Object]". This one searches what the toolbar search does, for
+    // this column: the raw value all the way in, dates in several forms, and what the cell shows.
+    definition.stringFilter = {
+      accepts: (item: T, search: string) => textMatches(fieldText(item, column.field, column), search),
+    };
+  }
   if (column.width) definition.width = column.width;
   if (column.renderer) {
     definition.columnRenderer = column.renderer;
     definition.columnRendererConfig = column.rendererConfig;
-  } else if (content.format || content.link || content.icon || content.subtext || content.each || content.tag) {
+  } else if (
+    content.format ||
+    content.link ||
+    content.icon ||
+    content.subtext ||
+    content.each ||
+    content.tag ||
+    content.empty !== undefined
+  ) {
     definition.columnRenderer = ContentCell;
     definition.columnRendererConfig = content;
   }

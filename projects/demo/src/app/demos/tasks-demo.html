@@ -46,7 +46,7 @@
 
   <details class="server">
     <summary cds-text="secondary">
-      Saved on the mock server ({{ saves() }} {{ saves() === 1 ? 'save' : 'saves' }} from this page, in memory)
+      Saved on the mock server, context <code>taskScreen</code> ({{ saves() }} {{ saves() === 1 ? 'save' : 'saves' }} from this page, in memory)
     </summary>
     <pre><code>{{ serverRecord() || 'Nothing yet: move, sort, filter or pick something.' }}</code></pre>
   </details>

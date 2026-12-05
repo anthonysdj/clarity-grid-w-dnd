@@ -198,7 +198,7 @@
   (columnOrderChange)="onColumnOrderChange($event)"
   (columnResize)="scheduleSave()"
   (columnSortOrderChange)="scheduleSave()"
-  (columnFilterChange)="scheduleSave()"
+  (columnFilterChange)="onColumnFilterChange()"
   [trackByGridItemProperty]="trackBy() ?? ''"
   [selectionType]="selection()"
   [selectedItems]="selected()"

@@ -52,7 +52,8 @@ export class TasksDemo {
   private readonly api = inject(ContextApi);
   protected readonly saves = this.api.saves;
   protected readonly serverRecord = computed(() => {
-    const record = Object.values(this.api.records())[0];
+    // This page's context (app.routes.ts); the Examples page has its own.
+    const record = this.api.records()['taskScreen'];
     if (!record) return '';
     // contextValue is JSON text, as the server stores it; parsed here only to show it readably.
     return JSON.stringify({ ...record, contextValue: JSON.parse(record.contextValue) }, null, 2);
@@ -64,7 +65,8 @@ export class TasksDemo {
    */
   protected readonly pillFilters: GridPillFilter<Task>[] = [
     { field: 'type', label: 'Type', options: Object.keys(TYPE_COLORS), colors: TYPE_COLORS },
-    { field: 'status', label: 'Status', options: Object.keys(STATUS_COLORS), colors: STATUS_COLORS },
+    // Tasks with no status get their own pill, last. (`empty: 'Not Started'` would count them as not started.)
+    { field: 'status', label: 'Status', options: Object.keys(STATUS_COLORS), colors: STATUS_COLORS, empty: 'No status' },
   ];
 
   protected readonly columns: GridColumn<Task>[] = [
@@ -72,7 +74,8 @@ export class TasksDemo {
     // Icon, plus a second line with the subject and estimate.
     { field: 'title', icon: tasksIcon, subtext: (_, t) => `${t.subject} · ${t.estimate} h` },
     { field: 'type', tag: type => TYPE_COLORS[type] },
-    { field: 'status', tag: status => STATUS_COLORS[status] },
+    // The same text in the cell for tasks with no status: a grey pill.
+    { field: 'status', tag: status => STATUS_COLORS[status], empty: 'No status' },
     { field: 'priority', tag: priority => PRIORITY_COLORS[priority] },
     // Pills; `true` gives each subject its own colour.
     { field: 'subject', tag: true },

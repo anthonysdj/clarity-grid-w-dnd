@@ -154,15 +154,24 @@ pillFilters: GridPillFilter<Test>[] = [
   only). Each group's **All** clears it; "Showing 32 of 120" shows at the right end of the filters' line, also with nothing picked ("120 of 120"), in a fixed-width slot so nothing shifts.
 - **Saved** with the grid's settings when it has a `storageKey`. **Reset all** clears them.
 - The grid filters the rows itself: pass all of them in `items`. Column filters and sort apply on top.
+- **Rows with no value** (missing, `null`, `''`, `[]`) only show under "All", unless the group has `empty`: a
+  new value gets its own pill, last (`empty: 'No status'`); one of the values takes those rows in
+  (`empty: 'Not Started'`). Give the column the same `empty` so the cells say it too:
+
+  ```ts
+  { field: 'status', label: 'Status', options: ['Completed', 'In Progress', 'Not Started'], empty: 'No status' }
+  // column: { field: 'status', tag: s => STATUS_COLORS[s], empty: 'No status' }
+  ```
 
 | Filter option | Default | |
 |---|---|---|
-| `field` | | Row field to filter on; an array field matches if any entry is picked |
+| `field` | | Row field or dotted path to filter on; an array field matches if any entry is picked |
 | `label` | | Shown before the group |
 | `options` | values in the rows | `string` or `{ value, label?, color? }`, in pill order |
 | `colors` | grey | Colour per value, or `true` for an automatic colour per value |
 | `multiple` | `true` | `false`: one value at a time |
 | `allLabel` | `'All'` | Text of the pill that clears the group; `false` for none |
+| `empty` | | What rows with no value count as: a new value (own pill, last) or one of the values; `string` or `{ value, label?, color? }` |
 
 On the component: `[(selected)]` (`{ status: ['complete'] }`) to read or set the picks. The "Showing X of Y"
 total belongs to the grid (it counts every toolbar filter): change its wording with the grid's
@@ -346,6 +355,21 @@ providers: [
 ]
 ```
 
+Or load only when a page opens, if only some pages need the settings: give the route a resolver (the router
+waits for it before showing the page) and, if pages keep their settings in different contexts, the storage in
+the route's `providers`, with a prefix naming the context. Make `load()` start its request only once (keep the
+promise), so revisits and overlapping navigations share it. The demo does this (`app.routes.ts`,
+`server-grid-storage.ts`).
+
+```ts
+{
+  path: 'tasks',
+  loadComponent: () => import('./tasks-page').then(m => m.TasksPage),
+  providers: [provideDataGridStorage(() => ({ prefix: 'taskScreen:', storage: inject(ServerGridStorage) }))],
+  resolve: { settings: () => inject(ServerGridStorage).load('taskScreen') },
+}
+```
+
 The URL, payload and `contextType` are examples: use your API's. The grid's part is only `getItem`/`setItem`/
 `removeItem` with a `SavedGridState` JSON per `storageKey`; your server stores it as given. (The example uses
 `fetch` for the save so `keepalive` works on close; add your auth headers to it, as your `HttpClient`
@@ -360,7 +384,9 @@ settings as the user's personal data: delete them with the user.
 Only `field` is required, and it's type-checked against your row type. Optional: `label`,
 `shortLabel` (header text you write for a long label, e.g. `'Start…'`; the full label shows on hover, in
 the column menu and to screen readers), `width`,
-`hidden` (start hidden), `hideable` (`false` locks it in the column menu), `sortable` (default `true`),
+`hidden` (start hidden), `hideable` (`false` locks it in the column menu), `sortable` (default `true`; also the header's filter box, which finds text inside objects and arrays,
+dates as they're written, and what the cell shows, like the search),
+`empty` (text shown when a row has no value, e.g. `'No status'`; a grey pill with `tag`; found by the search),
 `renderer` / `rendererConfig` for your own cell component, and `options` for any other appfx
 `ColumnDefinition` setting.
 
