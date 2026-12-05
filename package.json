@@ -11,7 +11,8 @@
     "build:demo": "ng build demo",
     "watch": "ng build data-grid --watch --configuration development",
     "test": "ng test data-grid --watch=false",
-    "test:demo": "ng test demo"
+    "test:demo": "ng test demo",
+    "e2e": "playwright test"
   },
   "private": true,
   "packageManager": "npm@10.9.9",
@@ -36,6 +37,8 @@
     "@angular/build": "^22.3.0",
     "@angular/cli": "^22.3.0",
     "@angular/compiler-cli": "^22.3.0",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
     "jsdom": "^31.0.0",
     "ng-packagr": "^22.0.0",
     "prettier": "^3.8.1",

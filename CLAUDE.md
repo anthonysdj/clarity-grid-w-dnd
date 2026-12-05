@@ -78,10 +78,13 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   header filters (`ColumnList.clearFilters(uid?)`, then `remeasureColumns`: appfx's filter input reads its
   text only when created). Header filters in use show as chips in the filter row (`activeColumnFilters`), and
   count toward showing the total and the toolbar. No-match message (`noMatches()`, host `dg-no-matches`) over
-  the rows inside `.dg-body`, hiding Clarity's placeholder. Selection bar (`selection="multi"`): "N selected",
-  projected `[dgSelectionActions]`, Clear selection. Pills with count 0 get `dg-pill-none` (dimmed).
+  the rows inside `.dg-body`, hiding Clarity's placeholder. Bulk actions (replaced a "N selected · Delete ·
+  Clear selection" bar, user's request): `bulkActions: GridBulkAction<T>[]` (`{ label, run?(items), icon?, id?,
+  separatorBefore?, disabled?(items) }`), `bulkActionsLabel`, `(bulkAction)` `{ action, items }`; toolbar button
+  "Bulk actions [N] ▾" (Clarity dropdown, theme copied), disabled with nothing selected, needs `selection`. Last
+  entry, after a divider, always: "Clear selection" (`clearSelectionLabel`; footer's Deselect all stays). Pills with count 0 get `dg-pill-none` (dimmed).
   `compactRowActions`: ⋯ icon button, actions column 72px. Demo: short intro + "How to use" details, column
-  order moved into the server panel, bulk Delete, loading note overlays the nav's bottom edge.
+  order moved into the server panel, bulk actions (Mark as read, Delete), loading note overlays the nav's bottom edge.
 - UI checklist pass (2026-12-05, "do all"): colour variables in one rule for `.dg-data-grid, .dg-column-menu,
   .dg-date-fab` (light) and the dark selector list (same pattern per root), plus `--dg-surface` (panels) and
   `--dg-on-accent`; overlays use them, no hex of their own (apps override on all three). Overlay text:
@@ -90,6 +93,36 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   buttons. Empty states: `emptyState()` 'no-rows' (`noRowsLabel`, not while loading) / 'no-matches'; host
   `dg-empty`. Labels: cog footer "Reset to defaults", member panel "Clear selected". 150ms fade-in on Clear
   filters, chips, selection bar, empty message. Demo: `ServerGridStorage.failed` → shell note with Reload.
+- Virtual scrolling (user's request, 2026-12-05, for big tables): `virtualScroll` input (set once). appfx only
+  virtual-scrolls in its server-driven mode, where Clarity neither sorts nor filters: the grid binds
+  `serverDrivenDatagrid` + `virtualScrolling` + `dataRange` = `virtualRange()` (shown rows, all filters incl.
+  header ones, sorted by `sortRows` in `shared/sort-rows.ts`: comparator or field, natural, empty last;
+  re-run via `sortChanges`, bumped a microtask after `(columnSortOrderChange)`), `pageSize` 0 (no pager),
+  `totalItems`. appfx hard-codes row height 25px: `fitVirtualRows` (clarity-dom.ts) sets Clarity's
+  `clrDatagrid.virtualScroll.itemSize` to the tallest of the first drawn rows (not the first: it lacks the 1px top border). Every row equally tall (user's request: one-line
+  rows lost subtitles): `virtualLines()` counts the most lines any row needs over all rows (`contentLines` in
+  cells.ts: pills 1 / links or `each` entries / text, + subtext; cap 10), host `--dg-virtual-lines`; `.dg-virtual`
+  CSS gives `dg-content-cell` that height, each line nowrap + ellipsis, undoes appfx's 16px `fixed-cell-height`.
+  Rows scroll in their own box (`.datagrid-content-virtual`); Clarity ends the header with a 16px scrollbar
+  stand-in (`.datagrid-row-sticky-scroll`): with overlay scrollbars the sticky Actions header sat 16px left of
+  its cells (user's bug). `fitScrollbarSpacer` (clarity-dom.ts) sizes it to the real scrollbar and sets
+  `--dg-virtual-scrollbar` on the host: the header box spans the rows' scrollbar, so the sticky Actions header
+  gets `right: var(--dg-virtual-scrollbar)` (with real 15px scrollbars it sat 15px right of its cells). No header-filter delay in this mode. Demo: **Virtual scrolling** tab (`virtual-demo.ts`, route `virtual`,
+  50,000 tasks, search + status pills; replaced Tasks `?virtual`). Two traps (found with Playwright, 2026-12-05):
+  appfx renders as soon as it gets `gridItems`, and Angular sets inputs in template order, so `[virtualScrolling]`
+  / `[serverDrivenDatagrid]` / `[dataRange]` come *before* `[gridItems]`, which is `noRows` in virtual mode
+  (else every row was built through the paged template first: 50,000 crashed the tab). And picking All made
+  Clarity draw every row paged before the grid switched: `interceptAllRowsPick` (clarity-dom.ts) catches that
+  `change` in capture phase when All goes virtual and sets the page size itself.
+  `alignCells` skips rows already aligned to the current header widths (WeakMap per row: widths + first/last cell).
+- "All" page size (user's request, 2026-12-05): `showAllOption` + `showAllLabel`. Picking All switches to virtual
+  mode live (`virtualMode()` = `virtualScroll() || (showAllOption && currentPageSize === ALL_ROWS && items().length >= 1000)`
+  (`ALL_VIRTUAL_FROM`, user's choice: all rows, not filtered, so filtering never switches modes); user found
+  All slow when a filter widened: Clarity builds every returning row). The pager stays (pageSize ALL_ROWS) so
+  a page size switches back; ClrDatagridItems smartens Clarity's Items up again when re-created.
+  Clarity's page size select only takes numbers and prints `{{ option }}`, so the grid appends `ALL_ROWS`
+  (1e9, clarity-dom.ts) and `labelAllRowsOption` renames that option's text in `maintainClarityHeaders`'s
+  mutation pass. Demo Tasks has it on.
 - Paging is *not* saved (user's choice, 2026-12-05; it briefly was). The grid still follows Clarity's pager
   (`datagrid.clrDatagridPagination.page.change/sizeChange`, after first render; appfx's `pageSizeChange` only
   echoes its input) into `currentPageSize`/`currentPage`, so Reset all can put them back (`[pageSize]` binds
@@ -173,6 +206,26 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   The grid also applies the header filters itself (`columnFilteredItems`, bumped by `(columnFilterChange)`):
   `ToolbarFilters` takes those rows, so pill/member counts and "Showing X of Y" follow them (user's request).
   Clarity filters again on top (same result). Custom `filter` components can't be applied, so not counted.
+- **Sorting:** the grid sorts the rows itself in both modes (`sortedItems` → `[gridItems]` and virtual
+  `dataRange`; `sortRows` in `shared/sort-rows.ts`: numbers/dates as numbers, text natural + case-insensitive,
+  objects by cached row text, empty values last *both ways*, user's choice). Every sortable column gets
+  `sortComparator = KEEP_ORDER` (all equal: Clarity shows arrows, reports the sort, its stable sort keeps our
+  order). Why: Clarity's default compared raw values (objects/arrays like Assigned to stayed in row order,
+  user's bug), and Clarity reverses everything for descending, empties too. An app's `options.sortComparator`
+  is used by `sortRows` (and Clarity) instead.
+- **Narrow windows (appfx "zoom" mode):** under 1200px appfx adds `zoom2x` (under 576px `zoom4x`, from
+  `ZoomLevelService` in @clr/addons/a11y), and its styles then set `clr-datagrid.flex-clr-datagrid` to
+  `height: auto; flex: 1 0 auto` with !important: the grid grew to its rows and the footer went off screen
+  (user's bug, 2026-12-05). data-grid.scss overrides it back (more specific, !important), for the class on
+  `appfx-datagrid` or on `clr-datagrid`.
+- **Filter speed (2026-12-05, user's request):** `RowTextCache` (row-text.ts) keeps each row's text
+  (`text(item, field, column)`) and pill values (`valuesOf`) per row *object* (WeakMap), built lazily. The grid's
+  `rowText` computed (internal, public for the toolbar filters) is new when `columns` change or on public
+  `rowsChanged()` (rows changed in place); header filters (`stringFilter`, set in `toDefinition` with the
+  cache), the search index, pills and member filter all read it, so a replaced row (`{ ...row }`) is the only
+  one rebuilt. `textMatches` splits the search once (last search remembered); `dateTexts` remembers written
+  dates (cap 5000, then cleared). Header filter recount waits 150 ms of no typing only over 5000 rows
+  (`BIG_TABLE`); Clarity filters the rows at once anyway.
 - **Pinning is left-only**, so the right column uses CSS sticky. This works because `.datagrid-table` is a flex item
   with `min-width: auto` (rows are as wide as their content). Sticky cells need explicit hover and selected backgrounds.
 - **Cell renderers** are created with `createComponent`, and `item`/`column` are assigned as plain properties (not signal
@@ -235,8 +288,19 @@ ResizeObserver/matchMedia), `grid-storage.spec.ts`, `grid-search.spec.ts` (helpe
 `filter-pills.spec.ts` (fake DataGrid provider holding a real `ToolbarFilters`), `saved-settings.spec.ts`,
 `toolbar-filters.spec.ts`, `column-list.spec.ts`. Important scenarios only (user's request). `npm run test:demo` for the demo.
 
+Browser tests (2026-12-05, user's request): `npm run e2e` = Playwright (`playwright.config.ts`, `e2e/grid.spec.ts`)
+on the Tasks demo. Own servers, apart from the user's `npm start`: mock API :3100 (`MOCK_API_PORT`), demo
+:4300 (`e2e/proxy.conf.json`); reusing :4200 made tests start from the user's hand-saved settings (user's
+report: headed run failed). `beforeEach` empties the test API's `taskScreen` record (PUT `contextValue: '{}'`).
+One worker. Real scrollbars (`ignoreDefaultArgs: ['--hide-scrollbars']`): headless hid them, and with them a bug. Covers sorting (all rows, people by name, empty
+values last both ways, pages = All), All ↔ pages, virtual rows (equal heights, no gaps, scroll area fits every
+row, subtitles, Actions header over its cells, columns aligned), under 1,000 rows not virtual, pills/search
+totals, saved sort after reload, narrow window footer. Helpers read cells by header label. Found: virtual row
+height was measured on the first row, 1px shorter (no top border): the last 16 of 1,000 rows were out of reach.
+
 ## Environment
 
-The Claude sandbox here has **no Node/npm**, and its headless Chrome is missing `libnspr4.so`, so it can't build, test
-or take screenshots. Verify by reading library source and CSS in `node_modules`. The user runs `npm start` and shares
-screenshots. Re-check this each session, since it may have changed.
+Since 2026-12-05 the Claude sandbox runs Node (v26, from Vite+ in `~/.local/share/vite-plus`; pnpm in
+`~/.local/share/pnpm`): `.claude/settings.local.json` (not committed) lets the sandbox read those and reach
+the npm registry and Playwright downloads. So `npm test`, `npm run build` and `npm run build:demo` run here.
+A dev server started in the sandbox can't be reached from the user's browser (private network per command).

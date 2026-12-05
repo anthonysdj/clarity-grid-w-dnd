@@ -1,0 +1,253 @@
+import { APIRequestContext, expect, Page, test } from '@playwright/test';
+import { E2E_API } from '../playwright.config';
+
+/*
+ * Browser tests of the Tasks demo (1,000 tasks): sorting, "All" (virtual scrolling from 1,000 rows), filters,
+ * bulk actions, saving. They read what's on screen, through the helpers below.
+ */
+
+const grid = (page: Page) => page.locator('dg-data-grid');
+/** "Showing X of Y" above the grid. */
+const total = (page: Page) => page.locator('.dg-filter-total-text');
+const rows = (page: Page) => page.locator('.datagrid-rows clr-dg-row:not(.datagrid-row-loading)');
+
+/** Header labels, left to right (the first line of each header: the rest is Clarity's screen-reader hint). */
+async function headerLabels(page: Page): Promise<string[]> {
+  const texts = await page
+    .locator('.datagrid-header .datagrid-row-scrollable > clr-dg-column:not(.cdk-drag-preview, .cdk-drag-placeholder)')
+    .allInnerTexts();
+  return texts.map(t => t.split('\n')[0].trim());
+}
+
+/** The text of one column in the drawn rows, top to bottom (first line of each cell). */
+async function column(page: Page, label: string): Promise<string[]> {
+  const index = (await headerLabels(page)).indexOf(label);
+  expect(index, `column ${label}`).toBeGreaterThanOrEqual(0);
+  return rows(page).evaluateAll(
+    (list, i) =>
+      list.map(row => {
+        const cell = row.querySelectorAll(':scope .datagrid-scrolling-cells > clr-dg-cell')[i] as HTMLElement | undefined;
+        return (cell?.innerText ?? '').split('\n')[0].trim();
+      }),
+    index,
+  );
+}
+
+/** Clicks a header to sort: once ascending, twice descending. Waits for the rows to settle. */
+async function sortBy(page: Page, label: string, times = 1): Promise<void> {
+  const header = page.locator('.datagrid-header clr-dg-column').filter({ hasText: label }).first();
+  for (let i = 0; i < times; i++) await header.locator('button.datagrid-column-title').click();
+  await page.waitForTimeout(150);
+}
+
+async function pageSize(page: Page, label: string): Promise<void> {
+  await page.locator('select.clr-page-size-select').selectOption({ label });
+  await page.waitForTimeout(300);
+}
+
+async function lastPage(page: Page): Promise<void> {
+  await page.locator('button.pagination-last').click();
+  await page.waitForTimeout(150);
+}
+
+/** Virtual scrolling: scrolls the rows box to the bottom. */
+async function scrollToBottom(page: Page): Promise<void> {
+  const box = page.locator('.datagrid-content-virtual');
+  await box.evaluate(el => (el.scrollTop = el.scrollHeight));
+  await page.waitForTimeout(300);
+  await box.evaluate(el => (el.scrollTop = el.scrollHeight));
+  await page.waitForTimeout(300);
+}
+
+const numbers = (texts: string[]) => texts.map(Number);
+const ascending = (list: number[]) => list.every((n, i) => i === 0 || list[i - 1] <= n);
+const descending = (list: number[]) => list.every((n, i) => i === 0 || list[i - 1] >= n);
+
+async function open(page: Page): Promise<void> {
+  await page.goto('/tasks');
+  await expect(rows(page).first()).toBeVisible();
+}
+
+/** The test API's saved settings for the Tasks screen, emptied: every test starts from the defaults. */
+async function clearSavedSettings(request: APIRequestContext): Promise<void> {
+  const response = await request.put(`${E2E_API}/api/context`, {
+    data: { contextType: 'taskScreen', contextValue: '{}' },
+  });
+  expect(response.ok()).toBe(true);
+}
+
+test.beforeEach(async ({ page, request }) => {
+  await clearSavedSettings(request);
+  await open(page);
+});
+
+test.describe('sorting', () => {
+  test('sorts every row, not just the page: page 1 has the smallest, the last page the largest', async ({ page }) => {
+    await sortBy(page, 'Est. (h)');
+    const first = numbers(await column(page, 'Est. (h)'));
+    expect(ascending(first)).toBe(true);
+    await lastPage(page);
+    const last = numbers(await column(page, 'Est. (h)'));
+    expect(ascending(last)).toBe(true);
+    expect(Math.max(...first)).toBeLessThanOrEqual(Math.min(...last));
+  });
+
+  test('sorts descending on a second click', async ({ page }) => {
+    await sortBy(page, 'Est. (h)', 2);
+    expect(descending(numbers(await column(page, 'Est. (h)')))).toBe(true);
+  });
+
+  test('sorts people by name, the same in pages and in All', async ({ page }) => {
+    await sortBy(page, 'Assigned to');
+    const paged = await column(page, 'ID');
+    const names = await column(page, 'Assigned to');
+    expect([...names].sort((a, b) => a.localeCompare(b))).toEqual(names);
+    await pageSize(page, 'All');
+    expect((await column(page, 'ID')).slice(0, 10)).toEqual(paged.slice(0, 10));
+  });
+
+  test('keeps empty values at the bottom both ways', async ({ page }) => {
+    for (const times of [1, 2]) {
+      await open(page);
+      await sortBy(page, 'Status', times);
+      expect((await column(page, 'Status'))[0]).not.toBe('No status');
+      await lastPage(page);
+      const statuses = await column(page, 'Status');
+      expect(statuses.at(-1)).toBe('No status');
+    }
+  });
+
+  test('keeps empty values at the bottom in All too', async ({ page }) => {
+    await pageSize(page, 'All');
+    for (const times of [1, 1]) {
+      await sortBy(page, 'Status', times);
+      await scrollToBottom(page);
+      expect((await column(page, 'Status')).at(-1)).toBe('No status');
+    }
+  });
+});
+
+test.describe('All (virtual scrolling from 1,000 rows)', () => {
+  test('switches to virtual scrolling and back to pages, keeping the sort', async ({ page }) => {
+    await sortBy(page, 'Est. (h)');
+    await pageSize(page, 'All');
+    await expect(grid(page)).toHaveClass(/dg-virtual/);
+    expect(ascending(numbers(await column(page, 'Est. (h)')))).toBe(true);
+
+    await pageSize(page, '25');
+    await expect(grid(page)).not.toHaveClass(/dg-virtual/);
+    await expect(rows(page)).toHaveCount(25);
+    expect(ascending(numbers(await column(page, 'Est. (h)')))).toBe(true);
+  });
+
+  test('draws only the rows on screen, all equally tall, without gaps or overlap', async ({ page }) => {
+    await pageSize(page, 'All');
+    expect(await rows(page).count()).toBeLessThan(200);
+    for (const where of ['top', 'bottom']) {
+      if (where === 'bottom') await scrollToBottom(page);
+      const boxes = await rows(page).evaluateAll(list =>
+        list.map(r => r.getBoundingClientRect()).map(b => ({ top: b.top, height: b.height })),
+      );
+      // Every row but the first has a 1px top border: they're 1px taller, and all alike.
+      const heights = new Set(boxes.slice(1).map(b => Math.round(b.height)));
+      expect(heights.size, `${where}: row heights ${[...heights]}`).toBe(1);
+      for (let i = 1; i < boxes.length; i++) {
+        expect(Math.abs(boxes[i].top - (boxes[i - 1].top + boxes[i - 1].height)), `${where}: row ${i}`).toBeLessThan(2);
+      }
+    }
+  });
+
+  test('shows subtitles and multi-line cells', async ({ page }) => {
+    await pageSize(page, 'All');
+    const title = rows(page).first().locator('.datagrid-scrolling-cells > clr-dg-cell').nth(1);
+    await expect(title.locator('.content-cell-subtext')).toBeVisible();
+    const labels = rows(page).first().locator('.datagrid-scrolling-cells > clr-dg-cell').nth(8);
+    const lines = await labels.locator('.content-cell-link').count();
+    if (lines > 1) await expect(labels.locator('.content-cell-link').nth(lines - 1)).toBeVisible();
+  });
+
+  test('the scroll area fits every row, and the last one is fully visible at the bottom', async ({ page }) => {
+    await pageSize(page, 'All');
+    const rowHeight = await rows(page).nth(1).evaluate(r => r.getBoundingClientRect().height);
+    const spacer = await page.locator('.datagrid-content-virtual-spacer').evaluate(s => s.getBoundingClientRect().height);
+    expect(spacer).toBeGreaterThanOrEqual(1000 * Math.round(rowHeight) - 1);
+    await scrollToBottom(page);
+    await expect(rows(page).last().locator('.datagrid-scrolling-cells > clr-dg-cell').first()).toBeVisible();
+    const box = await page.locator('.datagrid-content-virtual').boundingBox();
+    const last = await rows(page).last().boundingBox();
+    expect(last!.y + last!.height).toBeLessThanOrEqual(box!.y + box!.height + 1);
+  });
+
+  test('the Actions header sits over its cells', async ({ page }) => {
+    await pageSize(page, 'All');
+    const header = await page.locator('.datagrid-header clr-dg-column.dg-actions-column').boundingBox();
+    const cell = await rows(page).first().locator('clr-dg-cell:has(dg-row-actions)').boundingBox();
+    expect(Math.abs(header!.x - cell!.x)).toBeLessThan(2);
+    expect(Math.abs(header!.width - cell!.width)).toBeLessThan(2);
+  });
+
+  test('columns line up with their headers', async ({ page }) => {
+    await pageSize(page, 'All');
+    const headers = await page
+      .locator('.datagrid-header .datagrid-row-scrollable > clr-dg-column')
+      .evaluateAll(list => list.map(h => Math.round(h.getBoundingClientRect().left)));
+    const cells = await rows(page)
+      .first()
+      .locator('.datagrid-scrolling-cells > clr-dg-cell')
+      .evaluateAll(list => list.map(c => Math.round(c.getBoundingClientRect().left)));
+    expect(cells.length).toBe(headers.length);
+    cells.forEach((left, i) => expect(Math.abs(left - headers[i]), `column ${i}`).toBeLessThan(2));
+  });
+
+  test('a table under 1,000 rows shows every row in full instead', async ({ page }) => {
+    await rows(page).first().locator('input[type=checkbox]').check({ force: true });
+    await page.getByRole('button', { name: /Bulk actions/ }).click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(total(page)).toHaveText('Showing 999 of 999');
+    await pageSize(page, 'All');
+    await expect(grid(page)).not.toHaveClass(/dg-virtual/);
+    await expect(rows(page)).toHaveCount(999);
+  });
+});
+
+test.describe('filters', () => {
+  for (const size of ['25', 'All']) {
+    test(`a pill narrows and widens the rows (${size})`, async ({ page }) => {
+      if (size === 'All') await pageSize(page, 'All');
+      const pill = page.locator('.dg-pill').filter({ hasText: 'Completed' });
+      await pill.click();
+      await expect(total(page)).toHaveText('Showing 400 of 1000');
+      expect(new Set(await column(page, 'Status'))).toEqual(new Set(['Completed']));
+      await pill.click();
+      await expect(total(page)).toHaveText('Showing 1000 of 1000');
+      expect(new Set(await column(page, 'Status')).size).toBeGreaterThan(1);
+    });
+  }
+
+  test('the search finds rows and the total follows', async ({ page }) => {
+    await page.getByPlaceholder('Search').fill('Gabriel Kim');
+    await expect(total(page)).not.toHaveText('Showing 1000 of 1000');
+    // Every row shown mentions him: as author, or among the people assigned (a cell lists them one a line).
+    const texts = await rows(page).allInnerTexts();
+    expect(texts.length).toBeGreaterThan(0);
+    expect(texts.every(t => t.includes('Gabriel Kim'))).toBe(true);
+  });
+});
+
+test.describe('saving', () => {
+  test('a saved sort comes back after a reload', async ({ page }) => {
+    await sortBy(page, 'Est. (h)', 2);
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(rows(page).first()).toBeVisible();
+    expect(descending(numbers(await column(page, 'Est. (h)')))).toBe(true);
+  });
+});
+
+test('a narrow window keeps the footer on screen', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 700 });
+  await pageSize(page, 'All');
+  const footer = await page.locator('clr-dg-footer').boundingBox();
+  expect(footer!.y + footer!.height).toBeLessThanOrEqual(700);
+});

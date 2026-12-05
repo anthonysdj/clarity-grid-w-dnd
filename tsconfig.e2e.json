@@ -1,0 +1,11 @@
+/* The Playwright browser tests (`npm run e2e`): run by Node, so Node's types instead of the browser's. */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "types": ["node"],
+    "lib": ["ES2022", "DOM"]
+  },
+  "include": ["playwright.config.ts", "e2e/**/*.ts"]
+}

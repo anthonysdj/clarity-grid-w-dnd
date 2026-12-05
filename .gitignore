@@ -42,3 +42,10 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# Playwright
+/test-results/
+/playwright-report/
