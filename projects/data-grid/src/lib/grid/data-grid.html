@@ -2,7 +2,7 @@
   Toolbar above the grid: the app's content on the left, Refresh and the column settings on the right.
   Here rather than in a column, so a grid without row actions has no actions column at all.
 -->
-@if (refreshButton() || columnMenu() || toolbarContent() || showSaveButton()) {
+@if (refreshButton() || columnMenu() || toolbarContent() || showSaveButton() || activeColumnFilters().length || showSelection()) {
   <div class="dg-toolbar">
     <!--
       The search first. With a search, the toolbar always takes two lines (dg-toolbar-stacked): search with
@@ -17,12 +17,40 @@
     <div class="dg-toolbar-filters">
       <div class="dg-toolbar-start" #toolbarStart>
         <ng-content />
+        <!--
+          The header (column) filters in use, as chips: their counts show in "Showing X of Y", so say why, even
+          when the column is scrolled out of sight. × clears one.
+        -->
+        @if (activeColumnFilters().length) {
+          <div class="dg-toolbar-content dg-column-filters" role="group" aria-label="Column filters">
+            @for (filter of activeColumnFilters(); track filter.id) {
+              <span class="dg-column-filter-chip" [title]="filter.label + ' contains ' + filter.text">
+                <span class="dg-column-filter-name">{{ filter.label }}:</span>
+                <span class="dg-column-filter-text">{{ filter.text }}</span>
+                <button
+                  type="button"
+                  [attr.aria-label]="'Clear the ' + filter.label + ' filter'"
+                  (click)="clearColumnFilter(filter.id)"
+                >
+                  <cds-icon shape="window-close" size="10" aria-hidden="true"></cds-icon>
+                </button>
+              </span>
+            }
+          </div>
+        }
       </div>
+      <!-- Only while something is filtered: clears the toolbar filters and the header filters, nothing else. -->
+      @if (filtersActive()) {
+        <button type="button" class="btn btn-sm btn-link dg-clear-filters" (click)="clearFilters()">
+          Clear filters
+        </button>
+      }
       <!--
         "Showing X of Y" at the right end, whenever the grid has toolbar filters (also "1000 of 1000" with
-        nothing picked). As wide as its widest text, so the numbers changing don't move anything.
+        nothing picked) or a header filter is in use. As wide as its widest text, so the numbers changing
+        don't move anything.
       -->
-      @if (toolbarFilters.any()) {
+      @if (showTotal()) {
         <span class="dg-filter-total">
           <span class="dg-filter-total-sizer" aria-hidden="true">{{ filterTotalSizer() }}</span>
           <span class="dg-filter-total-text" role="status">
@@ -32,6 +60,12 @@
       }
     </div>
     <div class="dg-toolbar-actions">
+      <!-- Rows selected (selection="multi"): how many, Clear, and the app's own buttons for them. -->
+      <div class="dg-selection" role="group" aria-label="Selected rows" [hidden]="!showSelection()">
+        <span class="dg-selection-count" role="status">{{ selectionLabel()(selected().length) }}</span>
+        <ng-content select="[dgSelectionActions]" />
+        <button type="button" class="btn btn-sm btn-link" (click)="selected.set([])">Clear selection</button>
+      </div>
       @if (showSaveButton()) {
         <!--
           Manual save mode: the settings are stored only from here. With unsaved changes, a note says so
@@ -39,6 +73,14 @@
         -->
         @if (unsavedChanges()) {
           <span class="dg-unsaved-note" role="status">Unsaved changes</span>
+          <button
+            type="button"
+            class="btn btn-sm btn-link dg-discard-button"
+            title="Back to the saved settings"
+            (click)="discard()"
+          >
+            Discard
+          </button>
         }
         <button
           type="button"
@@ -71,8 +113,8 @@
           class="btn btn-sm btn-link btn-icon dg-settings-trigger"
           cdkOverlayOrigin
           #trigger="cdkOverlayOrigin"
-          aria-label="Manage columns"
-          title="Manage columns"
+          aria-label="Grid settings"
+          title="Grid settings"
           aria-haspopup="dialog"
           [attr.aria-expanded]="columnMenuOpen()"
           (click)="columnMenuOpen.set(!columnMenuOpen())"
@@ -95,12 +137,12 @@
             class="dg-column-menu"
             [attr.cds-theme]="effectiveTheme()"
             role="dialog"
-            aria-label="Manage columns"
+            aria-label="Grid settings"
             cdkTrapFocus
             [cdkTrapFocusAutoCapture]="true"
           >
             <div class="dg-column-menu-header">
-              <span role="heading" aria-level="3">Show columns</span>
+              <span role="heading" aria-level="3">Grid settings</span>
               <button
                 type="button"
                 class="btn btn-sm btn-link btn-icon"
@@ -111,9 +153,11 @@
                 <cds-icon shape="window-close"></cds-icon>
               </button>
             </div>
+            <div class="dg-column-menu-section" aria-hidden="true">Columns</div>
             <!-- Drag a row by its handle (or focus the handle and use ↑/↓) to reorder the columns. -->
             <ul
               class="dg-column-menu-list"
+              aria-label="Columns"
               cdkDropList
               cdkDropListLockAxis="y"
               (cdkDropListDropped)="onMenuDrop($event)"
@@ -173,7 +217,7 @@
             </div>
             <div class="dg-column-menu-footer">
               <button type="button" class="btn btn-sm btn-link" [disabled]="allVisible()" (click)="showAllColumns()">
-                Select all
+                Show all columns
               </button>
               <button
                 type="button"
@@ -182,7 +226,7 @@
                 [disabled]="!canReset()"
                 (click)="reset()"
               >
-                Reset all
+                Reset to defaults
               </button>
             </div>
           </div>
@@ -192,13 +236,29 @@
   </div>
 }
 
+<!--
+  The rows, and over them the grid's own message when there are none (in place of Clarity's "No items found"):
+  no rows at all, or none the filters let through, with a way out.
+-->
+<div class="dg-body">
+@if (emptyState(); as empty) {
+  <div class="dg-empty-message" role="status">
+    @if (empty === 'no-matches') {
+      <cds-icon shape="filter" size="24" aria-hidden="true"></cds-icon>
+      <span>{{ noMatchesLabel() }}</span>
+      <button type="button" class="btn btn-sm btn-outline" (click)="clearFilters()">Clear filters</button>
+    } @else {
+      <span>{{ noRowsLabel() }}</span>
+    }
+  </div>
+}
 <appfx-datagrid
   [gridItems]="shownItems()"
   [columns]="gridColumns()"
   (columnOrderChange)="onColumnOrderChange($event)"
   (columnResize)="scheduleSave()"
   (columnSortOrderChange)="scheduleSave()"
-  (columnFilterChange)="scheduleSave()"
+  (columnFilterChange)="onColumnFilterChange()"
   [trackByGridItemProperty]="trackBy() ?? ''"
   [selectionType]="selection()"
   [selectedItems]="selected()"
@@ -211,3 +271,4 @@
   [pageSizeOptions]="pageSizeOptions()"
 >
 </appfx-datagrid>
+</div>

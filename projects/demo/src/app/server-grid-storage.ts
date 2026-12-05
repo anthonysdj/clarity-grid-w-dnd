@@ -1,80 +1,124 @@
-import { DestroyRef, inject, Injectable } from '@angular/core';
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { DataGridStore } from '@tontonton/clarity-grid-w-dnd';
 import { ContextApi } from './context-api';
 
-const CONTEXT_TYPE = 'taskScreen';
+/** One context (one screen's settings record on the server): its grids, the rest of its uiSettings, its load. */
+interface Context {
+  /** Each grid's SavedGridState, by storageKey, as objects. */
+  grids: Record<string, unknown>;
+  /** The rest of the context's uiSettings (anything that isn't the grids'), kept so a save doesn't drop it. */
+  other: Record<string, unknown>;
+  /** The load in progress or done: every caller gets this same promise (one request per context). */
+  loading?: Promise<void>;
+  /** A save waiting for changes to settle. */
+  timer?: ReturnType<typeof setTimeout>;
+}
 
 /**
- * Grid settings saved to the server (in the demo, the mock API in server/mock-api.mjs), like the README's
- * "Saving to a server". The grid reads and writes synchronously, so the settings are loaded once at app
- * start, kept in memory, and saved in the background a moment after the last change (or right away when
- * the page is closed or reloaded).
+ * Grid settings saved to the server (in the demo, the mock API in server/mock-api.mjs), one context per screen,
+ * like the README's "Saving to a server".
+ *
+ * - Each route says which context its grids use (see app.routes.ts): its grids get the prefix `'<context>:'`, so
+ *   a grid with `storageKey="tasks-grid"` on the Tasks page reads and writes `'taskScreen:tasks-grid'`, and this
+ *   storage files it under context `taskScreen`, grid `tasks-grid`.
+ * - The grid reads and writes synchronously, so a route loads its context before it shows (a resolver calls
+ *   `load(context)`). Each context is loaded once: later calls, and calls while it's still loading, share the
+ *   same request. Different contexts load in parallel.
+ * - Changes are kept in memory and saved a moment after the last one, per context (only that context is sent),
+ *   or right away when the page is closed or reloaded.
  */
 @Injectable({ providedIn: 'root' })
 export class ServerGridStorage implements DataGridStore {
   private readonly api = inject(ContextApi);
-  /** The rest of the context's uiSettings (anything that isn't the grids'), kept so a save doesn't drop it. */
-  private otherSettings: Record<string, unknown> = {};
-  /** Each grid's SavedGridState, by key, as objects. */
-  private grids: Record<string, unknown> = {};
-  private timer?: ReturnType<typeof setTimeout>;
+  private readonly contexts = new Map<string, Context>();
+  /** Contexts whose last load failed (server unreachable): their grids started from the defaults. */
+  readonly failed = signal<ReadonlySet<string>>(new Set());
 
   constructor() {
     // Closing or reloading the page within the second before a save: save now. keepalive lets the request
     // finish after the page is gone.
     const flush = () => {
-      if (this.timer === undefined) return;
-      clearTimeout(this.timer);
-      this.save(true);
+      for (const [type, context] of this.contexts) {
+        if (context.timer === undefined) continue;
+        clearTimeout(context.timer);
+        this.save(type, context, true);
+      }
     };
     window.addEventListener('pagehide', flush);
     inject(DestroyRef).onDestroy(() => window.removeEventListener('pagehide', flush));
   }
 
-  /** At app start (provideAppInitializer). If it fails, the grids start from their defaults. */
-  async load(): Promise<void> {
-    try {
-      const context = await this.api.get(CONTEXT_TYPE);
-      const { grids, ...others } = JSON.parse(context?.contextValue ?? '{}').uiSettings ?? {};
-      this.grids = grids && typeof grids === 'object' ? grids : {};
-      this.otherSettings = others;
-    } catch {
-      // Server down (e.g. `npm run start:ui` without the mock API): defaults, and saves fail quietly.
-      this.grids = {};
-    }
+  /**
+   * Loads a context from the server, once: the first call starts the request; later calls (another visit, or a
+   * second route while it's still loading) get the same promise. Never rejects: if the server can't be reached,
+   * the grids start from their defaults, and the next call tries again.
+   */
+  load(contextType: string): Promise<void> {
+    const context = this.context(contextType);
+    return (context.loading ??= this.fetch(contextType, context));
   }
 
   // The grid gives and expects JSON text: give back exactly what it set.
   getItem(key: string): string | null {
-    return key in this.grids ? JSON.stringify(this.grids[key]) : null;
+    const { context, grid } = this.split(key);
+    return grid in context.grids ? JSON.stringify(context.grids[grid]) : null;
   }
 
   setItem(key: string, value: string): void {
-    this.grids[key] = JSON.parse(value);
-    this.saveSoon();
+    const { type, context, grid } = this.split(key);
+    context.grids[grid] = JSON.parse(value);
+    this.saveSoon(type, context);
   }
 
   removeItem(key: string): void {
-    if (!(key in this.grids)) return;
-    delete this.grids[key];
-    this.saveSoon();
+    const { type, context, grid } = this.split(key);
+    if (!(grid in context.grids)) return;
+    delete context.grids[grid];
+    this.saveSoon(type, context);
+  }
+
+  private async fetch(type: string, context: Context): Promise<void> {
+    try {
+      const record = await this.api.get(type);
+      const { grids, ...other } = JSON.parse(record?.contextValue ?? '{}').uiSettings ?? {};
+      context.grids = grids && typeof grids === 'object' ? grids : {};
+      context.other = other;
+      this.failed.update(set => new Set([...set].filter(t => t !== type)));
+    } catch {
+      // Server down (e.g. `npm run start:ui` without the mock API): defaults now, and the next load() retries.
+      context.loading = undefined;
+      this.failed.update(set => new Set([...set, type]));
+    }
+  }
+
+  /** `'taskScreen:tasks-grid'` → context `taskScreen`, grid `tasks-grid` (the prefix names the context). */
+  private split(key: string): { type: string; context: Context; grid: string } {
+    const at = key.indexOf(':');
+    const type = at === -1 ? 'default' : key.slice(0, at);
+    return { type, context: this.context(type), grid: key.slice(at + 1) };
+  }
+
+  private context(type: string): Context {
+    let context = this.contexts.get(type);
+    if (!context) this.contexts.set(type, (context = { grids: {}, other: {} }));
+    return context;
   }
 
   /** One request a second after the last change: dragging a width, or typing, changes it many times. */
-  private saveSoon(): void {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.save(), 1000);
+  private saveSoon(type: string, context: Context): void {
+    clearTimeout(context.timer);
+    context.timer = setTimeout(() => this.save(type, context), 1000);
   }
 
-  private save(keepalive = false): void {
-    this.timer = undefined;
+  private save(type: string, context: Context, keepalive = false): void {
+    context.timer = undefined;
     this.api
       .put(
         {
           // Sent like the real app does; the server ignores it and takes the user from the session.
           userLoginName: 'demo.user',
-          contextType: CONTEXT_TYPE,
-          contextValue: JSON.stringify({ uiSettings: { ...this.otherSettings, grids: this.grids } }),
+          contextType: type,
+          contextValue: JSON.stringify({ uiSettings: { ...context.other, grids: context.grids } }),
         },
         { keepalive },
       )

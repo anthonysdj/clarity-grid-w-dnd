@@ -14,6 +14,7 @@ import {
 import { colorFor } from '../grid/cells';
 import { DataGrid } from '../grid/data-grid';
 import { ToolbarFilterRegistration } from './toolbar-filters';
+import { GridPath, valuesAt } from '../shared/paths';
 import { GridTagColor } from '../grid/data-grid.types';
 import { DataGridToolbar } from './toolbar';
 
@@ -27,8 +28,11 @@ export interface GridPillOption {
 
 /** One group of pills, filtering on one field of the rows. */
 export interface GridPillFilter<T = any> {
-  /** The row field to filter on. An array field matches if any of its entries is picked. */
-  field: keyof T & string;
+  /**
+   * The row field to filter on, or a dotted path into nested data (`'data.task.status'`). An array field
+   * matches if any of its entries is picked.
+   */
+  field: GridPath<T>;
   /** Shown before the group, e.g. "Status". */
   label?: string;
   /**
@@ -42,6 +46,12 @@ export interface GridPillFilter<T = any> {
   multiple?: boolean;
   /** The text of the pill that clears this group, or `false` for none. Default "All". */
   allLabel?: string | false;
+  /**
+   * What rows with no value (missing, `null`, `''`, an empty array) count as. One of the listed values merges
+   * them into it (`'Not Started'`); a new one gets its own pill, listed last (`{ value: 'none', label: 'No status' }`).
+   * Without it, those rows only show under "All". Set the column's `empty` too, so the cells say the same.
+   */
+  empty?: string | GridPillOption;
 }
 
 /** The picked values, by field: `{ type: ['test-element'], status: ['complete', 'in-progress'] }`. */
@@ -65,15 +75,23 @@ interface GroupView {
   pills: PillView[];
 }
 
-/** A row's values for a field, as text: one for a plain value, one per entry for an array. */
-function valuesOf(item: unknown, field: string): string[] {
-  const value = (item as Record<string, unknown>)[field];
-  if (value === null || value === undefined) return [];
-  return Array.isArray(value) ? value.filter(v => v !== null && v !== undefined).map(String) : [String(value)];
+/**
+ * A row's values for a field, as text: one for a plain value, one per entry for an array. With no value,
+ * `empty` (the group's value for those rows), if it has one.
+ */
+function valuesOf(item: unknown, field: string, empty?: string): string[] {
+  const values = valuesAt(item, field).map(String);
+  return values.length || empty === undefined ? values : [empty];
 }
 
-function matches(item: unknown, field: string, picked: string[]): boolean {
-  return valuesOf(item, field).some(value => picked.includes(value));
+function matches(item: unknown, field: string, picked: string[], empty?: string): boolean {
+  return valuesOf(item, field, empty).some(value => picked.includes(value));
+}
+
+/** A group's `empty` as an option, or null. */
+function emptyOption(filter: GridPillFilter): GridPillOption | null {
+  if (filter.empty === undefined) return null;
+  return typeof filter.empty === 'string' ? { value: filter.empty } : filter.empty;
 }
 
 /**
@@ -118,6 +136,7 @@ function matches(item: unknown, field: string, picked: string[]): boolean {
             type="button"
             class="dg-pill"
             [attr.data-color]="pill.color"
+            [class.dg-pill-none]="!pill.count"
             [attr.aria-pressed]="pill.pressed"
             (click)="toggle(group.field, pill.value)"
           >
@@ -150,7 +169,10 @@ export class FilterPills implements OnInit {
         // Saved picks may be old or edited by hand: strings only.
         const raw: unknown = selected[filter.field];
         let picked = Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [];
-        const listed = filter.options && new Set(filter.options.map(o => (typeof o === 'string' ? o : o.value)));
+        const empty = emptyOption(filter);
+        const listed =
+          filter.options &&
+          new Set([...filter.options.map(o => (typeof o === 'string' ? o : o.value)), ...(empty ? [empty.value] : [])]);
         if (listed) picked = picked.filter(v => listed.has(v));
         if (filter.multiple === false) picked = picked.slice(0, 1);
         return [filter.field as string, picked] as const;
@@ -158,10 +180,22 @@ export class FilterPills implements OnInit {
     );
   });
 
+  /** Each group's value for rows with no value, by field (only groups with `empty`). */
+  private readonly empties = computed(
+    () =>
+      new Map(
+        this.filters().flatMap(filter => {
+          const empty = emptyOption(filter);
+          return empty ? [[filter.field as string, empty.value] as const] : [];
+        }),
+      ),
+  );
+
   private readonly rowFilter = computed<((item: unknown) => boolean) | null>(() => {
     const active = [...this.picks()].filter(([, picked]) => picked.length);
     if (!active.length) return null;
-    return item => active.every(([field, picked]) => matches(item, field, picked));
+    const empties = this.empties();
+    return item => active.every(([field, picked]) => matches(item, field, picked, empties.get(field)));
   });
 
   protected readonly groups = computed<GroupView[]>(() => {
@@ -169,15 +203,19 @@ export class FilterPills implements OnInit {
     // Counted on the rows the grid's other toolbar filters (e.g. team member) let through.
     const items = this.registration()?.otherRows() ?? this.grid.items();
     const picks = this.picks();
+    const empties = this.empties();
     return this.filters().map(filter => {
       const field = filter.field as string;
+      const empty = empties.get(field);
       // This group's counts come from the rows the other groups let through, so a pill tells you what
       // you'd get by picking it. Its own picks don't change its counts.
       const others = [...picks].filter(([f, picked]) => f !== field && picked.length);
-      const base = others.length ? items.filter(item => others.every(([f, picked]) => matches(item, f, picked))) : items;
+      const base = others.length
+        ? items.filter(item => others.every(([f, picked]) => matches(item, f, picked, empties.get(f))))
+        : items;
       const counts = new Map<string, number>();
       for (const item of base) {
-        for (const value of new Set(valuesOf(item, field))) counts.set(value, (counts.get(value) ?? 0) + 1);
+        for (const value of new Set(valuesOf(item, field, empty))) counts.set(value, (counts.get(value) ?? 0) + 1);
       }
       const picked = picks.get(field) ?? [];
       return {
@@ -211,16 +249,15 @@ export class FilterPills implements OnInit {
   }
 
   ngOnInit(): void {
-    // The grid restored its saved settings first (it comes before this in the template): take the saved
-    // picks, unless the app set some itself.
     // Registered once the inputs (key) are set. The grid restored its saved settings first (its ngOnInit runs
     // before its content's): take the saved picks, unless the app set some itself.
-    const registration = this.grid.toolbarFilters.register(this.key(), this.destroyRef, () => this.selected.set({}));
-    const saved = registration.saved;
+    const asSelection = (saved: unknown): GridPillSelection =>
+      saved && typeof saved === 'object' && !Array.isArray(saved) ? (saved as GridPillSelection) : {};
+    const registration = this.grid.toolbarFilters.register(this.key(), this.destroyRef, picks =>
+      this.selected.set(asSelection(picks)),
+    );
     const own = Object.values(this.selected()).some(picked => picked.length);
-    if (saved && typeof saved === 'object' && !Array.isArray(saved) && !own) {
-      this.selected.set(saved as GridPillSelection);
-    }
+    if (!own) this.selected.set(asSelection(registration.saved));
     this.registration.set(registration);
   }
 
@@ -248,12 +285,26 @@ export class FilterPills implements OnInit {
 
   /** The listed options, or the values found in the rows (plus any picked one, so it can be unpicked). */
   private optionsOf(filter: GridPillFilter, items: unknown[], picked: string[]): GridPillOption[] {
-    if (filter.options) return filter.options.map(o => (typeof o === 'string' ? { value: o } : o));
-    const values = new Set<string>(picked);
-    for (const item of items) for (const value of valuesOf(item, filter.field)) values.add(value);
-    return [...values]
-      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
-      .map(value => ({ value }));
+    const empty = emptyOption(filter);
+    let options: GridPillOption[];
+    if (filter.options) {
+      options = filter.options.map(o => (typeof o === 'string' ? { value: o } : o));
+    } else {
+      // Picked values too (so they can be unpicked), except the empty one: it's added last, below.
+      const values = new Set<string>(picked.filter(v => v !== empty?.value));
+      for (const item of items) for (const value of valuesAt(item, filter.field)) values.add(String(value));
+      options = [...values]
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+        .map(value => ({ value }));
+    }
+    // A value of its own for rows with none: its pill goes last. (One of the values: those rows join it.)
+    if (empty) {
+      const existing = options.findIndex(o => o.value === empty.value);
+      if (existing === -1) options.push(empty);
+      // Found in the rows (so a bare value): take the empty option's label and colour, if it has them.
+      else if (!filter.options) options[existing] = empty;
+    }
+    return options;
   }
 
   private colorOf(filter: GridPillFilter, value: string): GridTagColor | null {

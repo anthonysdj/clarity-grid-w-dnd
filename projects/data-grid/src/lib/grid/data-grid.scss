@@ -19,16 +19,34 @@
 // Sass, and interpolating them can produce invalid CSS (Sass warns about it).
 $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple', 'gray';
 
-.dg-data-grid {
-  --dg-column-max-width: 20rem;
-  --dg-actions-shadow: -4px 0 5px -2px rgb(0 0 0 / 8%);
-  /* Space on each side of the toolbar's dividers. */
-  --dg-divider-space: var(--cds-global-space-5);
-  /* How much of the toolbar's filter row fades away at a cut-off edge (0–1). */
-  --dg-fade-strength: 0.6;
+/*
+ * At least 24px to click or tap (WCAG 2.2 target size) around a small icon button, without changing how it
+ * looks: an invisible box centred on it.
+ */
+@mixin dg-hit-area {
+  position: relative;
 
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 24px);
+    height: max(100%, 24px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+/*
+ * Colours, for the grid and for its overlays (cog menu, team member list, calendar and its button), which
+ * render in the CDK overlay, outside the grid. To change one everywhere, override it on all three:
+ * `.dg-data-grid, .dg-column-menu, .dg-date-fab { --dg-accent: #7c3aed; }`.
+ */
+.dg-data-grid,
+.dg-column-menu,
+.dg-date-fab {
   /*
-   * These are the light colours; the dark ones are in the block after this one.
+   * These are the light colours; the dark ones are in the dark block further down.
    *
    * Look: a light, spreadsheet-style grid (Airtable-like). Thin lines around every cell, a pale grey
    * header, compact rows, soft blue hover and selection, square corners.
@@ -73,6 +91,28 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   --dg-row-pink: #ffedfa;
   --dg-row-purple: #f5f0ff;
   --dg-row-gray: #f3f3f3;
+
+  /* Raised panels (the overlays), and text on the accent colour (a picked day). */
+  --dg-surface: #fff;
+  --dg-on-accent: #fff;
+
+  /*
+   * The overlays' text sizes. Fixed: they render outside the grid, where the font-size slider doesn't reach.
+   * Two steps, like the grid's cells and footer.
+   */
+  --dg-menu-size: 13px;
+  --dg-menu-small-size: 12px;
+}
+
+
+.dg-data-grid {
+  --dg-column-max-width: 20rem;
+  --dg-actions-shadow: -4px 0 5px -2px rgb(0 0 0 / 8%);
+  /* Space on each side of the toolbar's dividers. */
+  --dg-divider-space: var(--cds-global-space-5);
+  /* How much of the toolbar's filter row fades away at a cut-off edge (0–1). */
+  --dg-fade-strength: 0.6;
+
 
   /*
    * Sizes all follow the cell text size: the theme's base size, or the slider's (`fontSize`, set inline on
@@ -342,6 +382,22 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     font-weight: 600;
   }
 
+  /*
+   * Discard: the way out, so quieter than Save (grey, the text colour on hover). Not red: it only puts the
+   * settings back to the saved ones, nothing is lost for good. --dg-muted and --dg-text follow light/dark.
+   */
+  .dg-discard-button {
+    --clr-btn-link-color: var(--dg-muted);
+    --clr-btn-link-hover-color: var(--dg-text);
+    --clr-btn-link-active-color: var(--dg-text);
+    color: var(--dg-muted);
+
+    &:hover,
+    &:active {
+      color: var(--dg-text);
+    }
+  }
+
   /* ---- Look (see the variables at the top) ---- */
 
   .datagrid {
@@ -579,6 +635,15 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
       box-shadow: inset 0 0 0 1px var(--dg-accent);
       font-weight: 600;
     }
+
+    /*
+     * No rows with this value under the other picks: still clickable, but quieter. A paler pill and grey text,
+     * not opacity, so the text keeps its contrast (WCAG AA).
+     */
+    &.dg-pill-none:not([aria-pressed='true']) {
+      background: color-mix(in srgb, var(--dg-pill-color) 40%, var(--dg-background));
+      color: var(--dg-muted);
+    }
   }
 
   @each $color in $dg-colors {
@@ -636,6 +701,145 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
 
   .dg-filter-total-sizer {
     visibility: hidden;
+  }
+
+  /* "Clear filters", just before the total, only while something is filtered. */
+  .dg-clear-filters {
+    flex: 0 0 auto;
+    padding-inline: 0;
+    min-width: 0;
+  }
+
+  /* Header (column) filters in use, as chips in the filter row: "Author: ana ×". */
+  .dg-column-filters {
+    flex-wrap: nowrap;
+    gap: var(--cds-global-space-3);
+  }
+
+  .dg-column-filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35em;
+    max-width: 16rem;
+    height: calc(var(--dg-cell-size) * 26 / 13);
+    padding: 0 0.3em 0 0.75em;
+    border: 1px dashed var(--dg-accent);
+    border-radius: 999px;
+    font-size: var(--dg-cell-size);
+    white-space: nowrap;
+
+    .dg-column-filter-name {
+      color: var(--dg-muted);
+    }
+
+    .dg-column-filter-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 600;
+    }
+
+    button {
+      @include dg-hit-area;
+
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      width: 1.5em;
+      height: 1.5em;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--dg-muted);
+      cursor: pointer;
+
+      &:hover {
+        background: var(--dg-hover);
+        color: var(--dg-text);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--dg-accent);
+      }
+    }
+  }
+
+  /* Rows selected: "3 selected", the app's buttons for them, Clear selection. */
+  .dg-selection {
+    display: flex;
+    align-items: center;
+    gap: var(--cds-global-space-4);
+    margin-right: var(--cds-global-space-4);
+    padding-right: var(--cds-global-space-5);
+    border-right: 1px solid var(--dg-line);
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .dg-selection-count {
+    font-size: var(--dg-cell-size);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /*
+   * The rows' box. When the filters let no row through, the grid's message sits over the empty rows, under the
+   * header, in place of Clarity's own "No items found".
+   */
+  .dg-body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .dg-empty-message {
+    position: absolute;
+    z-index: 3;
+    inset: calc(var(--dg-header-height) + var(--cds-global-space-9)) 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--cds-global-space-5);
+    padding: 0 var(--cds-global-space-6);
+    color: var(--dg-muted);
+    font-size: var(--dg-cell-size);
+    text-align: center;
+    pointer-events: none;
+
+    .btn {
+      pointer-events: auto;
+      margin: 0;
+      text-transform: none;
+      letter-spacing: normal;
+    }
+  }
+
+  &.dg-empty .datagrid-placeholder-content,
+  &.dg-empty .datagrid-placeholder-image {
+    visibility: hidden;
+  }
+
+  /* What comes and goes with filters and selection fades in, instead of popping (not with reduced motion). */
+  .dg-clear-filters,
+  .dg-column-filter-chip,
+  .dg-selection,
+  .dg-empty-message {
+    animation: dg-fade-in 0.15s ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dg-clear-filters,
+    .dg-column-filter-chip,
+    .dg-selection,
+    .dg-empty-message {
+      animation: none;
+    }
   }
 
   /* Between two toolbar filters (pills, team member), the same divider as between pill groups. */
@@ -701,6 +905,8 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     white-space: nowrap;
 
     button {
+      @include dg-hit-area;
+
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -746,6 +952,8 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   }
 
   .dg-search-clear {
+    @include dg-hit-area;
+
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
@@ -866,8 +1074,14 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
  * Selectors, not the CSS light-dark() function: Angular's supported browsers include ones without it.
  */
 [cds-theme~='dark'] .dg-data-grid:not([cds-theme~='light']),
-.dg-data-grid[cds-theme~='dark'] {
+.dg-data-grid[cds-theme~='dark'],
+[cds-theme~='dark'] .dg-column-menu:not([cds-theme~='light']),
+.dg-column-menu[cds-theme~='dark'],
+[cds-theme~='dark'] .dg-date-fab:not([cds-theme~='light']),
+.dg-date-fab[cds-theme~='dark'] {
   --dg-background: #262a31;
+  --dg-surface: #2e333b;
+  --dg-on-accent: #1d1f25;
   --dg-line: #3b414b;
   --dg-header-line: #4a515c;
   --dg-header-background: #2e333b;
@@ -933,28 +1147,22 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   /* One inset for every section, so the edges line up all the way down. */
   --menu-pad-x: 16px;
   --menu-pad-y: 12px;
-  --menu-divider: #e5e7ea;
+  --menu-divider: var(--dg-line);
 
   min-width: 16rem;
   max-height: 60vh;
   display: flex;
   flex-direction: column;
-  --menu-background: #fff;
-  color: #1d1f25;
+  --menu-background: var(--dg-surface);
+  color: var(--dg-text);
   background: var(--menu-background);
-  border: 1px solid #ccc;
+  border: 1px solid var(--dg-header-line);
 
   /* It renders in the overlay, outside the grid: the grid gives it the theme in effect (cds-theme). */
+  /* Link buttons on charcoal (the dark colours set the normal and hover ones). */
   &[cds-theme~='dark'] {
-    --menu-divider: #3b414b;
-    /* "Select all", "Reset", the close button and the cog-menu icons: readable on charcoal. */
-    --clr-btn-link-color: #a9c8ff;
-    --clr-btn-link-hover-color: #d4e4ff;
     --clr-btn-link-active-color: #d4e4ff;
     --clr-btn-link-disabled-color: #6b7380;
-    --menu-background: #2e333b;
-    color: #e3e6eb;
-    border-color: #3b414b;
   }
   border-radius: 6px;
   box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
@@ -1001,6 +1209,15 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
 
   .dg-column-menu-footer {
     border-top: 1px solid var(--menu-divider);
+  }
+
+  /* "Columns": names the list under the menu's title, like "Font size" names the slider. */
+  .dg-column-menu-section {
+    padding: var(--menu-pad-y) var(--menu-pad-x) 0;
+    font-size: var(--dg-menu-small-size);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    opacity: 0.75;
   }
 
   /* Text link buttons ("Select all", "Reset") without their own padding, so their text sits on the inset. */
@@ -1090,8 +1307,8 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
      * Our own track and handle. Clarity's global range style moves the handle down (for its own slider
      * wrapper, not used here), which put it below the line. 4px track, 16px handle centred on it.
      */
-    --menu-range-track: #c9ced4;
-    --menu-range-thumb: var(--clr-forms-range-progress-fill-color, #0072a3);
+    --menu-range-track: var(--dg-header-line);
+    --menu-range-thumb: var(--dg-accent);
 
     input[type='range'] {
       appearance: none;
@@ -1149,10 +1366,6 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     }
   }
 
-  &[cds-theme~='dark'] .dg-font-size {
-    --menu-range-track: #4a515c;
-  }
-
   .dg-font-size-header {
     display: flex;
     align-items: center;
@@ -1175,6 +1388,12 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   }
 }
 
+@keyframes dg-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes dg-spin {
   to {
     transform: rotate(360deg);
@@ -1190,11 +1409,7 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     flex: 0 0 auto;
     padding: 10px var(--menu-pad-x);
     border-bottom: 1px solid var(--menu-divider);
-    background: color-mix(in srgb, var(--menu-background), #000 3%);
-  }
-
-  &[cds-theme~='dark'] .dg-member-selected {
-    background: color-mix(in srgb, var(--menu-background), #fff 4%);
+    background: color-mix(in srgb, var(--menu-background), var(--dg-tint-hover));
   }
 
   .dg-member-selected-header {
@@ -1202,7 +1417,7 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     align-items: center;
     justify-content: space-between;
     margin-bottom: 8px;
-    font-size: 12px;
+    font-size: var(--dg-menu-small-size);
     font-weight: 600;
 
     .btn-link {
@@ -1234,12 +1449,12 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     border: 1px solid var(--menu-divider);
     border-radius: 999px;
     background: var(--menu-background);
-    font-size: 12px;
+    font-size: var(--dg-menu-small-size);
 
     .dg-member-avatar {
-      width: 20px;
-      height: 20px;
-      font-size: 9px;
+      width: 22px;
+      height: 22px;
+      font-size: var(--dg-menu-small-size);
     }
   }
 
@@ -1250,6 +1465,8 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   }
 
   .dg-member-chip-remove {
+    @include dg-hit-area;
+
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
@@ -1272,7 +1489,7 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
 
     &:focus-visible {
       opacity: 1;
-      outline: 2px solid #2d7ff9;
+      outline: 2px solid var(--dg-accent);
     }
   }
 
@@ -1289,10 +1506,10 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
       background: var(--menu-background);
       color: inherit;
       font: inherit;
-      font-size: 13px;
+      font-size: var(--dg-menu-size);
 
       &:focus {
-        outline: 2px solid #2d7ff9;
+        outline: 2px solid var(--dg-accent);
         outline-offset: -1px;
       }
     }
@@ -1312,20 +1529,16 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     align-items: center;
     gap: 10px;
     padding: 6px var(--menu-pad-x);
-    font-size: 13px;
+    font-size: var(--dg-menu-size);
     cursor: pointer;
 
     &:hover {
-      background: color-mix(in srgb, var(--menu-background), #000 5%);
+      background: color-mix(in srgb, var(--menu-background), var(--dg-tint-hover));
     }
 
     input {
       margin: 0;
     }
-  }
-
-  &[cds-theme~='dark'] .dg-member-option:hover {
-    background: color-mix(in srgb, var(--menu-background), #fff 6%);
   }
 
   .dg-member-avatar {
@@ -1336,15 +1549,10 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     width: 26px;
     height: 26px;
     border-radius: 50%;
-    background: #cfdfff;
-    color: #1d1f25;
-    font-size: 11px;
+    background: var(--dg-tag-blue);
+    color: var(--dg-tag-text);
+    font-size: var(--dg-menu-small-size);
     font-weight: 600;
-  }
-
-  &[cds-theme~='dark'] .dg-member-avatar {
-    background: #34548a;
-    color: #f1f3f6;
   }
 
   .dg-member-text {
@@ -1364,16 +1572,8 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   .dg-member-email,
   .dg-member-count,
   .dg-member-empty {
-    color: #616670;
-    font-size: 12px;
-  }
-
-  &[cds-theme~='dark'] {
-    .dg-member-email,
-    .dg-member-count,
-    .dg-member-empty {
-      color: #a3aab5;
-    }
+    color: var(--dg-muted);
+    font-size: var(--dg-menu-small-size);
   }
 
   .dg-member-count {
@@ -1394,32 +1594,25 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   height: 32px;
   margin: 0;
   padding: 0;
-  border: 1px solid #cfd3d6;
+  border: 1px solid var(--dg-header-line);
   border-radius: 50%;
-  background: #fff;
-  color: #2d7ff9;
+  background: var(--dg-surface);
+  color: var(--dg-accent);
   box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
   cursor: pointer;
   animation: dg-fab-in 0.12s ease-out;
 
   &:hover {
-    background: #f2f6fe;
+    background: color-mix(in srgb, var(--dg-surface), var(--dg-accent) 8%);
   }
 
   &:focus-visible {
-    outline: 2px solid #2d7ff9;
+    outline: 2px solid var(--dg-accent);
     outline-offset: 2px;
   }
 
   &[cds-theme~='dark'] {
-    border-color: #3b414b;
-    background: #2e333b;
-    color: #7aaeff;
     box-shadow: 0 2px 8px rgb(0 0 0 / 45%);
-
-    &:hover {
-      background: #363c45;
-    }
   }
 }
 
@@ -1441,7 +1634,7 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   min-width: 0;
   width: 16.5rem;
   padding: 10px 12px 4px;
-  font-size: 13px;
+  font-size: var(--dg-menu-size);
 
   .dg-date-header {
     display: flex;
@@ -1465,24 +1658,12 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     cursor: pointer;
 
     &:hover {
-      background: color-mix(in srgb, var(--menu-background), #000 7%);
+      background: color-mix(in srgb, var(--menu-background), var(--dg-tint-hover));
     }
 
     &:focus-visible {
-      outline: 2px solid #2d7ff9;
+      outline: 2px solid var(--dg-accent);
       outline-offset: -2px;
-    }
-  }
-
-  &[cds-theme~='dark'] {
-    .dg-date-nav,
-    .dg-date-month,
-    .dg-date-year,
-    .dg-date-cell,
-    .dg-date-day {
-      &:hover {
-        background: color-mix(in srgb, var(--menu-background), #fff 8%);
-      }
     }
   }
 
@@ -1527,11 +1708,11 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     font-variant-numeric: tabular-nums;
 
     &[aria-pressed='true'] {
-      background: #2d7ff9;
-      color: #fff;
+      background: var(--dg-accent);
+      color: var(--dg-on-accent);
 
       &:hover {
-        background: #1f6fe5;
+        background: color-mix(in srgb, var(--dg-accent), #000 12%);
       }
     }
   }
@@ -1544,13 +1725,9 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
 
   .dg-date-weekday {
     padding: 4px 0;
-    color: #616670;
-    font-size: 11px;
+    color: var(--dg-muted);
+    font-size: var(--dg-menu-small-size);
     text-align: center;
-  }
-
-  &[cds-theme~='dark'] .dg-date-weekday {
-    color: #a3aab5;
   }
 
   .dg-date-day {
@@ -1560,7 +1737,7 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   }
 
   .dg-date-today {
-    box-shadow: inset 0 0 0 1px #2d7ff9;
+    box-shadow: inset 0 0 0 1px var(--dg-accent);
     font-weight: 600;
   }
 

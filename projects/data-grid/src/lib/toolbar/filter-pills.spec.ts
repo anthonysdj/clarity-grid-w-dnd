@@ -119,3 +119,73 @@ describe('FilterPills', () => {
     expect(grid.shownIds()).toEqual([1, 2, 3, 4, 5]);
   });
 });
+
+interface Item {
+  id: number;
+  status?: string;
+}
+const items: Item[] = [{ id: 1, status: 'done' }, { id: 2, status: 'todo' }, { id: 3 }, { id: 4, status: '' }];
+
+/** Rows with no status (missing and ''), for `empty`. */
+@Component({
+  imports: [FilterPills],
+  template: `<dg-filter-pills [filters]="filters" [(selected)]="selected" />`,
+})
+class EmptyHost {
+  filters: GridPillFilter<Item>[] = [];
+  readonly selected = signal<GridPillSelection>({});
+}
+
+describe('FilterPills with rows that have no value', () => {
+  let fixture: ComponentFixture<EmptyHost>;
+  let toolbarFilters: ToolbarFilters<Item>;
+
+  async function setUp(filter: GridPillFilter<Item>) {
+    toolbarFilters = new ToolbarFilters<Item>(() => items);
+    const grid = { items: signal(items), toolbarFilters };
+    TestBed.overrideComponent(EmptyHost, { set: { providers: [{ provide: DataGrid, useValue: grid }] } });
+    fixture = TestBed.createComponent(EmptyHost);
+    fixture.componentInstance.filters = [filter];
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  async function pick(values: string[]) {
+    fixture.componentInstance.selected.set({ status: values });
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+
+  function pills(): { value: string; count: number }[] {
+    const pills = fixture.debugElement.query(By.directive(FilterPills)).componentInstance;
+    return (pills as unknown as { groups: () => GroupCounts[] }).groups()[0].pills.map(p => ({ value: p.value, count: p.count }));
+  }
+
+  const shownIds = () => toolbarFilters.shown().map(i => i.id);
+
+  it('gives them a pill of their own, last, when `empty` is a new value', async () => {
+    await setUp({ field: 'status', options: ['done', 'todo'], empty: 'No status' });
+    expect(pills()).toEqual([
+      { value: 'done', count: 1 },
+      { value: 'todo', count: 1 },
+      { value: 'No status', count: 2 },
+    ]);
+    await pick(['No status']);
+    expect(shownIds()).toEqual([3, 4]);
+  });
+
+  it('counts them as that value when `empty` is one of the values', async () => {
+    await setUp({ field: 'status', options: ['done', 'todo'], empty: 'todo' });
+    expect(pills()).toEqual([
+      { value: 'done', count: 1 },
+      { value: 'todo', count: 3 },
+    ]);
+    await pick(['todo']);
+    expect(shownIds()).toEqual([2, 3, 4]);
+  });
+
+  it('leaves them out of every pill without `empty`', async () => {
+    await setUp({ field: 'status', options: ['done', 'todo'] });
+    expect(pills().map(p => p.count)).toEqual([1, 1]);
+  });
+});

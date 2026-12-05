@@ -18,6 +18,7 @@ import {
   model,
   OnInit,
   output,
+  Signal,
   signal,
   untracked,
   viewChild,
@@ -38,6 +39,8 @@ import {
   ClrIcon,
   cogIcon,
   dragHandleIcon,
+  ellipsisHorizontalIcon,
+  filterIcon,
   floppyIcon,
   refreshIcon,
   windowCloseIcon,
@@ -53,6 +56,7 @@ import {
 import { ColumnList } from './column-list';
 import { DATA_GRID_STORAGE, DataGridStore, SavedGridState } from '../settings/grid-storage';
 import { applySettings, NO_EXTRAS, SavedSettings, sameSettings, settingsOf } from '../settings/saved-settings';
+import { fieldText, textMatches } from '../shared/row-text';
 import { DataGridToolbar } from '../toolbar/toolbar';
 import { ToolbarFilters } from '../toolbar/toolbar-filters';
 import {
@@ -70,10 +74,13 @@ ClarityIcons.addIcons(
   checkIcon,
   cogIcon,
   dragHandleIcon,
+  ellipsisHorizontalIcon,
+  filterIcon,
   floppyIcon,
   refreshIcon,
   windowCloseIcon,
 );
+
 
 /** uid of the sticky right-hand column that holds each row's Actions menu. */
 const ACTIONS_ID = '__actions';
@@ -123,6 +130,8 @@ const ACTIONS_ID = '__actions';
     // Only when overridden: otherwise the grid follows the nearest cds-theme above it (see `theme`).
     '[attr.cds-theme]': 'theme() ?? null',
     '[attr.aria-busy]': 'loading()',
+    // No rows, or none the filters let through: the grid's own message replaces Clarity's (data-grid.html).
+    '[class.dg-empty]': 'emptyState() !== null',
   },
 })
 export class DataGrid<T> implements OnInit {
@@ -177,6 +186,11 @@ export class DataGrid<T> implements OnInit {
   readonly rowActions = input<GridRowAction<T>[]>([]);
   /** Text of each row's menu button. */
   readonly rowActionsLabel = input('Actions');
+  /**
+   * Each row's menu opens from a small ⋯ icon button instead of the "Actions ▾" text button, so the sticky
+   * actions column takes less width. `rowActionsLabel` stays its accessible name and tooltip.
+   */
+  readonly compactRowActions = input(false, { transform: booleanAttribute });
   /** Names a row for screen readers, e.g. `e => e.name` reads "Actions for Ana Santos". */
   readonly rowLabel = input<(item: T) => string>();
   /**
@@ -192,6 +206,13 @@ export class DataGrid<T> implements OnInit {
   readonly selection = input<GridSelection>('none');
   /** The selected rows. Bind it two-way: `[(selected)]="selected"`. */
   readonly selected = model<T[]>([]);
+  /**
+   * The toolbar's note while rows are selected (`selection="multi"`), e.g. for another language. Your own
+   * buttons for the selected rows go next to it: put them in the grid with the `dgSelectionActions` attribute.
+   */
+  readonly selectionLabel = input<(count: number) => string>(count => `${count} selected`);
+  /** Whether the toolbar shows the selection note: `selection="multi"` and rows selected. */
+  protected readonly showSelection = computed(() => this.selection() === 'multi' && this.selected().length > 0);
 
   // ---- Font size and app state ---------------------------------------------------------------
 
@@ -233,7 +254,8 @@ export class DataGrid<T> implements OnInit {
    * @internal The toolbar filters (`<dg-search>`, `<dg-filter-pills>`, `<dg-member-filter>`, or your own)
    * register here: which rows each lets through, and what each picked (saved with the settings).
    */
-  readonly toolbarFilters = new ToolbarFilters<T>(() => this.items());
+  // On the rows the column (header) filters let through, so their counts and the total follow those too.
+  readonly toolbarFilters = new ToolbarFilters<T>(() => this.columnFilteredItems());
   /** The rows the grid renders: `items`, less any the toolbar filters leave out. */
   protected readonly shownItems = this.toolbarFilters.shown;
   /**
@@ -245,6 +267,10 @@ export class DataGrid<T> implements OnInit {
   );
   /** Content the app put in the toolbar (`<div dgToolbar>`, filters): the toolbar shows even without buttons. */
   protected readonly toolbarContent = contentChild(DataGridToolbar);
+  /** The text of the "no rows match" message, e.g. for another language. */
+  readonly noMatchesLabel = input('No rows match these filters.');
+  /** The message over the rows when there are none at all (not loading), e.g. `'No tasks yet.'`. */
+  readonly noRowsLabel = input('Nothing to show yet.');
 
   // ---- Paging --------------------------------------------------------------------------------
 
@@ -269,7 +295,7 @@ export class DataGrid<T> implements OnInit {
    * The column whose cells tint their rows for `rowColor` (appfx has no row hook, see CellBase): the
    * actions column when there is one, else the first visible column the grid renders itself.
    */
-  private readonly rowPainter = computed(() =>
+  private readonly rowPainter: Signal<string | undefined> = computed(() =>
     this.hasActionsColumn()
       ? ACTIONS_ID
       : this.columnList.managed().find(c => !c.hidden && c.columnRenderer === ContentCell)?.uid,
@@ -280,19 +306,20 @@ export class DataGrid<T> implements OnInit {
     this.rowActions().map(action => ({ ...action, iconView: resolveIcon(action.icon) })),
   );
 
-  /** Built once, so the grid sees the same definition every time. */
-  private readonly actionsColumn: ColumnDefinition<T> = {
+  /** Built once per button style, so the grid sees the same definition every time. */
+  private readonly actionsColumn: Signal<ColumnDefinition<T>> = computed(() => ({
     uid: ACTIONS_ID,
     displayName: 'Actions',
     field: '',
     hideable: false,
-    // Fits the "Actions ▾" button.
-    width: '112px',
+    // Fits the "Actions ▾" button, or the ⋯ button under the "Actions" header.
+    width: this.compactRowActions() ? '72px' : '112px',
     columnRenderer: RowActionsCell,
     columnRendererConfig: {
       actions: this.rowActionViews,
       rowLabel: this.rowLabel,
       buttonLabel: this.rowActionsLabel,
+      compact: this.compactRowActions,
       rowColor: this.rowColor,
       rowPainter: this.rowPainter,
       onAction: (action, item) => {
@@ -300,8 +327,10 @@ export class DataGrid<T> implements OnInit {
         this.rowAction.emit({ action: action.id ?? action.label, item });
       },
     } satisfies RowActionsConfig<T>,
-  };
-  private readonly actions = computed(() => (this.hasActionsColumn() ? this.actionsColumn : null));
+  }));
+  private readonly actions: Signal<ColumnDefinition<T> | null> = computed(() =>
+    this.hasActionsColumn() ? this.actionsColumn() : null,
+  );
 
   private readonly storageOptions = inject(DATA_GRID_STORAGE, { optional: true });
   /** The grid's key with the app-wide prefix, or nothing when there's no `storageKey`. */
@@ -333,7 +362,11 @@ export class DataGrid<T> implements OnInit {
     }),
     computation: (source, previous) =>
       untracked(() => {
-        const keep = previous && previous.source.key === source.key;
+        // Keep the user's current columns only if there were some. A first build can happen before the
+        // `columns` binding is set (a parent reading `columnState()` above the grid, while `storageKey`, a
+        // static attribute, is already known): built from no columns, it holds nothing to keep, so the
+        // real columns must come from storage.
+        const keep = previous && previous.source.key === source.key && previous.source.columns.length > 0;
         const state = keep
           ? settingsOf(
               previous.value.filter(c => c.uid !== ACTIONS_ID),
@@ -350,6 +383,52 @@ export class DataGrid<T> implements OnInit {
   protected readonly managedColumns = this.columnList.managed;
   protected readonly visibleCount = computed(() => this.managedColumns().filter(c => !c.hidden).length);
   protected readonly allVisible = computed(() => this.managedColumns().every(c => !c.hidden));
+
+  /** Bumped when a header filter's text changes: appfx keeps the text on the definition, outside any signal. */
+  private readonly columnFilterChanges = signal(0);
+
+  /**
+   * The rows every visible column's header filter lets through. Clarity filters the rows it shows itself, but the
+   * grid needs them too: the toolbar filters count on these, and "Showing X of Y" counts them. Uses each column's
+   * `stringFilter` (see toDefinition), as Clarity does; a column with only a custom `filter` component (through
+   * `options`) can't be applied here, so it's left out of the counts.
+   */
+  private readonly columnFilteredItems = computed(() => {
+    const active = this.activeColumnFilters();
+    const items = this.items();
+    if (!active.length) return items;
+    // Clarity hands the filter the text lower-cased and trimmed: the same here.
+    const tests = active.map(f => ({ filter: f.column.stringFilter!, search: f.text.toLowerCase() }));
+    return items.filter(item => tests.every(({ filter, search }) => filter.accepts(item, search)));
+  });
+
+  /** The header filters in use (visible columns with filter text), shown as chips in the toolbar. */
+  protected readonly activeColumnFilters = computed(() => {
+    this.columnFilterChanges();
+    return this.managedColumns()
+      .filter(c => !c.hidden && c.stringFilter && typeof c.defaultFilterValue === 'string' && c.defaultFilterValue.trim())
+      .map(column => ({
+        column,
+        id: column.uid!,
+        label: this.labelOf(column),
+        text: (column.defaultFilterValue as string).trim(),
+      }));
+  });
+
+  /** Whether any filter is in use: toolbar filters (search, pills, team member, your own) or header filters. */
+  protected readonly filtersActive = computed(
+    () => this.activeColumnFilters().length > 0 || Object.keys(this.toolbarFilters.picks()).length > 0,
+  );
+  /** "Showing X of Y": with toolbar filters (always, also N of N), or while a header filter is in use. */
+  protected readonly showTotal = computed(() => this.toolbarFilters.any() || this.activeColumnFilters().length > 0);
+  /**
+   * Which message shows over the rows: `'no-rows'` (none at all, once loaded; while loading, Clarity's spinner),
+   * `'no-matches'` (the filters let none through, with Clear filters), or none.
+   */
+  protected readonly emptyState = computed<'no-rows' | 'no-matches' | null>(() => {
+    if (!this.items().length) return this.loading() ? null : 'no-rows';
+    return this.shownItems().length === 0 && this.filtersActive() ? 'no-matches' : null;
+  });
 
   /** Full labels by column id. The grid's `displayName` is the short label where there is one. */
   private readonly fullLabels = computed(
@@ -376,7 +455,9 @@ export class DataGrid<T> implements OnInit {
     this.managedColumns().map(c => ({ id: c.uid!, label: this.labelOf(c), hidden: !!c.hidden })),
   );
 
+
   protected readonly columnMenuOpen = signal(false);
+
   protected readonly columnMenuPositions: ConnectedPosition[] = [
     { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },
     { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -4 },
@@ -447,8 +528,8 @@ export class DataGrid<T> implements OnInit {
   ngOnInit(): void {
     // Inputs are set by now, so storageKey is known. (The columns restore themselves: see gridColumns.)
     const state = this.settings.read();
-    const saved = state?.fontSize;
-    if (saved !== undefined && saved >= this.fontSizeMin && saved <= this.fontSizeMax) this.fontSize.set(saved);
+    const saved = this.savedFontSize(state);
+    if (saved !== null) this.fontSize.set(saved);
     if (state?.extra !== undefined) this.extraState.set(state.extra);
     // Before the toolbar filters' own ngOnInit (they're content, after the grid): they take their picks from here.
     this.toolbarFilters.restore(state?.toolbar);
@@ -480,19 +561,71 @@ export class DataGrid<T> implements OnInit {
    * forgotten. The app's own `extraState` is kept.
    */
   reset(): void {
-    this.columnList.restore(applySettings(this.defaultDefinitions(), null));
-    this.liveFontSize.set(null);
-    this.fontSize.set(null);
+    this.applyState(null);
+    this.setPaging(this.pageSize(), 1);
+    this.saveState();
+  }
+
+  /**
+   * Manual save mode: back to the stored settings (the toolbar's **Discard**), the app's `extraState` included.
+   * With nothing stored, back to the defaults.
+   */
+  discard(): void {
+    const state = this.settings.read();
+    this.applyState(state);
+    if (state?.extra !== undefined) this.extraState.set(state.extra);
+    this.saveState();
+  }
+
+  /**
+   * Clears every filter: the toolbar's (search, pills, team member, your own) and the header filters. Columns,
+   * sort, font size and paging stay. The toolbar's **Clear filters** button and the "no rows match" message.
+   */
+  clearFilters(): void {
     this.toolbarFilters.reset();
-    this.currentPageSize.set(this.pageSize());
-    this.currentPage.set(1);
-    // Once the page size is bound (it can move the page), back to the first page.
+    this.clearColumnFilter();
+    this.saveState();
+  }
+
+  /** Clears the header filter of the column `id` (a toolbar chip's ×), or of every column. */
+  protected clearColumnFilter(id?: string): void {
+    if (!this.columnList.clearFilters(id)) return;
+    this.columnFilterChanges.update(n => n + 1);
+    this.saveState();
+    // appfx's filter inputs read their text only when created: build them again, empty.
+    afterNextRender(() => remeasureColumns(this.datagrid(), this.columnList.visible()), { injector: this.injector });
+  }
+
+  /**
+   * Puts `state` (stored settings; `null` = the defaults) on the columns, font size and toolbar filters. The
+   * app's `extraState` and paging are left to the caller.
+   */
+  private applyState(state: SavedGridState | null): void {
+    this.columnList.restore(applySettings(this.defaultDefinitions(), state));
+    const size = this.savedFontSize(state);
+    this.liveFontSize.set(size);
+    this.fontSize.set(size);
+    this.toolbarFilters.apply(state?.toolbar);
+    // Header filter text may have changed on the definitions.
+    this.columnFilterChanges.update(n => n + 1);
+    afterNextRender(() => remeasureColumns(this.datagrid(), this.columnList.visible()), { injector: this.injector });
+  }
+
+  /** Rows per page and the page, in the footer as well. */
+  private setPaging(size: number, page: number): void {
+    this.currentPageSize.set(size);
+    this.currentPage.set(page);
+    // Once the page size is bound (it can move the page).
     setTimeout(() => {
       const pager = clarityPager(this.datagrid());
-      if (pager) pager.currentPage = 1;
+      if (pager) pager.currentPage = page;
     });
-    this.saveState();
-    afterNextRender(() => remeasureColumns(this.datagrid(), this.columnList.visible()), { injector: this.injector });
+  }
+
+  /** The stored font size, if it's one the slider allows. */
+  private savedFontSize(state: SavedGridState | null | undefined): number | null {
+    const size = state?.fontSize;
+    return typeof size === 'number' && size >= this.fontSizeMin && size <= this.fontSizeMax ? size : null;
   }
 
   /**
@@ -624,6 +757,12 @@ export class DataGrid<T> implements OnInit {
     this.saveState();
   }
 
+  /** A header filter's text changed (appfx has put it on the definition): recount, and save. */
+  protected onColumnFilterChange(): void {
+    this.columnFilterChanges.update(n => n + 1);
+    this.scheduleSave();
+  }
+
   /**
    * After a width, sort or filter change in the grid. appfx keeps those on the column definitions, but
    * reports a sort before it updates the definition, so save once its handler has finished.
@@ -661,6 +800,7 @@ function toDefinition<T>(column: GridColumn<T>): ColumnDefinition<T> {
     subtext: column.subtext as ContentCellConfig<T>['subtext'],
     each: column.each as ContentCellConfig<T>['each'],
     tag: column.tag,
+    empty: column.empty,
   };
   const definition: ColumnDefinition<T> = {
     uid: column.id ?? column.field,
@@ -669,12 +809,28 @@ function toDefinition<T>(column: GridColumn<T>): ColumnDefinition<T> {
     hidden: column.hidden ?? false,
     hideable: column.hideable ?? true,
   };
-  if (column.sortable ?? true) definition.sortAndFilterByField = column.field;
+  if (column.sortable ?? true) {
+    definition.sortAndFilterByField = column.field;
+    // The header filter. appfx's own compares `'' + value`, so objects and arrays (an author `{ name, email }`,
+    // a list of people) never match: "[object Object]". This one searches what the toolbar search does, for
+    // this column: the raw value all the way in, dates in several forms, and what the cell shows.
+    definition.stringFilter = {
+      accepts: (item: T, search: string) => textMatches(fieldText(item, column.field, column), search),
+    };
+  }
   if (column.width) definition.width = column.width;
   if (column.renderer) {
     definition.columnRenderer = column.renderer;
     definition.columnRendererConfig = column.rendererConfig;
-  } else if (content.format || content.link || content.icon || content.subtext || content.each || content.tag) {
+  } else if (
+    content.format ||
+    content.link ||
+    content.icon ||
+    content.subtext ||
+    content.each ||
+    content.tag ||
+    content.empty !== undefined
+  ) {
     definition.columnRenderer = ContentCell;
     definition.columnRendererConfig = content;
   }

@@ -15,7 +15,8 @@ export interface Task {
   title: string;
   subject: string;
   type: 'test-element' | 'test-instance';
-  status: 'Completed' | 'In Progress' | 'Not Started';
+  /** Missing on a few tasks (as in the real app): the grid shows them as "No status" (the column's `empty`). */
+  status?: 'Completed' | 'In Progress' | 'Not Started';
   priority: 'High' | 'Medium' | 'Low';
   /** Who writes it. */
   owner: Person;
@@ -79,6 +80,8 @@ export function generateTasks(count = 1000): Task[] {
         : `${pick(instanceSteps)}: ${pick(sessions)} ${pick(papers)}, version ${pick(['A', 'B', 'C'])}`;
     const due = new Date(Date.UTC(2025, 9, 1) + Math.floor(rand() * 420) * day);
     const labels = labelPool.filter(() => rand() < 0.2).slice(0, 3);
+    // About 1 in 37 tasks has no status yet. (The random pick still happens, so the other rows stay the same.)
+    const unlessUnset = <V>(value: V) => (i % 37 === 5 ? undefined : value);
 
     return {
       id: i + 1,
@@ -86,7 +89,7 @@ export function generateTasks(count = 1000): Task[] {
       title,
       subject: pick(subjects),
       type,
-      status: pick(statuses),
+      status: unlessUnset(pick(statuses)),
       priority: pick(priorities),
       owner: pick(team),
       // From the row number: 1–3 people, spread over the team.

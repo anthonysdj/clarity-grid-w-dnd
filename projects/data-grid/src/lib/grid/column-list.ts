@@ -74,6 +74,23 @@ export class ColumnList<T> {
     );
   }
 
+  /**
+   * Clears the header filter text of the column `uid`, or of every column. appfx's filter inputs only read the
+   * text when they're created: the grid rebuilds the column views afterwards (see remeasureColumns).
+   * Whether anything was cleared.
+   */
+  clearFilters(uid?: string): boolean {
+    let cleared = false;
+    for (const column of this.managed()) {
+      if ((uid === undefined || column.uid === uid) && column.defaultFilterValue !== undefined) {
+        column.defaultFilterValue = undefined;
+        cleared = true;
+      }
+    }
+    if (cleared) this.columns.set([...this.columns()]);
+    return cleared;
+  }
+
   /** The visible definitions, for appfx to rebuild its views from. */
   visible(): ColumnDefinition<T>[] {
     return this.columns().filter(c => !c.hidden);

@@ -1,4 +1,4 @@
-import { asDate, collect, matchesTerm, normalize } from './grid-search';
+import { asDate, collect, matchesTerm, normalize } from '../shared/row-text';
 
 /** Does a search term find this value? Same steps as the search's index and matching. */
 function finds(term: string, value: unknown, field = 'value'): boolean {

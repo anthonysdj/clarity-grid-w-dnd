@@ -8,6 +8,7 @@ export type { GridPillFilter, GridPillOption, GridPillSelection } from './lib/to
 export { DATA_GRID_STORAGE, provideDataGridStorage } from './lib/settings/grid-storage';
 export type { DataGridStorageOptions, DataGridStore, SavedGridState } from './lib/settings/grid-storage';
 export { mailto, mailtoLinks } from './lib/grid/data-grid.types';
+export type { GridPath } from './lib/shared/paths';
 export type {
   EmailList,
   GridCellIcon,

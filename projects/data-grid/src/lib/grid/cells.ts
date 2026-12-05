@@ -83,8 +83,10 @@ export interface RowActionsConfig<T> extends RowPaintConfig<T> {
   onAction: (action: GridRowAction<T>, item: T) => void;
   /** Names the row for screen readers ("Actions for Ana Santos"). */
   rowLabel: Signal<((item: T) => string) | undefined>;
-  /** The button's text. */
+  /** The button's text (with `compact`, its accessible name and tooltip). */
   buttonLabel: Signal<string>;
+  /** An icon-only ⋯ button instead of the text button: a narrower actions column. */
+  compact: Signal<boolean>;
 }
 
 /** The sticky actions column: one icon button opening the row's menu. */
@@ -95,15 +97,27 @@ export interface RowActionsConfig<T> extends RowPaintConfig<T> {
   template: `
     @if (config.actions().length) {
       <clr-dropdown>
-        <button
-          type="button"
-          class="btn btn-sm btn-outline row-actions-trigger"
-          clrDropdownTrigger
-          [attr.aria-label]="ariaLabel"
-        >
-          {{ config.buttonLabel() }}
-          <cds-icon shape="angle" direction="down" size="12" aria-hidden="true"></cds-icon>
-        </button>
+        @if (config.compact()) {
+          <button
+            type="button"
+            class="btn btn-sm btn-link btn-icon row-actions-trigger row-actions-compact"
+            clrDropdownTrigger
+            [attr.aria-label]="ariaLabel"
+            [title]="config.buttonLabel()"
+          >
+            <cds-icon shape="ellipsis-horizontal" size="16" aria-hidden="true"></cds-icon>
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="btn btn-sm btn-outline row-actions-trigger"
+            clrDropdownTrigger
+            [attr.aria-label]="ariaLabel"
+          >
+            {{ config.buttonLabel() }}
+            <cds-icon shape="angle" direction="down" size="12" aria-hidden="true"></cds-icon>
+          </button>
+        }
         <clr-dropdown-menu *clrIfOpen clrPosition="bottom-right" [attr.cds-theme]="menuTheme">
           @for (action of config.actions(); track $index) {
             @if (action.separatorBefore) {
@@ -153,6 +167,13 @@ export interface RowActionsConfig<T> extends RowPaintConfig<T> {
       letter-spacing: normal;
       font-weight: 500;
     }
+    /* The ⋯ button: square, no border, so the column stays narrow. */
+    .row-actions-compact {
+      justify-content: center;
+      width: var(--cds-global-space-9);
+      padding: 0;
+      color: inherit;
+    }
   `,
 })
 export class RowActionsCell<T> extends CellBase<T> {
@@ -181,6 +202,8 @@ export interface ContentCellConfig<T> extends RowPaintConfig<T> {
   subtext?: (value: unknown, item: T) => string | string[] | null | undefined;
   each?: (entry: unknown, item: T, index: number) => string | GridCellLink | null | undefined;
   tag?: true | ((text: string, item: T) => GridTagColor | null | undefined);
+  /** Shown when the row has no value (see `GridColumn.empty`). */
+  empty?: string;
 }
 
 /** What one cell shows, worked out once per item (not on every change detection). */
@@ -196,7 +219,6 @@ export interface ContentView {
 
 const TAG_COLORS: GridTagColor[] = ['blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple'];
 
-/** The same text always gets the same colour. */
 /** A colour picked from the text, so the same value always gets the same colour. */
 export function colorFor(text: string): GridTagColor {
   let hash = 0;
@@ -234,6 +256,11 @@ export function resolveIcon(input: GridCellIconInput | null | undefined): Conten
     name = icon.shape as string;
   }
   return { name, status: icon.status, solid: !!icon.solid, label: icon.label };
+}
+
+/** No value to show: missing, `null`, `''`, or an empty array. */
+function isEmptyValue(value: unknown): boolean {
+  return value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
 }
 
 /**
@@ -375,6 +402,8 @@ export class ContentCell<T> extends CellBase<T> implements OnInit {
     const config = this.column!.columnRendererConfig as ContentCellConfig<T>;
     const item = this.item;
     const value = (item as Record<string, unknown>)[this.column!.field];
+    // No value, and the column says what to show then: that text (and pill), instead of format/links/lines.
+    if (config.empty !== undefined && isEmptyValue(value)) return this.emptyView(config, value);
 
     const text = config.format
       ? config.format(value, item)
@@ -414,6 +443,23 @@ export class ContentCell<T> extends CellBase<T> implements OnInit {
           ? { text: l.text, label: l.label, external: false }
           : { ...l, external: !!l.href && /^https?:/i.test(l.href) },
       ),
+      icon: resolveIcon(iconInput),
+      subtext: (Array.isArray(subtext) ? subtext : subtext ? [subtext] : []).filter(Boolean),
+    };
+  }
+
+  /** The column's `empty` text for a row with no value: as a pill with `tag` (grey by default). */
+  private emptyView(config: ContentCellConfig<T>, value: unknown): ContentView {
+    const item = this.item;
+    const text = config.empty!;
+    const pick = config.tag;
+    const tags = pick ? [{ text, color: (pick === true ? null : pick(text, item)) ?? ('gray' as const) }] : [];
+    const iconInput = typeof config.icon === 'function' ? config.icon(value, item) : config.icon;
+    const subtext = config.subtext?.(value, item);
+    return {
+      text,
+      tags,
+      lines: [],
       icon: resolveIcon(iconInput),
       subtext: (Array.isArray(subtext) ? subtext : subtext ? [subtext] : []).filter(Boolean),
     };
