@@ -7,6 +7,7 @@
 //
 // `npm start` runs it with the demo (the dev server proxies /api to it, see projects/demo/proxy.conf.json).
 // On its own: `npm run api`. Port: MOCK_API_PORT (default 3000).
+// MOCK_API_DELAY (ms, default 0) slows down reads, to watch pages wait for their settings: `npm run start:slow`.
 
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
@@ -55,6 +56,9 @@ async function handle(req, res) {
   if (req.method === 'GET') {
     const contextType = url.searchParams.get('contextType');
     if (!contextType) return send(res, 400, { error: 'contextType is required' });
+    const delay = Number(process.env.MOCK_API_DELAY) || 0;
+    console.log(`[mock-api] read ${contextType}${delay ? ` (answering in ${delay} ms)` : ''}`);
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
     const record = records.get(key(SESSION_USER, contextType));
     return record ? send(res, 200, record) : send(res, 404, { error: 'No saved context' });
   }

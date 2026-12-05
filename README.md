@@ -21,6 +21,10 @@ the dev server proxies `/api` to it). The grid settings are saved there, in memo
 and are gone when you stop `npm start`. `npm run start:ui` runs the demo alone (settings then aren't saved), and
 `npm run api` the mock API alone.
 
+Each tab is a lazy route with its own settings record (context) on the mock API, loaded when you first open
+it. `npm run start:slow` makes the mock API answer reads 1.5 s late, so you can watch it: switch tabs while one
+is loading and both load at once (different contexts), and coming back is instant (loaded once).
+
 Open http://localhost:4200. The demo imports `@tontonton/clarity-grid-w-dnd`, which `tsconfig.json` maps to the
 library's source, so edits to the library show up live; no library build is needed for the demo.
 
@@ -46,7 +50,7 @@ the filter pills' rules and counts.
 | `projects/data-grid/src/lib/toolbar/` | The toolbar: `dgToolbar`, how filters connect to the grid (`toolbar-filters.ts`), search with its calendar, filter pills, team member filter |
 | `projects/data-grid/src/lib/shared/` | Reading row values by dotted path, shared by the toolbar filters, and the `GridPath<T>` type that checks paths |
 | `projects/data-grid/package.json`, `ng-package.json` | Package name, version, peer dependencies; build output |
-| `projects/demo/src/app/app.ts` | Demo shell with two tabs: **Tasks demo** and **Examples** (`#examples`) |
+| `projects/demo/src/app/app.ts`, `app.routes.ts` | Demo shell with two tabs, each a lazy route (`/tasks`, `/examples`) with its own settings context on the mock server |
 | `projects/demo/src/app/demos/` | The task demo and the examples page |
 | `server/mock-api.mjs`, `server/start.mjs` | The demo's mock settings API (in memory), and `npm start`, which runs it with the dev server |
 | `projects/demo/src/app/context-api.ts`, `server-grid-storage.ts` | The demo's client for it, and the grid storage that loads and saves through it |

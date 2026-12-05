@@ -4,6 +4,7 @@
   "scripts": {
     "ng": "ng",
     "start": "node server/start.mjs",
+    "start:slow": "node server/start.mjs --api-delay=1500",
     "start:ui": "ng serve demo",
     "api": "node server/mock-api.mjs",
     "build": "ng build data-grid",
