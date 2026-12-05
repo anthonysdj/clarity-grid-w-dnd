@@ -32,6 +32,7 @@ import {
   GridLayoutModel,
 } from '@clr/addons/datagrid';
 import { ClrCheckboxModule } from '@clr/angular/forms/checkbox';
+import { ClrDropdownModule } from '@clr/angular/popover/dropdown';
 import {
   angleIcon,
   checkIcon,
@@ -45,9 +46,11 @@ import {
   refreshIcon,
   windowCloseIcon,
 } from '@clr/angular/icon';
-import { ContentCell, ContentCellConfig, resolveIcon, RowActionsCell, RowActionsConfig } from './cells';
+import { ContentCell, ContentCellConfig, contentLines, resolveIcon, RowActionsCell, RowActionsConfig } from './cells';
 import {
+  ALL_ROWS,
   clarityPager,
+  interceptAllRowsPick,
   maintainClarityHeaders,
   maintainToolbarLayout,
   measureBaseFontSize,
@@ -56,10 +59,13 @@ import {
 import { ColumnList } from './column-list';
 import { DATA_GRID_STORAGE, DataGridStore, SavedGridState } from '../settings/grid-storage';
 import { applySettings, NO_EXTRAS, SavedSettings, sameSettings, settingsOf } from '../settings/saved-settings';
-import { fieldText, textMatches } from '../shared/row-text';
+import { fieldText, RowTextCache, textMatches } from '../shared/row-text';
+import { KEEP_ORDER, sortRows } from '../shared/sort-rows';
 import { DataGridToolbar } from '../toolbar/toolbar';
 import { ToolbarFilters } from '../toolbar/toolbar-filters';
 import {
+  GridBulkAction,
+  GridBulkActionEvent,
   GridColumn,
   GridColumnState,
   GridRowAction,
@@ -81,6 +87,15 @@ ClarityIcons.addIcons(
   windowCloseIcon,
 );
 
+
+/** Virtual scrolling: rows are at most this many lines tall (see virtualLines). */
+const VIRTUAL_MAX_LINES = 10;
+
+/** Tables this big (all rows) scroll virtually when the footer's All is picked (see virtualMode). */
+const ALL_VIRTUAL_FROM = 1000;
+
+/** Rows past which the counts wait for a pause in typing in a header filter. */
+const BIG_TABLE = 5000;
 
 /** uid of the sticky right-hand column that holds each row's Actions menu. */
 const ACTIONS_ID = '__actions';
@@ -113,6 +128,7 @@ const ACTIONS_ID = '__actions';
     CdkDragHandle,
     CdkDropList,
     ClrCheckboxModule,
+    ClrDropdownModule,
     ClrIcon,
   ],
   templateUrl: './data-grid.html',
@@ -132,6 +148,8 @@ const ACTIONS_ID = '__actions';
     '[attr.aria-busy]': 'loading()',
     // No rows, or none the filters let through: the grid's own message replaces Clarity's (data-grid.html).
     '[class.dg-empty]': 'emptyState() !== null',
+    '[class.dg-virtual]': 'virtualMode()',
+    '[style.--dg-virtual-lines]': 'virtualLines()',
   },
 })
 export class DataGrid<T> implements OnInit {
@@ -207,12 +225,21 @@ export class DataGrid<T> implements OnInit {
   /** The selected rows. Bind it two-way: `[(selected)]="selected"`. */
   readonly selected = model<T[]>([]);
   /**
-   * The toolbar's note while rows are selected (`selection="multi"`), e.g. for another language. Your own
-   * buttons for the selected rows go next to it: put them in the grid with the `dgSelectionActions` attribute.
+   * Entries for the toolbar's **Bulk actions** menu, run on the selected rows (needs `selection`). The button
+   * shows how many rows are selected and is disabled while none are. Without any entries, no button.
    */
-  readonly selectionLabel = input<(count: number) => string>(count => `${count} selected`);
-  /** Whether the toolbar shows the selection note: `selection="multi"` and rows selected. */
-  protected readonly showSelection = computed(() => this.selection() === 'multi' && this.selected().length > 0);
+  readonly bulkActions = input<GridBulkAction<T>[]>([]);
+  /** Text of the Bulk actions button. */
+  readonly bulkActionsLabel = input('Bulk actions');
+  /** Text of the menu's last entry, which deselects every row. */
+  readonly clearSelectionLabel = input('Clear selection');
+  /** Fires when the user picks an entry from the Bulk actions menu: `{ action, items }`. */
+  readonly bulkAction = output<GridBulkActionEvent<T>>();
+  protected readonly showBulkActions = computed(() => this.selection() !== 'none' && this.bulkActions().length > 0);
+  /** The bulk menu's entries with icons resolved once. */
+  protected readonly bulkActionViews = computed(() =>
+    this.bulkActions().map(action => ({ ...action, iconView: resolveIcon(action.icon) })),
+  );
 
   // ---- Font size and app state ---------------------------------------------------------------
 
@@ -277,6 +304,75 @@ export class DataGrid<T> implements OnInit {
   /** Rows per page to start with. The user can pick another (not saved: each visit starts here). */
   readonly pageSize = input(25);
   readonly pageSizeOptions = input<number[]>([10, 25, 50, 100]);
+  /**
+   * Adds **All** to the footer's "items per page": every row in one list. On tables of 1,000 rows or more, All
+   * scrolls virtually (see `virtualScroll`: only the rows on screen are drawn, all equally tall), so it stays quick;
+   * smaller tables show every row in full. Picking a page size goes back to pages.
+   */
+  readonly showAllOption = input(false, { transform: booleanAttribute });
+  /** The text of that option. */
+  readonly showAllLabel = input('All');
+  /** The page sizes the footer offers: `pageSizeOptions`, then All when `showAllOption` is set. */
+  protected readonly pageSizeChoices = computed(() => {
+    const options = this.pageSizeOptions().filter(size => size !== ALL_ROWS);
+    return this.showAllOption() ? [...options, ALL_ROWS] : options;
+  });
+  /**
+   * Virtual scrolling: no pages, one long list, and only the rows on screen are drawn, so 1,000 or 100,000 rows
+   * scroll and filter alike. Set it once (not switched at run time). In this mode every row is as tall as the
+   * tallest row's content (subtext, `each` lines, link lists: up to 10 lines), and long text is cut off with "…"
+   * instead of wrapping. The grid sorts and filters the rows itself (Clarity doesn't in this mode), the same way.
+   */
+  readonly virtualScroll = input(false, { transform: booleanAttribute });
+  /**
+   * Whether rows are drawn virtually now: always with `virtualScroll`, and while the footer's **All** is picked
+   * (`showAllOption`) on a table of ALL_VIRTUAL_FROM rows or more, since drawing that many at once is slow.
+   * Counted on all rows, not the filtered ones, so filtering doesn't switch modes. With All the pager stays, so
+   * picking a page size goes back to pages. appfx switches its row template; Clarity's own sorting and filtering go off and back on
+   * with it (ClrDatagridItems smartens up when created).
+   */
+  protected readonly virtualMode = computed(
+    () =>
+      this.virtualScroll() ||
+      (this.showAllOption() && this.currentPageSize() === ALL_ROWS && this.items().length >= ALL_VIRTUAL_FROM),
+  );
+  /**
+   * Virtual scrolling places rows by one fixed height, so every row is as tall as the tallest: the most lines
+   * any row's cells take (pills, links, `each` entries, subtext; see contentLines), over all rows, up to
+   * VIRTUAL_MAX_LINES. Each line stays one line of text, so that height is exact (`.dg-virtual` CSS).
+   */
+  protected readonly virtualLines = computed(() => {
+    if (!this.virtualMode()) return null;
+    const columns = this.gridColumns().filter(c => !c.hidden && c.columnRenderer === ContentCell);
+    let most = 1;
+    for (const item of this.items()) {
+      for (const column of columns) {
+        most = Math.max(most, contentLines(item, column));
+        if (most >= VIRTUAL_MAX_LINES) return VIRTUAL_MAX_LINES;
+      }
+    }
+    return most;
+  });
+  /** Bumped after a sort click: appfx sorts by changing `defaultSortOrder` on the definition, outside any signal. */
+  private readonly sortChanges = signal(0);
+  /**
+   * The shown rows in the user's sort, in both modes: Clarity is told to keep this order (KEEP_ORDER in
+   * sort-rows.ts), so objects sort by their text and empty values stay last both ways.
+   */
+  protected readonly sortedItems = computed(() => {
+    this.sortChanges();
+    const cache = this.rowText();
+    return sortRows(this.shownItems(), this.gridColumns(), (item, field) => cache.text(item, field));
+  });
+  /** appfx's `gridItems` in virtual mode: the rows go through `dataRange` there. One array, so no change. */
+  protected readonly noRows: T[] = [];
+  /** Virtual scrolling: every shown row, sorted, for appfx's `dataRange` (Clarity draws the ones on screen). */
+  protected readonly virtualRange = computed(() => {
+    if (!this.virtualMode()) return { total: 0, skip: 0, data: [] as T[] };
+    const data = this.sortedItems();
+    return { total: data.length, skip: 0, data };
+  });
+
   /** Rows per page as the user has it: `pageSize`, or what they picked in the footer. Not saved. */
   protected readonly currentPageSize = linkedSignal(() => this.pageSize());
   /** The page on show, from 1 (Clarity's pager reports it). Not saved. */
@@ -386,6 +482,20 @@ export class DataGrid<T> implements OnInit {
 
   /** Bumped when a header filter's text changes: appfx keeps the text on the definition, outside any signal. */
   private readonly columnFilterChanges = signal(0);
+  /** A pause in typing in a header filter, on big tables (see onColumnFilterChange). */
+  private columnFilterTimer?: ReturnType<typeof setTimeout>;
+
+  /** Bumped by `rowsChanged()`: rows were changed in place. */
+  private readonly rowsVersion = signal(0);
+  /**
+   * @internal Each row's searchable text and values, shared by the header filters, the search and the pills,
+   * built once per row object. New when the columns change (their `format`s) or on `rowsChanged()`.
+   */
+  readonly rowText = computed(() => {
+    this.columns();
+    this.rowsVersion();
+    return new RowTextCache<T>();
+  });
 
   /**
    * The rows every visible column's header filter lets through. Clarity filters the rows it shows itself, but the
@@ -394,6 +504,8 @@ export class DataGrid<T> implements OnInit {
    * `options`) can't be applied here, so it's left out of the counts.
    */
   private readonly columnFilteredItems = computed(() => {
+    // After rowsChanged(), everything downstream (filters, counts, the rows shown) works again.
+    this.rowText();
     const active = this.activeColumnFilters();
     const items = this.items();
     if (!active.length) return items;
@@ -513,13 +625,23 @@ export class DataGrid<T> implements OnInit {
     });
 
     const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => clearTimeout(this.columnFilterTimer));
     afterNextRender(() => {
       this.watchPaging(destroyRef);
       this.defaultFontSize.set(measureBaseFontSize(this.host.nativeElement));
       destroyRef.onDestroy(
+        interceptAllRowsPick(
+          this.host.nativeElement,
+          () => this.showAllOption() && this.items().length >= ALL_VIRTUAL_FROM,
+          () => this.setPaging(ALL_ROWS, 1),
+        ),
+      );
+      destroyRef.onDestroy(
         maintainClarityHeaders(this.host.nativeElement, {
           hasActionsColumn: () => this.hasActionsColumn(),
           labelsByShortLabel: () => this.labelsByShortLabel(),
+          allRowsLabel: () => (this.showAllOption() ? this.showAllLabel() : null),
+          virtualGrid: () => (this.virtualMode() ? (this.datagrid() as DatagridComponent<unknown>) : undefined),
         }),
       );
     });
@@ -682,7 +804,7 @@ export class DataGrid<T> implements OnInit {
 
   /** Fresh definitions for the `columns` input, in its order, ready for the grid. */
   private defaultDefinitions(): ColumnDefinition<T>[] {
-    const defs = this.columns().map(toDefinition);
+    const defs = this.columns().map(column => toDefinition(column, () => this.rowText()));
     // Row tinting needs a cell of ours in each row: with rowColor, plain columns use ContentCell too
     // (it shows the value the same way), and every ContentCell can tint (see rowPainter).
     const rowColor = this.rowColor();
@@ -749,6 +871,19 @@ export class DataGrid<T> implements OnInit {
     this.saveState();
   }
 
+  /** Whether a bulk action is greyed out for the rows selected now. */
+  protected bulkActionDisabled(action: GridBulkAction<T>): boolean {
+    return !!action.disabled?.(this.selected());
+  }
+
+  /** An entry picked from the Bulk actions menu: run it on (a copy of) the selected rows, and report it. */
+  protected runBulkAction(action: GridBulkAction<T>): void {
+    const items = [...this.selected()];
+    if (!items.length || action.disabled?.(items)) return;
+    action.run?.(items);
+    this.bulkAction.emit({ action: action.id ?? action.label, items });
+  }
+
   /** On release of the slider (or reset, with `null`): keep the size and re-render the grid at it. */
   protected commitFontSize(size: number | null): void {
     if (size === this.defaultFontSize()) size = null;
@@ -757,10 +892,34 @@ export class DataGrid<T> implements OnInit {
     this.saveState();
   }
 
+  /**
+   * A header was clicked to sort. appfx emits before it sets `defaultSortOrder`, so the rows are sorted again
+   * (sortedItems) a microtask later; and saved.
+   */
+  protected onSortChange(): void {
+    queueMicrotask(() => this.sortChanges.update(n => n + 1));
+    this.scheduleSave();
+  }
+
   /** A header filter's text changed (appfx has put it on the definition): recount, and save. */
   protected onColumnFilterChange(): void {
-    this.columnFilterChanges.update(n => n + 1);
     this.scheduleSave();
+    // Clarity filters the rows at once. The grid's own pass (counts, "Showing X of Y") waits for a pause in
+    // typing on big tables, so each keystroke doesn't recount them all; small tables recount at once.
+    clearTimeout(this.columnFilterTimer);
+    const recount = () => this.columnFilterChanges.update(n => n + 1);
+    // With virtual scrolling the grid's own pass is what filters the rows on screen: no waiting.
+    if (!this.virtualMode() && this.items().length > BIG_TABLE) this.columnFilterTimer = setTimeout(recount, 150);
+    else recount();
+  }
+
+  /**
+   * Tells the grid rows were changed in place (`row.status = 'Done'` in the same array): the filters, counts
+   * and search work from the new values. Not needed when you pass a new array with the changed row replaced
+   * by a new object (`{ ...row, status: 'Done' }`): the grid sees that by itself.
+   */
+  rowsChanged(): void {
+    this.rowsVersion.update(n => n + 1);
   }
 
   /**
@@ -790,8 +949,11 @@ export class DataGrid<T> implements OnInit {
   }
 }
 
-/** Turns the short `GridColumn` form into appfx-datagrid's `ColumnDefinition`. Always a fresh object. */
-function toDefinition<T>(column: GridColumn<T>): ColumnDefinition<T> {
+/**
+ * Turns the short `GridColumn` form into appfx-datagrid's `ColumnDefinition`. Always a fresh object. With
+ * `rowText`, the header filter reads each row's text from the grid's cache.
+ */
+function toDefinition<T>(column: GridColumn<T>, rowText?: () => RowTextCache<T>): ColumnDefinition<T> {
   // The per-field function types (value: T[K]) don't survive the generic; ContentCell passes the field's value.
   const content: ContentCellConfig<T> = {
     format: column.format as ContentCellConfig<T>['format'],
@@ -814,8 +976,14 @@ function toDefinition<T>(column: GridColumn<T>): ColumnDefinition<T> {
     // The header filter. appfx's own compares `'' + value`, so objects and arrays (an author `{ name, email }`,
     // a list of people) never match: "[object Object]". This one searches what the toolbar search does, for
     // this column: the raw value all the way in, dates in several forms, and what the cell shows.
+    // Clarity calls it for every row on every filter pass, and the grid too (columnFilteredItems): the text
+    // comes from the cache, built once per row.
+    // The grid sorts the rows itself (sortedItems: objects by their text, empty values last both ways);
+    // Clarity shows the arrows and keeps that order.
+    definition.sortComparator = KEEP_ORDER;
     definition.stringFilter = {
-      accepts: (item: T, search: string) => textMatches(fieldText(item, column.field, column), search),
+      accepts: (item: T, search: string) =>
+        textMatches(rowText ? rowText().text(item, column.field, column) : fieldText(item, column.field, column), search),
     };
   }
   if (column.width) definition.width = column.width;

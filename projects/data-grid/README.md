@@ -74,11 +74,17 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `rowColor` | | `item => GridRowColor \| null` tints a row from its data, e.g. `e => !e.isRead && 'blue'`. Colours: `blue` `cyan` `teal` `green` `yellow` `orange` `red` `pink` `purple` `gray` (override with `--dg-row-<name>`). Selected rows keep the selection colour |
 | `(rowAction)` | | `{ action, item }` when a menu entry is picked (`action` is its `id`, or its label). An alternative to `run` |
 | `selection` | `'none'` | `'single'` or `'multi'` |
-| `[(selected)]` | `[]` | The selected rows. With `'multi'`, the toolbar shows "3 selected" and **Clear selection** while rows are selected; put your own buttons for them in the grid with the `dgSelectionActions` attribute (see **Toolbar content**) |
-| `selectionLabel` | `` n => `${n} selected` `` | Text of that note |
+| `[(selected)]` | `[]` | The selected rows |
+| `bulkActions` | `[]` | `GridBulkAction<T>[]` for the toolbar's **Bulk actions** menu, run on the selected rows (needs `selection`): `{ label, run?, icon?, id?, separatorBefore?, disabled? }`. `run(items)` gets the selected items; `disabled(items)` greys an entry out. The button shows the count and is disabled while nothing is selected |
+| `bulkActionsLabel` | `'Bulk actions'` | Text of that button |
+| `clearSelectionLabel` | `'Clear selection'` | The menu's last entry, after a divider: deselects every row (the footer's **Deselect all** does too) |
+| `(bulkAction)` | | `{ action, items }` when a bulk entry is picked. An alternative to `run` |
 | `noMatchesLabel` | `'No rows match these filters.'` | The message over the rows when the filters let none through (with a **Clear filters** button) |
 | `noRowsLabel` | `'Nothing to show yet.'` | The message over the rows when there are none at all, once loaded, e.g. `'No tasks yet.'` |
 | `pageSize` / `pageSizeOptions` | `25` / `[10, 25, 50, 100]` | |
+| `showAllOption` | `false` | Adds **All** to "items per page": every row in one list. On tables of 1,000 rows or more, All scrolls virtually (as with `virtualScroll`: quick, every row as tall as the tallest); smaller tables show every row in full. Picking a page size goes back to pages |
+| `virtualScroll` | `false` | One long list instead of pages, drawing only the rows on screen: big tables (10,000+ rows) scroll and filter quickly. Set it once. Every row is as tall as the tallest row's content (subtext, `each` lines, link lists; up to 10 lines), and long text ends in "…" instead of wrapping |
+| `showAllLabel` | `'All'` | Text of that option |
 | `loading` | `false` | A progress bar under the header; the rows stay, dimmed, until new ones arrive (a spinner when there are none yet). Also disables the Refresh button |
 | `refreshButton` | `false` | Shows a **Refresh** button at the top right, next to the cog. The grid doesn't fetch: handle `(refresh)` and set `loading` while you re-fetch |
 | `(refresh)` | | The Refresh button was clicked |
@@ -90,6 +96,17 @@ Public API on the instance (`<dg-data-grid #grid>`): `grid.reset()` (everything,
 **Reset to defaults**), `grid.resetColumns()` (the columns only), `grid.clearFilters()` (every toolbar and header
 filter, like the toolbar's **Clear filters**), `grid.save()` / `grid.discard()` (manual save mode) and the
 `grid.columnState()` signal (`{ id, label, hidden }[]` in the user's current order).
+
+**Changing a row:** pass a new array with that row replaced by a new object. The grid then rebuilds only that
+row's search text, and with `trackBy` Clarity updates the row in place and keeps it selected:
+
+```ts
+this.tasks.update(list => list.map(t => (t.id === id ? { ...t, status: 'Done' } : t)));
+```
+
+If your app changes rows in place instead (`task.status = 'Done'`), call `grid.rowsChanged()` afterwards, so the
+filters, counts and search see the new values. Call it too when a column's `format` depends on outside data that
+changed (a "3 days ago" text, a lookup table).
 
 **Filters in the toolbar.** While anything is filtered, a **Clear filters** button shows next to "Showing X of Y".
 Header (column) filters in use show as chips in the filter row ("Author: ana ×"), so the count is explained
@@ -263,14 +280,20 @@ for the selected one. For example, hand-made pills remembered with the grid's se
 The grid doesn't filter or count for you: compute `visible` and `statusCounts` from your data (or get the
 counts from your backend). The grid's own column filters and sort apply on top.
 
-**Buttons for the selected rows** (`selection="multi"`): give them the `dgSelectionActions` attribute. They show
-next to "3 selected" while rows are selected:
+**Actions for the selected rows:** `bulkActions`, shown as a **Bulk actions ▾** menu at the top right:
+
+```ts
+protected readonly bulkActions: GridBulkAction<Task>[] = [
+  { label: 'Mark as read', icon: eyeIcon, disabled: ts => ts.every(t => t.isRead), run: ts => this.markRead(ts) },
+  { label: 'Delete', icon: trashIcon, separatorBefore: true, run: ts => this.delete(ts) },
+];
+```
 
 ```html
-<dg-data-grid [items]="rows()" [columns]="columns" selection="multi" [(selected)]="picked">
-  <button type="button" class="btn btn-sm btn-danger-outline" dgSelectionActions (click)="deletePicked()">Delete</button>
-</dg-data-grid>
+<dg-data-grid [items]="rows()" [columns]="columns" selection="multi" [(selected)]="picked" [bulkActions]="bulkActions" />
 ```
+
+The grid doesn't change the selection after an action: clear `picked` yourself when it makes sense (after a delete).
 
 ## Saved settings
 

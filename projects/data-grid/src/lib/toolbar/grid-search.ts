@@ -17,7 +17,7 @@ import {
 import { calendarIcon, ClarityIcons, ClrIcon, searchIcon, windowCloseIcon } from '@clr/angular/icon';
 import { DataGrid } from '../grid/data-grid';
 import { ToolbarFilterRegistration } from './toolbar-filters';
-import { fieldText, matchesTerm, normalize } from '../shared/row-text';
+import { matchesTerm, normalize } from '../shared/row-text';
 import { DatePicker } from './date-picker';
 import { GridColumn } from '../grid/data-grid.types';
 import { DataGridToolbar } from './toolbar';
@@ -114,6 +114,8 @@ let nextId = 0;
           [cdkConnectedOverlayOrigin]="box"
           [cdkConnectedOverlayOpen]="pickerOpen()"
           [cdkConnectedOverlayPositions]="pickerPositions()"
+          [cdkConnectedOverlayPush]="true"
+          [cdkConnectedOverlayViewportMargin]="8"
           [cdkConnectedOverlayHasBackdrop]="true"
           cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
           (backdropClick)="pickerOpen.set(false)"
@@ -208,13 +210,13 @@ export class GridSearch implements OnInit {
     const searched: { field: string; column?: GridColumn<any> }[] = only
       ? only.map(field => ({ field, column: columns.find(c => c.field === field) }))
       : columns.map(column => ({ field: column.field as string, column }));
+    // From the grid's cache: after a change, only new or replaced rows have their text built.
+    const cache = this.grid.rowText();
     const index = new Map<unknown, string[]>();
     for (const item of this.grid.items()) {
       index.set(
         item,
-        searched.map(({ field, column }) => {
-          return fieldText(item, field, column);
-        }),
+        searched.map(({ field, column }) => cache.text(item, field, column)),
       );
     }
     return index;

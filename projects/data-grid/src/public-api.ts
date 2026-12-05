@@ -12,6 +12,8 @@ export type { GridPath } from './lib/shared/paths';
 export type {
   EmailList,
   GridCellIcon,
+  GridBulkAction,
+  GridBulkActionEvent,
   GridCellIconInput,
   GridCellLink,
   GridColumn,

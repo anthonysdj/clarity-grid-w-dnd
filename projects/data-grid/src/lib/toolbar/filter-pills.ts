@@ -15,6 +15,7 @@ import { colorFor } from '../grid/cells';
 import { DataGrid } from '../grid/data-grid';
 import { ToolbarFilterRegistration } from './toolbar-filters';
 import { GridPath, valuesAt } from '../shared/paths';
+import { RowTextCache } from '../shared/row-text';
 import { GridTagColor } from '../grid/data-grid.types';
 import { DataGridToolbar } from './toolbar';
 
@@ -79,13 +80,13 @@ interface GroupView {
  * A row's values for a field, as text: one for a plain value, one per entry for an array. With no value,
  * `empty` (the group's value for those rows), if it has one.
  */
-function valuesOf(item: unknown, field: string, empty?: string): string[] {
-  const values = valuesAt(item, field).map(String);
+function valuesOf(cache: RowTextCache<unknown>, item: unknown, field: string, empty?: string): string[] {
+  const values = cache.valuesOf(item, field);
   return values.length || empty === undefined ? values : [empty];
 }
 
-function matches(item: unknown, field: string, picked: string[], empty?: string): boolean {
-  return valuesOf(item, field, empty).some(value => picked.includes(value));
+function matches(cache: RowTextCache<unknown>, item: unknown, field: string, picked: string[], empty?: string): boolean {
+  return valuesOf(cache, item, field, empty).some(value => picked.includes(value));
 }
 
 /** A group's `empty` as an option, or null. */
@@ -195,7 +196,8 @@ export class FilterPills implements OnInit {
     const active = [...this.picks()].filter(([, picked]) => picked.length);
     if (!active.length) return null;
     const empties = this.empties();
-    return item => active.every(([field, picked]) => matches(item, field, picked, empties.get(field)));
+    const cache = this.grid.rowText();
+    return item => active.every(([field, picked]) => matches(cache, item, field, picked, empties.get(field)));
   });
 
   protected readonly groups = computed<GroupView[]>(() => {
@@ -204,6 +206,8 @@ export class FilterPills implements OnInit {
     const items = this.registration()?.otherRows() ?? this.grid.items();
     const picks = this.picks();
     const empties = this.empties();
+    // Each row's values come from the grid's cache: read once per row, not for every count and test.
+    const cache = this.grid.rowText();
     return this.filters().map(filter => {
       const field = filter.field as string;
       const empty = empties.get(field);
@@ -211,11 +215,11 @@ export class FilterPills implements OnInit {
       // you'd get by picking it. Its own picks don't change its counts.
       const others = [...picks].filter(([f, picked]) => f !== field && picked.length);
       const base = others.length
-        ? items.filter(item => others.every(([f, picked]) => matches(item, f, picked, empties.get(f))))
+        ? items.filter(item => others.every(([f, picked]) => matches(cache, item, f, picked, empties.get(f))))
         : items;
       const counts = new Map<string, number>();
       for (const item of base) {
-        for (const value of new Set(valuesOf(item, field, empty))) counts.set(value, (counts.get(value) ?? 0) + 1);
+        for (const value of new Set(valuesOf(cache, item, field, empty))) counts.set(value, (counts.get(value) ?? 0) + 1);
       }
       const picked = picks.get(field) ?? [];
       return {

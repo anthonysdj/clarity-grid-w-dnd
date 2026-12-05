@@ -159,6 +159,16 @@ describe('DataGrid saved settings', () => {
     expect(grid.toolbarFilters.shown().map(r => r.name)).toEqual(['Ana']);
   });
 
+  it('sees rows changed in place after rowsChanged()', async () => {
+    await setUp({ [KEY]: { version: 1, order: ['id', 'name', 'status'], filters: { name: 'an' } } });
+    expect(grid.toolbarFilters.shown().map(r => r.id)).toEqual([1]);
+    // Changed in place, same array: the cached text is kept until the app says so.
+    fixture.componentInstance.rows[1].name = 'Dan';
+    expect(grid.toolbarFilters.shown().map(r => r.id)).toEqual([1]);
+    grid.rowsChanged();
+    expect(grid.toolbarFilters.shown().map(r => r.id)).toEqual([1, 2]);
+  });
+
   it('saves a change straight away in auto mode', async () => {
     await setUp();
     await hide('status');

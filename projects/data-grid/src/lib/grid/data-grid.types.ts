@@ -146,6 +146,30 @@ export interface GridRowActionEvent<T> {
   item: T;
 }
 
+/**
+ * An entry in the toolbar's **Bulk actions** menu, for the selected rows (needs `selection`). Give it a `run`
+ * function (called with the selected items), or listen to `(bulkAction)` on the grid, or both.
+ */
+export interface GridBulkAction<T = any> {
+  label: string;
+  /** Called with the selected items (a copy of the array) when the entry is picked. */
+  run?: (items: T[]) => void;
+  /** An icon before the label: a Clarity icon (`trashIcon`, registered for you) or a registered name. */
+  icon?: GridCellIconInput;
+  /** What `(bulkAction)` reports, e.g. `'delete'`. Defaults to the label. */
+  id?: string;
+  /** Draw a divider above this entry. */
+  separatorBefore?: boolean;
+  /** Greys the entry out for these selected items, e.g. `items => items.every(t => t.isRead)`. */
+  disabled?: (items: T[]) => boolean;
+}
+
+/** Emitted by `(bulkAction)` when the user picks an entry from the Bulk actions menu. */
+export interface GridBulkActionEvent<T> {
+  action: string;
+  items: T[];
+}
+
 export type GridSelection = 'none' | 'single' | 'multi';
 
 /** A column as the user has it now: see `DataGrid.columnState`. */

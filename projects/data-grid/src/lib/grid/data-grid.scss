@@ -176,6 +176,19 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   }
 
   /*
+   * appfx's "zoom" mode (window under 1200px: zoom2x, under 576px: zoom4x, see ZoomLevelService in
+   * @clr/addons/a11y) makes the grid `height: auto; flex: 1 0 auto` with !important: it stops shrinking to its
+   * box, grows as tall as its rows, and pushes the footer below the screen. Keep the normal layout there too.
+   * As specific as appfx's rule plus one, and !important like it.
+   */
+  appfx-datagrid:is(.zoom2x, .zoom4x) clr-datagrid.flex-clr-datagrid,
+  appfx-datagrid clr-datagrid.flex-clr-datagrid:is(.zoom2x, .zoom4x) {
+    height: 100% !important;
+    flex: 1 1 auto !important;
+    min-height: 0;
+  }
+
+  /*
    * Only the rows area (.datagrid) scrolls. The footer is Clarity's sibling of .datagrid, so it stays put at
    * the bottom as long as the wrappers around them never grow or scroll themselves.
    */
@@ -227,6 +240,48 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   /* Long values (emails, names) wrap within the max width, breaking a long word if they have to. */
   .datagrid-scrolling-cells > clr-dg-cell {
     overflow-wrap: anywhere;
+  }
+
+  /*
+   * Virtual scrolling: Clarity places rows by one fixed height (measured from a drawn row), so every row is
+   * equally tall: as many lines as the tallest row needs (`--dg-virtual-lines`, set by the grid), and every line
+   * stays one line of text, cut off with "…". appfx gives these cells a 16px height (fixed-cell-height): undone.
+   */
+  /* The header box spans the rows' scrollbar too: the Actions header sticks in by its width (fitScrollbarSpacer). */
+  &.dg-virtual clr-dg-column.dg-actions-column {
+    right: var(--dg-virtual-scrollbar, 0px);
+  }
+
+  /* The header's scrollbar stand-in, sized by fitScrollbarSpacer: no separator line when it has no width. */
+  &.dg-virtual .datagrid-row-sticky-scroll > .datagrid-column.dg-no-scrollbar::before {
+    display: none;
+  }
+
+  &.dg-virtual .datagrid-scrolling-cells > clr-dg-cell {
+    white-space: nowrap;
+    overflow-wrap: normal;
+
+    &.fixed-cell-height {
+      height: auto;
+    }
+
+    dg-content-cell {
+      height: max(calc(var(--dg-virtual-lines, 1) * var(--dg-line-height)), calc(var(--dg-cell-size) * 1.6));
+      overflow: hidden;
+    }
+
+    .content-cell-text > *,
+    .content-cell-subtext {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .content-cell-tags {
+      flex-wrap: nowrap;
+      overflow: hidden;
+    }
   }
 
   /* Actions column (only with row actions): header and cells stick to the right edge while scrolling. */
@@ -578,12 +633,30 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     min-width: 0;
   }
 
+  /*
+   * Bulk actions, Unsaved changes, Discard, Save, Refresh, the cog: one equal gap between what you see. Text
+   * buttons lose Clarity's side padding (their text is their edge, like the outlined button's border); the cog
+   * keeps its padding as click area, cancelled by negative margins (see .dg-settings-trigger).
+   */
   .dg-toolbar-actions {
     display: flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: var(--cds-global-space-2);
+    gap: var(--cds-global-space-6);
     margin-left: auto;
+
+    .btn-link:not(.btn-icon) {
+      padding-inline: 0;
+      min-width: 0;
+    }
+
+    /*
+     * The cog's padding is click area, not space: the gap before it and the toolbar's edge after it stay even.
+     * Here, not in .dg-settings-trigger: `.dg-toolbar .btn { margin: 0 }` would outrank it.
+     */
+    .dg-settings-trigger {
+      margin-inline: calc(-1 * var(--cds-global-space-3));
+    }
   }
 
   @container (max-width: 640px) {
@@ -765,25 +838,29 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     }
   }
 
-  /* Rows selected: "3 selected", the app's buttons for them, Clear selection. */
-  .dg-selection {
-    display: flex;
+  /*
+   * Bulk actions: a small outlined button like the row menus' ("Bulk actions [3] ▾"), the count in an accent
+   * badge. Disabled (Clarity's style) while nothing is selected.
+   */
+  .dg-bulk-trigger {
+    --clr-btn-default-outline-bg-color: var(--dg-button-background, #fff);
+    display: inline-flex;
     align-items: center;
-    gap: var(--cds-global-space-4);
-    margin-right: var(--cds-global-space-4);
-    padding-right: var(--cds-global-space-5);
-    border-right: 1px solid var(--dg-line);
-
-    &[hidden] {
-      display: none;
-    }
+    gap: var(--cds-global-space-3);
+    font-weight: 500;
   }
 
-  .dg-selection-count {
-    font-size: var(--dg-cell-size);
+  .dg-bulk-count {
+    min-width: 1.5em;
+    padding: 0 0.4em;
+    border-radius: 999px;
+    background: var(--dg-accent);
+    color: var(--dg-on-accent);
+    font-size: var(--dg-small-size);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    line-height: 1.5;
+    text-align: center;
   }
 
   /*
@@ -828,7 +905,7 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   /* What comes and goes with filters and selection fades in, instead of popping (not with reduced motion). */
   .dg-clear-filters,
   .dg-column-filter-chip,
-  .dg-selection,
+  .dg-bulk-count,
   .dg-empty-message {
     animation: dg-fade-in 0.15s ease-out;
   }
@@ -836,7 +913,7 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   @media (prefers-reduced-motion: reduce) {
     .dg-clear-filters,
     .dg-column-filter-chip,
-    .dg-selection,
+    .dg-bulk-count,
     .dg-empty-message {
       animation: none;
     }
@@ -1388,6 +1465,13 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   }
 }
 
+/* The Bulk actions menu (a Clarity dropdown, in the overlay): icon, then label, like the row menus. */
+.dg-bulk-menu .dg-bulk-item {
+  display: flex;
+  align-items: center;
+  gap: var(--cds-global-space-4);
+}
+
 @keyframes dg-fade-in {
   from {
     opacity: 0;
@@ -1402,7 +1486,8 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
 
 /* <dg-member-filter>'s list, in the overlay: shares the cog menu's panel look (.dg-column-menu). */
 .dg-member-menu {
-  width: 20rem;
+  /* Never wider than the window (less the 8px kept from its edges). */
+  width: min(20rem, calc(100vw - 16px));
 
   /* The Selected panel: the picks as removable chips, above the search. Scrolls if there are many. */
   .dg-member-selected {

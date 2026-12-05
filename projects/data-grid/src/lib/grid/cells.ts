@@ -399,69 +399,81 @@ export class ContentCell<T> extends CellBase<T> implements OnInit {
   }
 
   private buildView(): ContentView {
-    const config = this.column!.columnRendererConfig as ContentCellConfig<T>;
-    const item = this.item;
-    const value = (item as Record<string, unknown>)[this.column!.field];
-    // No value, and the column says what to show then: that text (and pill), instead of format/links/lines.
-    if (config.empty !== undefined && isEmptyValue(value)) return this.emptyView(config, value);
-
-    const text = config.format
-      ? config.format(value, item)
-      : value == null
-        ? ''
-        : Array.isArray(value)
-          ? value.join(', ')
-          : String(value);
-    // `each`: one line per entry of an array value. Otherwise `link` (one link, or a list of them).
-    let lines: (GridCellLink | { text: string; href?: string; label?: string })[];
-    if (config.each && Array.isArray(value)) {
-      lines = value
-        .map((entry, index) => config.each!(entry, item, index))
-        .filter(line => line != null && line !== '')
-        .map(line => (typeof line === 'string' ? { text: line } : line!));
-    } else {
-      const link = config.link?.(value, item);
-      lines = (Array.isArray(link) ? link : link ? [{ text, href: link }] : []).filter(l => l.href);
-    }
-    let tags: ContentView['tags'] = [];
-    if (config.tag) {
-      // An array is one pill per entry; anything else is one pill with the cell text.
-      const texts = Array.isArray(value) ? value.map(v => String(v)) : text ? [text] : [];
-      const pick = config.tag;
-      tags = texts.map(t => ({ text: t, color: (pick === true ? null : pick(t, item)) ?? colorFor(t) }));
-      lines = [];
-    }
-    const iconInput = typeof config.icon === 'function' ? config.icon(value, item) : config.icon;
-    const subtext = config.subtext?.(value, item);
-
-    return {
-      text,
-      tags,
-      // Links with a scheme outside the allow-list are shown as plain text (see isAllowedHref).
-      lines: lines.map(l =>
-        l.href && !isAllowedHref(l.href)
-          ? { text: l.text, label: l.label, external: false }
-          : { ...l, external: !!l.href && /^https?:/i.test(l.href) },
-      ),
-      icon: resolveIcon(iconInput),
-      subtext: (Array.isArray(subtext) ? subtext : subtext ? [subtext] : []).filter(Boolean),
-    };
+    return contentView(this.item, this.column!);
   }
+}
 
-  /** The column's `empty` text for a row with no value: as a pill with `tag` (grey by default). */
-  private emptyView(config: ContentCellConfig<T>, value: unknown): ContentView {
-    const item = this.item;
-    const text = config.empty!;
+/** What a ContentCell shows for this row and column: text, lines, pills, icon, subtext. */
+export function contentView<T>(item: T, column: ColumnDefinition<T>): ContentView {
+  const config = column.columnRendererConfig as ContentCellConfig<T>;
+  const value = (item as Record<string, unknown>)[column.field];
+  // No value, and the column says what to show then: that text (and pill), instead of format/links/lines.
+  if (config.empty !== undefined && isEmptyValue(value)) return emptyView(item, config, value);
+
+  const text = config.format
+    ? config.format(value, item)
+    : value == null
+      ? ''
+      : Array.isArray(value)
+        ? value.join(', ')
+        : String(value);
+  // `each`: one line per entry of an array value. Otherwise `link` (one link, or a list of them).
+  let lines: (GridCellLink | { text: string; href?: string; label?: string })[];
+  if (config.each && Array.isArray(value)) {
+    lines = value
+      .map((entry, index) => config.each!(entry, item, index))
+      .filter(line => line != null && line !== '')
+      .map(line => (typeof line === 'string' ? { text: line } : line!));
+  } else {
+    const link = config.link?.(value, item);
+    lines = (Array.isArray(link) ? link : link ? [{ text, href: link }] : []).filter(l => l.href);
+  }
+  let tags: ContentView['tags'] = [];
+  if (config.tag) {
+    // An array is one pill per entry; anything else is one pill with the cell text.
+    const texts = Array.isArray(value) ? value.map(v => String(v)) : text ? [text] : [];
     const pick = config.tag;
-    const tags = pick ? [{ text, color: (pick === true ? null : pick(text, item)) ?? ('gray' as const) }] : [];
-    const iconInput = typeof config.icon === 'function' ? config.icon(value, item) : config.icon;
-    const subtext = config.subtext?.(value, item);
-    return {
-      text,
-      tags,
-      lines: [],
-      icon: resolveIcon(iconInput),
-      subtext: (Array.isArray(subtext) ? subtext : subtext ? [subtext] : []).filter(Boolean),
-    };
+    tags = texts.map(t => ({ text: t, color: (pick === true ? null : pick(t, item)) ?? colorFor(t) }));
+    lines = [];
   }
+  const iconInput = typeof config.icon === 'function' ? config.icon(value, item) : config.icon;
+  const subtext = config.subtext?.(value, item);
+
+  return {
+    text,
+    tags,
+    // Links with a scheme outside the allow-list are shown as plain text (see isAllowedHref).
+    lines: lines.map(l =>
+      l.href && !isAllowedHref(l.href)
+        ? { text: l.text, label: l.label, external: false }
+        : { ...l, external: !!l.href && /^https?:/i.test(l.href) },
+    ),
+    icon: resolveIcon(iconInput),
+    subtext: (Array.isArray(subtext) ? subtext : subtext ? [subtext] : []).filter(Boolean),
+  };
+}
+
+/** The column's `empty` text for a row with no value: as a pill with `tag` (grey by default). */
+function emptyView<T>(item: T, config: ContentCellConfig<T>, value: unknown): ContentView {
+  const text = config.empty!;
+  const pick = config.tag;
+  const tags = pick ? [{ text, color: (pick === true ? null : pick(text, item)) ?? ('gray' as const) }] : [];
+  const iconInput = typeof config.icon === 'function' ? config.icon(value, item) : config.icon;
+  const subtext = config.subtext?.(value, item);
+  return {
+    text,
+    tags,
+    lines: [],
+    icon: resolveIcon(iconInput),
+    subtext: (Array.isArray(subtext) ? subtext : subtext ? [subtext] : []).filter(Boolean),
+  };
+}
+
+/**
+ * How many lines a ContentCell takes for this row, each line kept to one line of text: one for pills (or the
+ * text), one per link or `each` entry, plus one per subtext line. Used to size rows in virtual scrolling.
+ */
+export function contentLines<T>(item: T, column: ColumnDefinition<T>): number {
+  const view = contentView(item, column);
+  return (view.tags.length ? 1 : Math.max(view.lines.length, 1)) + view.subtext.length;
 }

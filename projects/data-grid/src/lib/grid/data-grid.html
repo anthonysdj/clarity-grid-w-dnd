@@ -2,7 +2,7 @@
   Toolbar above the grid: the app's content on the left, Refresh and the column settings on the right.
   Here rather than in a column, so a grid without row actions has no actions column at all.
 -->
-@if (refreshButton() || columnMenu() || toolbarContent() || showSaveButton() || activeColumnFilters().length || showSelection()) {
+@if (refreshButton() || columnMenu() || toolbarContent() || showSaveButton() || activeColumnFilters().length || showBulkActions()) {
   <div class="dg-toolbar">
     <!--
       The search first. With a search, the toolbar always takes two lines (dg-toolbar-stacked): search with
@@ -60,12 +60,52 @@
       }
     </div>
     <div class="dg-toolbar-actions">
-      <!-- Rows selected (selection="multi"): how many, Clear, and the app's own buttons for them. -->
-      <div class="dg-selection" role="group" aria-label="Selected rows" [hidden]="!showSelection()">
-        <span class="dg-selection-count" role="status">{{ selectionLabel()(selected().length) }}</span>
-        <ng-content select="[dgSelectionActions]" />
-        <button type="button" class="btn btn-sm btn-link" (click)="selected.set([])">Clear selection</button>
-      </div>
+      <!--
+        The app's actions for the selected rows (bulkActions): one menu button with the count, disabled while
+        nothing is selected. A Clarity dropdown like the row menus (it renders in the overlay: theme copied).
+      -->
+      @if (showBulkActions()) {
+        <clr-dropdown class="dg-bulk-actions">
+          <button
+            type="button"
+            class="btn btn-sm btn-outline dg-bulk-trigger"
+            clrDropdownTrigger
+            [disabled]="!selected().length"
+            [attr.aria-label]="bulkActionsLabel() + (selected().length ? ', ' + selected().length + ' selected' : '')"
+          >
+            {{ bulkActionsLabel() }}
+            @if (selected().length) {
+              <span class="dg-bulk-count" aria-hidden="true">{{ selected().length }}</span>
+            }
+            <cds-icon shape="angle" direction="down" size="12" aria-hidden="true"></cds-icon>
+          </button>
+          <clr-dropdown-menu *clrIfOpen clrPosition="bottom-right" class="dg-bulk-menu" [attr.cds-theme]="effectiveTheme()">
+            @for (action of bulkActionViews(); track $index) {
+              @if (action.separatorBefore) {
+                <div class="dropdown-divider" role="separator"></div>
+              }
+              <button
+                type="button"
+                class="dg-bulk-item"
+                clrDropdownItem
+                [clrDisabled]="bulkActionDisabled(action)"
+                (click)="runBulkAction(action)"
+              >
+                @if (action.iconView; as icon) {
+                  <cds-icon [shape]="icon.name" [status]="icon.status!" [solid]="icon.solid" size="16" aria-hidden="true"></cds-icon>
+                }
+                {{ action.label }}
+              </button>
+            }
+            <!-- Always last, set apart: housekeeping, not an action on the rows. -->
+            <div class="dropdown-divider" role="separator"></div>
+            <button type="button" class="dg-bulk-item" clrDropdownItem (click)="selected.set([])">
+              <cds-icon shape="window-close" size="16" aria-hidden="true"></cds-icon>
+              {{ clearSelectionLabel() }}
+            </button>
+          </clr-dropdown-menu>
+        </clr-dropdown>
+      }
       @if (showSaveButton()) {
         <!--
           Manual save mode: the settings are stored only from here. With unsaved changes, a note says so
@@ -127,6 +167,8 @@
           [cdkConnectedOverlayOrigin]="trigger"
           [cdkConnectedOverlayOpen]="columnMenuOpen()"
           [cdkConnectedOverlayPositions]="columnMenuPositions"
+          [cdkConnectedOverlayPush]="true"
+          [cdkConnectedOverlayViewportMargin]="8"
           [cdkConnectedOverlayHasBackdrop]="true"
           cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
           (backdropClick)="columnMenuOpen.set(false)"
@@ -252,12 +294,20 @@
     }
   </div>
 }
+<!--
+  The mode first: Angular sets inputs in this order, and appfx renders as soon as it gets gridItems. With
+  gridItems first, virtual mode built every row through the paged template before switching (50,000 rows
+  crashed the tab). In virtual mode the rows go through dataRange only.
+-->
 <appfx-datagrid
-  [gridItems]="shownItems()"
+  [virtualScrolling]="virtualMode()"
+  [serverDrivenDatagrid]="virtualMode()"
+  [dataRange]="virtualRange()"
+  [gridItems]="virtualMode() ? noRows : sortedItems()"
   [columns]="gridColumns()"
   (columnOrderChange)="onColumnOrderChange($event)"
   (columnResize)="scheduleSave()"
-  (columnSortOrderChange)="scheduleSave()"
+  (columnSortOrderChange)="onSortChange()"
   (columnFilterChange)="onColumnFilterChange()"
   [trackByGridItemProperty]="trackBy() ?? ''"
   [selectionType]="selection()"
@@ -267,8 +317,9 @@
   [loading]="loading() && !items().length"
   [layoutModel]="layoutModel"
   [footerModel]="footerModel"
-  [pageSize]="currentPageSize()"
-  [pageSizeOptions]="pageSizeOptions()"
+  [pageSize]="virtualScroll() ? 0 : currentPageSize()"
+  [pageSizeOptions]="pageSizeChoices()"
+  [totalItems]="virtualMode() ? virtualRange().total : shownItems().length"
 >
 </appfx-datagrid>
 </div>

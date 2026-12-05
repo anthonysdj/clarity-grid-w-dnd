@@ -1,5 +1,5 @@
 import { GridCellLink, GridColumn } from '../grid/data-grid.types';
-import { lastKey, valueAt } from './paths';
+import { lastKey, valueAt, valuesAt } from './paths';
 
 /*
  * The searchable text of a row: raw values (all the way into arrays and objects), dates written several ways,
@@ -52,8 +52,23 @@ const dateFormats = [
 ];
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 
+/** Dates already written out, by time: many rows share dates, and Intl formatting is the slow part. */
+const writtenDates = new Map<number, string[]>();
+/** Past this many, start over: memory stays small however many different dates there are. */
+const WRITTEN_DATES_MAX = 5000;
+
 /** The ways a date might be written, so "jun 2026", "june 3", "2026-06" or "6/3/2026" all find it. */
 function dateTexts(date: Date): string[] {
+  const time = date.getTime();
+  const known = writtenDates.get(time);
+  if (known) return known;
+  if (writtenDates.size >= WRITTEN_DATES_MAX) writtenDates.clear();
+  const texts = writeDate(date);
+  writtenDates.set(time, texts);
+  return texts;
+}
+
+function writeDate(date: Date): string[] {
   const pad = (n: number) => String(n).padStart(2, '0');
   const iso = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
   const texts = [iso, ...dateFormats.map(f => f.format(date))];
@@ -137,6 +152,45 @@ export function fieldText<T>(item: T, field: string, column?: GridColumn<T>): st
  * search matches everything.
  */
 export function textMatches(text: string, search: string): boolean {
-  const words = normalize(search).split(' ').filter(Boolean);
+  const words = searchWords(search);
   return !words.length || matchesTerm([text], words);
+}
+
+/** The last search split into words: a filter checks every row with the same search, so split it once. */
+let lastSearch: { search: string; words: string[] } | null = null;
+function searchWords(search: string): string[] {
+  if (lastSearch?.search !== search) lastSearch = { search, words: normalize(search).split(' ').filter(Boolean) };
+  return lastSearch.words;
+}
+
+/**
+ * Each row's searchable text and values, built the first time they're asked for and kept per row object
+ * (a WeakMap: rows that go away are forgotten). The grid makes a new one when the columns change or the app
+ * calls `rowsChanged()`. A row replaced by a new object (`{ ...row, status }`) gets its text built again; a row
+ * changed in place keeps its old text until then.
+ */
+export class RowTextCache<T> {
+  private readonly texts = new WeakMap<object, Map<string, string>>();
+  private readonly values = new WeakMap<object, Map<string, string[]>>();
+
+  /** `fieldText` for this row and field (or column: its `format`, `each`… count), from the cache. */
+  text(item: T, field: string, column?: GridColumn<T>): string {
+    const key = column ? `${column.id ?? column.field}` : `.${field}`;
+    return this.remember(this.texts, item, key, () => fieldText(item, field, column));
+  }
+
+  /** The row's values at `field` (a dotted path), as text: one per entry for arrays. For the filter pills. */
+  valuesOf(item: T, field: string): string[] {
+    return this.remember(this.values, item, field, () => valuesAt(item, field).map(String));
+  }
+
+  private remember<V>(store: WeakMap<object, Map<string, V>>, item: T, key: string, make: () => V): V {
+    // Rows that aren't objects can't be keys of a WeakMap: worked out each time.
+    if (item === null || typeof item !== 'object') return make();
+    let byKey = store.get(item);
+    if (!byKey) store.set(item, (byKey = new Map()));
+    let value = byKey.get(key);
+    if (value === undefined) byKey.set(key, (value = make()));
+    return value;
+  }
 }

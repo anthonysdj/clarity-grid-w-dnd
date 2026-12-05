@@ -4,6 +4,7 @@ import { By } from '@angular/platform-browser';
 import { DataGrid } from '../grid/data-grid';
 import { FilterPills, GridPillFilter, GridPillSelection } from './filter-pills';
 import { ToolbarFilters } from './toolbar-filters';
+import { RowTextCache } from '../shared/row-text';
 
 interface Task {
   id: number;
@@ -26,6 +27,7 @@ function fakeGrid(saved: Record<string, unknown> = {}) {
   return {
     items: signal(tasks),
     toolbarFilters,
+    rowText: signal(new RowTextCache<Task>()),
     shownIds: () => toolbarFilters.shown().map(t => t.id),
   };
 }
@@ -142,7 +144,7 @@ describe('FilterPills with rows that have no value', () => {
 
   async function setUp(filter: GridPillFilter<Item>) {
     toolbarFilters = new ToolbarFilters<Item>(() => items);
-    const grid = { items: signal(items), toolbarFilters };
+    const grid = { items: signal(items), toolbarFilters, rowText: signal(new RowTextCache<Item>()) };
     TestBed.overrideComponent(EmptyHost, { set: { providers: [{ provide: DataGrid, useValue: grid }] } });
     fixture = TestBed.createComponent(EmptyHost);
     fixture.componentInstance.filters = [filter];

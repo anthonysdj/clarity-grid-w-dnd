@@ -123,6 +123,8 @@ const norm = (text: string | undefined) => text?.trim().toLowerCase() ?? '';
       [cdkConnectedOverlayOrigin]="origin"
       [cdkConnectedOverlayOpen]="open()"
       [cdkConnectedOverlayPositions]="positions"
+      [cdkConnectedOverlayPush]="true"
+      [cdkConnectedOverlayViewportMargin]="8"
       [cdkConnectedOverlayHasBackdrop]="true"
       cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
       (backdropClick)="open.set(false)"
@@ -229,9 +231,15 @@ export class MemberFilter implements OnInit {
 
   protected readonly open = signal(false);
   protected readonly query = signal('');
+  /**
+   * Below the button, left edges lined up; near the window's right edge, right edges lined up instead; above it
+   * when there's no room below. If none fits, the overlay is pushed back inside the window (see the template).
+   */
   protected readonly positions: ConnectedPosition[] = [
     { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 4 },
+    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },
     { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -4 },
+    { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -4 },
   ];
 
   /** Each row's people (member ids), found once per list of rows. */
@@ -241,6 +249,8 @@ export class MemberFilter implements OnInit {
     const resolve = this.resolver();
     const found = new Map<string, FoundMember>();
     const byRow = new Map<unknown, Set<string>>();
+    // Built again after the grid's rowsChanged() (rows changed in place), like the other filters.
+    this.grid.rowText();
     for (const item of this.grid.items()) {
       const ids = new Set<string>();
       for (const field of fields) {
@@ -278,7 +288,10 @@ export class MemberFilter implements OnInit {
     const picked = new Set(this.picked());
     if (!picked.size) return null;
     const { byRow } = this.rowMembers();
-    return item => [...(byRow.get(item) ?? [])].some(id => picked.has(id));
+    return item => {
+      for (const id of byRow.get(item) ?? []) if (picked.has(id)) return true;
+      return false;
+    };
   });
 
   /** Everyone to list, with how many rows they're on (after the grid's other toolbar filters). */

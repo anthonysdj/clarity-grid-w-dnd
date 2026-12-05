@@ -12,6 +12,93 @@ export interface HeaderFacts {
   hasActionsColumn: () => boolean;
   /** Full labels by short label: headers showing a short label get the full one as tooltip and name. */
   labelsByShortLabel: () => Map<string, string>;
+  /** The text of the footer's "every row" page size (ALL_ROWS), or `null` when the grid doesn't offer it. */
+  allRowsLabel: () => string | null;
+  /** Virtual scrolling only: appfx's grid, whose scroller is told the rows' real height (fitVirtualRows). */
+  virtualGrid: () => DatagridComponent<unknown> | undefined;
+}
+
+/**
+ * The page size that shows every row: Clarity's page size select only takes numbers, so "All" is a number no
+ * table reaches, renamed in the footer (see labelAllRowsOption).
+ */
+export const ALL_ROWS = 1_000_000_000;
+
+/**
+ * Virtual scrolling: Clarity's scroller places rows by a fixed row height, which appfx sets to 25px, but the
+ * grid's rows are taller (and follow the font size). Tells it the height of a rendered row (all rows are one
+ * line high in this mode: see `.dg-virtual` in data-grid.scss). `virtualScroll.itemSize` is Clarity's public
+ * setter on its virtual scroll directive; appfx keeps the datagrid in `clrDatagrid`.
+ */
+function fitVirtualRows(grid: DatagridComponent<unknown> | undefined, host: HTMLElement): void {
+  if (!grid) return;
+  const scroller = (grid as unknown as { clrDatagrid?: { virtualScroll?: { itemSize: number } } }).clrDatagrid
+    ?.virtualScroll;
+  // The tallest of the first few drawn rows, not the first: rows after the first have a 1px top border, so
+  // the first is 1px shorter, and sizing by it left the scroll area short by 1px a row (the last rows of a
+  // long table out of reach: 1,000 rows lost 16).
+  const rows = Array.from(host.querySelectorAll<HTMLElement>('.datagrid-rows clr-dg-row')).slice(0, 5);
+  if (!scroller || !rows.length) return;
+  const height = Math.max(...rows.map(row => Math.round(row.getBoundingClientRect().height)));
+  if (height > 0 && scroller.itemSize !== height) scroller.itemSize = height;
+}
+
+/**
+ * Virtual scrolling: the rows scroll in their own box (`.datagrid-content-virtual`), and Clarity ends the header
+ * with an empty column (`.datagrid-row-sticky-scroll`) standing in for that box's scrollbar, always 16px. Where
+ * scrollbars take less room (overlay scrollbars take none) the header is narrower than the rows, and the sticky
+ * Actions header stops short of its cells. Sizes that column to the real scrollbar, and has the sticky Actions
+ * header stick that far in from the right edge, over its cells. A no-op outside that mode.
+ */
+function fitScrollbarSpacer(host: HTMLElement): void {
+  const content = host.querySelector<HTMLElement>('.datagrid-content-virtual');
+  const spacer = host.querySelector<HTMLElement>('.datagrid-header .datagrid-row-sticky-scroll > .datagrid-column');
+  if (!content || !spacer) return;
+  const scrollbar = content.offsetWidth - content.clientWidth;
+  // The header box is as wide as the rows box with its scrollbar: the sticky Actions header sticks that much
+  // in from the right, like its cells do in the rows box (data-grid.scss reads it).
+  host.style.setProperty('--dg-virtual-scrollbar', `${scrollbar}px`);
+  const flex = `0 0 ${scrollbar}px`;
+  // Only on a change: the write is a style mutation that runs the checks again.
+  if (spacer.dataset['dgFlex'] === flex) return;
+  spacer.dataset['dgFlex'] = flex;
+  spacer.style.flex = flex;
+  spacer.style.minWidth = `${scrollbar}px`;
+  spacer.style.width = `${scrollbar}px`;
+  // Its separator line would show as a stray line at the edge when there's no room.
+  spacer.classList.toggle('dg-no-scrollbar', scrollbar === 0);
+}
+
+/**
+ * Clarity's page size select shows each option as its number (`{{ option }}`): the ALL_ROWS one gets `label`
+ * instead. Its text is set once per option element (Clarity tracks options by value, so it's kept), and the
+ * check runs on every mutation, so a re-created select is renamed too.
+ */
+/**
+ * Catches the footer's All (ALL_ROWS) being picked before Clarity sees it, while `goesVirtual()`: Clarity would
+ * set its page size at once and draw every row through the paged template, and only then would the grid hear
+ * of it and switch to virtual scrolling (1,000 rows built for nothing). `onPick` switches first; the new page
+ * size reaches Clarity through the grid's `[pageSize]`, after its paged rows are gone. Returns the undo.
+ */
+export function interceptAllRowsPick(host: HTMLElement, goesVirtual: () => boolean, onPick: () => void): () => void {
+  const listener = (event: Event) => {
+    const select = event.target as HTMLElement | null;
+    if (!(select instanceof HTMLSelectElement) || !select.matches('select.clr-page-size-select')) return;
+    // Angular's select writes values as "<index>: <value>".
+    if (!select.value.endsWith(String(ALL_ROWS)) || !goesVirtual()) return;
+    event.stopImmediatePropagation();
+    onPick();
+  };
+  // Capture: runs before Clarity's own listener on the select.
+  host.addEventListener('change', listener, true);
+  return () => host.removeEventListener('change', listener, true);
+}
+
+function labelAllRowsOption(host: HTMLElement, label: string | null): void {
+  if (!label) return;
+  for (const option of host.querySelectorAll<HTMLOptionElement>('select.clr-page-size-select option')) {
+    if (option.textContent?.trim() === String(ALL_ROWS)) option.textContent = label;
+  }
 }
 
 /**
@@ -37,6 +124,9 @@ export function maintainClarityHeaders(host: HTMLElement, facts: HeaderFacts): (
     showFullLabels(headers, facts.labelsByShortLabel());
     tagActionsHeader(headers, facts.hasActionsColumn());
     alignCells(host, headers);
+    labelAllRowsOption(host, facts.allRowsLabel());
+    fitVirtualRows(facts.virtualGrid(), host);
+    fitScrollbarSpacer(host);
     // Header cells are re-created as columns change: watch the current ones, drop the ones that are gone.
     const current = new Set(headers);
     for (const cell of observed) if (!current.has(cell)) resizes.unobserve(cell);
@@ -68,6 +158,13 @@ function headerCells(host: HTMLElement): HTMLElement[] {
 }
 
 /**
+ * Rows already given the current header widths: the widths (joined) and the row's first and last cell then.
+ * A row is skipped while all three are the same, so a change elsewhere (a filter, a new page) only costs a
+ * check per row, not per cell. New cells (a column moved, shown or rebuilt) change the first or last cell.
+ */
+const alignedRows = new WeakMap<HTMLElement, { widths: string; first: Element | null; last: Element | null }>();
+
+/**
  * Gives every body cell the width of its header cell, so rows always line up with the header. Clarity hands
  * header widths to cells by position at several moments, and after drags, sorts and resets those get out of
  * step. `flex-basis`, not `width`: Clarity sets `width` itself and clears it when it re-measures.
@@ -77,9 +174,15 @@ function alignCells(host: HTMLElement, headers: HTMLElement[]): void {
   if (!rows.length || !headers.length) return;
   // Read every width first, then write, so the browser lays out once.
   const flex = headers.map(cell => `0 0 ${cell.getBoundingClientRect().width}px`);
+  const widths = flex.join('|');
   rows.forEach(row => {
+    const done = alignedRows.get(row);
+    if (done && done.widths === widths && done.first === row.firstElementChild && done.last === row.lastElementChild) {
+      return;
+    }
     const cells = row.querySelectorAll<HTMLElement>(':scope > clr-dg-cell');
     if (cells.length !== flex.length) return;
+    alignedRows.set(row, { widths, first: row.firstElementChild, last: row.lastElementChild });
     cells.forEach((cell, index) => {
       // Only write when it changes: each write is a style mutation that runs this again. Compared with what
       // was last written (a data attribute, not watched), since the browser may reformat style.flex.
