@@ -198,6 +198,34 @@ describe('DataGrid saved settings', () => {
     expect(store.data.has(KEY)).toBe(false);
   });
 
+  it('Clear filters clears the toolbar filters and the header filters, and nothing else', async () => {
+    Host.filters = true;
+    await setUp({
+      [KEY]: { version: 1, order: ['id', 'name', 'status'], hidden: ['id'], filters: { name: 'an' }, toolbar: { pills: { status: ['done'] } } },
+    });
+    expect(grid.toolbarFilters.shown().map(r => r.name)).toEqual(['Ana']);
+    grid.clearFilters();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(grid.toolbarFilters.shown().map(r => r.name)).toEqual(['Ana', 'Ben']);
+    expect(grid.toolbarFilters.picks()).toEqual({});
+    expect(hidden()).toEqual(['id']);
+    expect(saved()).toMatchObject({ hidden: ['id'] });
+    expect(saved().filters ?? {}).toEqual({});
+  });
+
+  it('in manual mode, Discard goes back to the saved settings', async () => {
+    await setUp({ [KEY]: { version: 1, order: ['id', 'name', 'status'], hidden: ['id'] } }, 'manual');
+    await hide('name');
+    expect(grid.unsavedChanges()).toBe(true);
+    grid.discard();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(hidden()).toEqual(['id']);
+    expect(grid.unsavedChanges()).toBe(false);
+    expect(store.setItem).not.toHaveBeenCalled();
+  });
+
   // The filters report their picks again as they start, in their own order (and each picks object in its own
   // key order). That once counted as a change: "Unsaved changes" right after a reload.
   const savedWithFilters = {

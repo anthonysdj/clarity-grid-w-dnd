@@ -45,6 +45,18 @@ describe('ToolbarFilters', () => {
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 
+  it('hands every filter its picks back (Undo, Discard), and none to a filter left out', () => {
+    const filters = new ToolbarFilters(() => rows);
+    const onA = vi.fn();
+    const onB = vi.fn();
+    filters.register('a', lifetime().ref, onA);
+    filters.register('b', lifetime().ref, onB);
+    filters.apply({ a: ['x'], b: [] });
+    expect(filters.picks()).toEqual({ a: ['x'] });
+    expect(onA).toHaveBeenCalledWith(['x']);
+    expect(onB).toHaveBeenCalledWith(undefined);
+  });
+
   it('forgets a filter when it is destroyed', () => {
     const filters = new ToolbarFilters(() => rows);
     const life = lifetime();

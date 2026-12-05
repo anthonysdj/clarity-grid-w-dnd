@@ -16,11 +16,12 @@ export interface ToolbarFilterRegistration<T = unknown> {
 /**
  * The grid's toolbar filters (`<dg-search>`, `<dg-filter-pills>`, `<dg-member-filter>`, or your own): which
  * rows they let through, and what they picked, for saving. A filter registers once its inputs are set
- * (`ngOnInit`) and is unregistered when it's destroyed. Reset all clears every filter.
+ * (`ngOnInit`) and is unregistered when it's destroyed. Reset all and Clear filters clear every filter; Undo
+ * and Discard put picks back (`apply`).
  */
 export class ToolbarFilters<T> {
   private readonly tests = signal<Record<string, (item: T) => boolean>>({});
-  private readonly resets = new Map<string, () => void>();
+  private readonly resets = new Map<string, (picks: unknown) => void>();
   private readonly registered = signal<readonly string[]>([]);
   /** Each filter's picks, by key: restored from the saved settings, then kept up to date. Never empty picks. */
   readonly picks = signal<Record<string, unknown>>({});
@@ -38,10 +39,11 @@ export class ToolbarFilters<T> {
   }
 
   /**
-   * Registers a toolbar filter under `key` for as long as `destroyRef` lives. `onReset` is called by Reset
-   * all: clear your picks there (and report them with `update`, as for any change).
+   * Registers a toolbar filter under `key` for as long as `destroyRef` lives. `onReset(picks)` sets this filter's
+   * picks from outside: `undefined` (Reset all, Clear filters) clears them; otherwise they're picks it reported
+   * before (Undo after Reset all, Discard unsaved changes). Report the result with `update`, as for any change.
    */
-  register(key: string, destroyRef: DestroyRef, onReset: () => void): ToolbarFilterRegistration<T> {
+  register(key: string, destroyRef: DestroyRef, onReset: (picks: unknown) => void): ToolbarFilterRegistration<T> {
     if (this.registered().includes(key) && isDevMode()) {
       console.error(`dg-data-grid: two toolbar filters use the key "${key}"; give one of them another [key].`);
     }
@@ -63,10 +65,16 @@ export class ToolbarFilters<T> {
     };
   }
 
-  /** Reset all: no picks anywhere. Each filter clears itself. */
+  /** No picks anywhere (Reset all, Clear filters). Each filter clears itself. */
   reset(): void {
-    this.picks.set({});
-    for (const onReset of this.resets.values()) onReset();
+    this.apply(undefined);
+  }
+
+  /** Every filter takes its picks from `saved` (as `picks` held them), or clears them if it has none there. */
+  apply(saved: Record<string, unknown> | undefined): void {
+    this.restore(saved);
+    const picks = this.picks();
+    for (const [key, onReset] of this.resets) onReset(picks[key]);
   }
 
   private setTest(key: string, test: ((item: T) => boolean) | null): void {

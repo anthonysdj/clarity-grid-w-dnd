@@ -37,7 +37,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   (`layoutModel.stretchToParentHeight`, and the page fills the viewport). The wrappers don't scroll; only `.datagrid` does.
 - The footer "Manage Columns" button is turned off (`footerModel.hideColumnToggle`). It's replaced by a **cog** in a
   **toolbar above the grid** (top right, with **Refresh** when `refreshButton`), which opens a CDK-overlay menu: show/hide
-  and reorder columns, font size ("Select all"; you can't hide the last visible column; "Reset all", enabled by `canReset()`). Moved there from the actions
+  and reorder columns, font size (titled "Grid settings", list labelled "Columns"; "Show all columns"; you can't hide the last visible column; "Reset to defaults" (code: reset()), enabled by `canReset()`, resets at once: no Undo, no confirmation. User tried both, 2026-12-05: Undo vanishing after 10 s was confusing, and a confirm was a useless extra step given Discard). Moved there from the actions
   column header (2026-12-04, user's request) so a grid without row actions has no actions column at all.
 - The actions column exists only with `rowActions`; its header reads "Actions". It sticks to the right
   (`position: sticky; right: 0`, plus `margin-left: auto` so it sits at the right edge when the columns don't fill
@@ -70,6 +70,26 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   the toolbar **Save** button (only with manual + storageKey) and public `save()` write it.
 - Reset all (user's request, 2026-12-04): `reset()` = columns (`ColumnList.restore`) + font size + toolbar
   filters + page size + page; keeps `extraState`. `resetColumns()` stays public (columns only).
+- UX pass (2026-12-05, user's "do them all" after my review): one `applyState(state | null)` puts settings on
+  columns, font size and toolbar filters (`ToolbarFilters.apply(picks)`: each filter's `onReset(picks)` now
+  takes picks back, `undefined` = clear). Used by Reset all (null) and **Discard** (manual mode, next to Save, grey link: stored settings + `extra`).
+  No Undo and no confirm for Reset all (both tried and removed).
+  **Clear filters** (`clearFilters()`, public) next to the total while `filtersActive()`: toolbar filters +
+  header filters (`ColumnList.clearFilters(uid?)`, then `remeasureColumns`: appfx's filter input reads its
+  text only when created). Header filters in use show as chips in the filter row (`activeColumnFilters`), and
+  count toward showing the total and the toolbar. No-match message (`noMatches()`, host `dg-no-matches`) over
+  the rows inside `.dg-body`, hiding Clarity's placeholder. Selection bar (`selection="multi"`): "N selected",
+  projected `[dgSelectionActions]`, Clear selection. Pills with count 0 get `dg-pill-none` (dimmed).
+  `compactRowActions`: ⋯ icon button, actions column 72px. Demo: short intro + "How to use" details, column
+  order moved into the server panel, bulk Delete, loading note overlays the nav's bottom edge.
+- UI checklist pass (2026-12-05, "do all"): colour variables in one rule for `.dg-data-grid, .dg-column-menu,
+  .dg-date-fab` (light) and the dark selector list (same pattern per root), plus `--dg-surface` (panels) and
+  `--dg-on-accent`; overlays use them, no hex of their own (apps override on all three). Overlay text:
+  `--dg-menu-size` 13px / `--dg-menu-small-size` 12px (the slider doesn't reach overlays). Zero-count pills:
+  paler background + muted text (not opacity: contrast). `dg-hit-area` mixin: invisible 24px target on small ×
+  buttons. Empty states: `emptyState()` 'no-rows' (`noRowsLabel`, not while loading) / 'no-matches'; host
+  `dg-empty`. Labels: cog footer "Reset to defaults", member panel "Clear selected". 150ms fade-in on Clear
+  filters, chips, selection bar, empty message. Demo: `ServerGridStorage.failed` → shell note with Reload.
 - Paging is *not* saved (user's choice, 2026-12-05; it briefly was). The grid still follows Clarity's pager
   (`datagrid.clrDatagridPagination.page.change/sizeChange`, after first render; appfx's `pageSizeChange` only
   echoes its input) into `currentPageSize`/`currentPage`, so Reset all can put them back (`[pageSize]` binds

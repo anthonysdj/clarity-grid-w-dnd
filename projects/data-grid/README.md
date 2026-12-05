@@ -69,11 +69,15 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `columnMenu` | `true` | Show the settings cog (top right) to show, hide and reorder columns |
 | `rowActions` | `[]` | `GridRowAction<T>[]` for each row's **Actions** menu (no menu without any): `{ label, run?, icon?, id?, separatorBefore? }`. `run(item)` is called with the row; `icon` is a Clarity icon (`pencilIcon`) or a registered name. The **Actions** column only exists when there are row actions |
 | `rowActionsLabel` | `'Actions'` | Text of that menu's button |
+| `compactRowActions` | `false` | A small ⋯ icon button instead of the "Actions ▾" text button: a narrower actions column (`rowActionsLabel` stays its accessible name) |
 | `rowLabel` | | `item => string` naming a row for screen readers ("Actions for Ana Santos") |
 | `rowColor` | | `item => GridRowColor \| null` tints a row from its data, e.g. `e => !e.isRead && 'blue'`. Colours: `blue` `cyan` `teal` `green` `yellow` `orange` `red` `pink` `purple` `gray` (override with `--dg-row-<name>`). Selected rows keep the selection colour |
 | `(rowAction)` | | `{ action, item }` when a menu entry is picked (`action` is its `id`, or its label). An alternative to `run` |
 | `selection` | `'none'` | `'single'` or `'multi'` |
-| `[(selected)]` | `[]` | The selected rows |
+| `[(selected)]` | `[]` | The selected rows. With `'multi'`, the toolbar shows "3 selected" and **Clear selection** while rows are selected; put your own buttons for them in the grid with the `dgSelectionActions` attribute (see **Toolbar content**) |
+| `selectionLabel` | `` n => `${n} selected` `` | Text of that note |
+| `noMatchesLabel` | `'No rows match these filters.'` | The message over the rows when the filters let none through (with a **Clear filters** button) |
+| `noRowsLabel` | `'Nothing to show yet.'` | The message over the rows when there are none at all, once loaded, e.g. `'No tasks yet.'` |
 | `pageSize` / `pageSizeOptions` | `25` / `[10, 25, 50, 100]` | |
 | `loading` | `false` | A progress bar under the header; the rows stay, dimmed, until new ones arrive (a spinner when there are none yet). Also disables the Refresh button |
 | `refreshButton` | `false` | Shows a **Refresh** button at the top right, next to the cog. The grid doesn't fetch: handle `(refresh)` and set `loading` while you re-fetch |
@@ -83,8 +87,14 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `theme` | follows the app | Light/dark follows the nearest Clarity `cds-theme` above the grid (set it once on `<html>` for the whole app). Set `'light'` or `'dark'` to fix one grid's theme |
 
 Public API on the instance (`<dg-data-grid #grid>`): `grid.reset()` (everything, like the cog menu's
-**Reset all**), `grid.resetColumns()` (the columns only) and the `grid.columnState()`
-signal (`{ id, label, hidden }[]` in the user's current order).
+**Reset to defaults**), `grid.resetColumns()` (the columns only), `grid.clearFilters()` (every toolbar and header
+filter, like the toolbar's **Clear filters**), `grid.save()` / `grid.discard()` (manual save mode) and the
+`grid.columnState()` signal (`{ id, label, hidden }[]` in the user's current order).
+
+**Filters in the toolbar.** While anything is filtered, a **Clear filters** button shows next to "Showing X of Y".
+Header (column) filters in use show as chips in the filter row ("Author: ana ×"), so the count is explained
+even when that column is scrolled away. When the filters let no row through, a message with **Clear filters**
+replaces Clarity's "No items found".
 
 ## Search
 
@@ -152,7 +162,7 @@ pillFilters: GridPillFilter<Test>[] = [
   `test-element` + `complete` + `in-progress` shows test-elements that are complete or in progress.
 - **Counts** follow the other groups' picks (with `test-element` picked, the status pills count test-elements
   only). Each group's **All** clears it; "Showing 32 of 120" shows at the right end of the filters' line, also with nothing picked ("120 of 120"), in a fixed-width slot so nothing shifts.
-- **Saved** with the grid's settings when it has a `storageKey`. **Reset all** clears them.
+- **Saved** with the grid's settings when it has a `storageKey`. **Reset to defaults** clears them.
 - The grid filters the rows itself: pass all of them in `items`. Column filters and sort apply on top.
 - **Rows with no value** (missing, `null`, `''`, `[]`) only show under "All", unless the group has `empty`: a
   new value gets its own pill, last (`empty: 'No status'`); one of the values takes those rows in
@@ -197,7 +207,7 @@ with the number of rows they're on. Pick one or more to show the rows that inclu
   `{ id, name, email? }`) for your own list and order; rows are matched to it by id, email or name, in any case.
   For other data shapes, `[toMember]` reads a row value as a `GridMember`.
 - Search matches names and emails. Picked people also show in a **Selected** panel at the top of the list, as
-  chips you can remove one by one (or Clear); the list itself keeps its order. The × next to the button clears them.
+  chips you can remove one by one (or **Clear selected**); the list itself keeps its order. The × next to the button clears them.
 - It combines with the pills (rows must pass both), the counts on each follow the other's picks, and the
   picks are saved with the grid's settings (by id).
 - Also: `label` ("Team member"), `searchPlaceholder`, `emptyText`, `[multiple]="false"` for one person at a
@@ -253,6 +263,15 @@ for the selected one. For example, hand-made pills remembered with the grid's se
 The grid doesn't filter or count for you: compute `visible` and `statusCounts` from your data (or get the
 counts from your backend). The grid's own column filters and sort apply on top.
 
+**Buttons for the selected rows** (`selection="multi"`): give them the `dgSelectionActions` attribute. They show
+next to "3 selected" while rows are selected:
+
+```html
+<dg-data-grid [items]="rows()" [columns]="columns" selection="multi" [(selected)]="picked">
+  <button type="button" class="btn btn-sm btn-danger-outline" dgSelectionActions (click)="deletePicked()">Delete</button>
+</dg-data-grid>
+```
+
 ## Saved settings
 
 A grid with a `storageKey` remembers what the user changed and restores it next time: column order, hidden
@@ -262,10 +281,11 @@ text, pills, team members) and your `extraState`. Paging isn't saved: each visit
 
 **Save button instead of saving on every change:** `saveMode="manual"`. Changes still apply at once, but are
 stored only when the user presses **Save** in the toolbar (an amber "Unsaved changes" note shows next to it while
-there's something to save; it reads "✓ Saved" otherwise), or when your code calls `grid.save()`. `grid.unsavedChanges()` tells you whether there's
+there's something to save; it reads "✓ Saved" otherwise), or when your code calls `grid.save()`. **Discard**
+next to it (or `grid.discard()`) goes back to the saved settings. `grid.unsavedChanges()` tells you whether there's
 anything to save (e.g. to warn before leaving). A reload goes back to the last saved settings. Default: `'auto'`.
 
-**Reset all** in the cog menu (or `grid.reset()` from your own UI) puts all of it back to your defaults and
+**Reset to defaults** in the cog menu (or `grid.reset()` from your own UI) puts all of it back to your defaults and
 removes the saved entry; only your `extraState` is kept (it's the app's). `grid.resetColumns()` resets just
 the columns.
 
@@ -378,6 +398,20 @@ interceptors would.)
 On the server, **take the user from the login session**, never from a user name in the request, or one user can
 read or overwrite another's settings (they can hold search keywords and picked team members). Treat the stored
 settings as the user's personal data: delete them with the user.
+
+## Theming
+
+The colours are CSS variables (`--dg-accent`, `--dg-background`, `--dg-text`, `--dg-muted`, `--dg-line`,
+`--dg-surface`, `--dg-tag-<colour>`, `--dg-row-<colour>`, …), with light and dark values. The cog menu, the team
+member list and the calendar render outside the grid (in the CDK overlay), so override them there too:
+
+```css
+.dg-data-grid,
+.dg-column-menu,
+.dg-date-fab {
+  --dg-accent: #7c3aed;
+}
+```
 
 ## Columns
 

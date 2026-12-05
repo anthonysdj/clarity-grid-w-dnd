@@ -48,4 +48,17 @@ describe('ColumnList', () => {
     expect(b.hidden).toBeFalsy();
     expect(b.width).toBe('100px');
   });
+
+  it("clears one column's header filter, or all of them, in a new array", () => {
+    const { list, columns, a, b } = setUp();
+    a.defaultFilterValue = 'ana';
+    b.defaultFilterValue = 'done';
+    const before = columns();
+    expect(list.clearFilters('a')).toBe(true);
+    expect([a.defaultFilterValue, b.defaultFilterValue]).toEqual([undefined, 'done']);
+    expect(columns()).not.toBe(before);
+    expect(list.clearFilters()).toBe(true);
+    expect(b.defaultFilterValue).toBeUndefined();
+    expect(list.clearFilters()).toBe(false);
+  });
 });

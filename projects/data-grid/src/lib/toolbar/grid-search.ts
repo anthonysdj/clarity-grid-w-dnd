@@ -256,18 +256,14 @@ export class GridSearch implements OnInit {
   ngOnInit(): void {
     // Registered once the inputs (key) are set. The grid restored its saved settings first (its ngOnInit runs
     // before its content's): take the saved picks, unless the app set some itself.
-    const registration = this.grid.toolbarFilters.register(this.key(), this.destroyRef, () => {
-      this.keywords.set([]);
-      this.setText('');
+    const registration = this.grid.toolbarFilters.register(this.key(), this.destroyRef, picks => {
+      const saved = savedSearch(picks);
+      this.keywords.set(saved.keywords);
+      this.setText(saved.text);
     });
-    // Saved as { keywords, text }; older versions saved the keywords alone, as an array.
-    const saved = registration.saved as { keywords?: unknown; text?: unknown } | unknown[] | undefined;
-    const keywords = Array.isArray(saved) ? saved : saved?.keywords;
-    if (Array.isArray(keywords) && !this.keywords().length) {
-      this.keywords.set(keywords.filter((k): k is string => typeof k === 'string' && !!k.trim()));
-    }
-    const text = Array.isArray(saved) ? undefined : saved?.text;
-    if (typeof text === 'string' && text && !this.text()) this.setText(text);
+    const saved = savedSearch(registration.saved);
+    if (saved.keywords.length && !this.keywords().length) this.keywords.set(saved.keywords);
+    if (saved.text && !this.text()) this.setText(saved.text);
     this.registration.set(registration);
   }
 
@@ -371,4 +367,15 @@ export class GridSearch implements OnInit {
     this.text.set(value);
     this.typed.set(value);
   }
+}
+
+/** Saved search picks: `{ keywords, text }`, or (older versions) the keywords alone, as an array. */
+function savedSearch(saved: unknown): { keywords: string[]; text: string } {
+  const value = saved as { keywords?: unknown; text?: unknown } | unknown[] | undefined;
+  const keywords = Array.isArray(value) ? value : value?.keywords;
+  const text = Array.isArray(value) ? undefined : value?.text;
+  return {
+    keywords: Array.isArray(keywords) ? keywords.filter((k): k is string => typeof k === 'string' && !!k.trim()) : [],
+    text: typeof text === 'string' ? text : '',
+  };
 }

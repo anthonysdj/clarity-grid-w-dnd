@@ -83,8 +83,10 @@ export interface RowActionsConfig<T> extends RowPaintConfig<T> {
   onAction: (action: GridRowAction<T>, item: T) => void;
   /** Names the row for screen readers ("Actions for Ana Santos"). */
   rowLabel: Signal<((item: T) => string) | undefined>;
-  /** The button's text. */
+  /** The button's text (with `compact`, its accessible name and tooltip). */
   buttonLabel: Signal<string>;
+  /** An icon-only ⋯ button instead of the text button: a narrower actions column. */
+  compact: Signal<boolean>;
 }
 
 /** The sticky actions column: one icon button opening the row's menu. */
@@ -95,15 +97,27 @@ export interface RowActionsConfig<T> extends RowPaintConfig<T> {
   template: `
     @if (config.actions().length) {
       <clr-dropdown>
-        <button
-          type="button"
-          class="btn btn-sm btn-outline row-actions-trigger"
-          clrDropdownTrigger
-          [attr.aria-label]="ariaLabel"
-        >
-          {{ config.buttonLabel() }}
-          <cds-icon shape="angle" direction="down" size="12" aria-hidden="true"></cds-icon>
-        </button>
+        @if (config.compact()) {
+          <button
+            type="button"
+            class="btn btn-sm btn-link btn-icon row-actions-trigger row-actions-compact"
+            clrDropdownTrigger
+            [attr.aria-label]="ariaLabel"
+            [title]="config.buttonLabel()"
+          >
+            <cds-icon shape="ellipsis-horizontal" size="16" aria-hidden="true"></cds-icon>
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="btn btn-sm btn-outline row-actions-trigger"
+            clrDropdownTrigger
+            [attr.aria-label]="ariaLabel"
+          >
+            {{ config.buttonLabel() }}
+            <cds-icon shape="angle" direction="down" size="12" aria-hidden="true"></cds-icon>
+          </button>
+        }
         <clr-dropdown-menu *clrIfOpen clrPosition="bottom-right" [attr.cds-theme]="menuTheme">
           @for (action of config.actions(); track $index) {
             @if (action.separatorBefore) {
@@ -152,6 +166,13 @@ export interface RowActionsConfig<T> extends RowPaintConfig<T> {
       text-transform: none;
       letter-spacing: normal;
       font-weight: 500;
+    }
+    /* The ⋯ button: square, no border, so the column stays narrow. */
+    .row-actions-compact {
+      justify-content: center;
+      width: var(--cds-global-space-9);
+      padding: 0;
+      color: inherit;
     }
   `,
 })

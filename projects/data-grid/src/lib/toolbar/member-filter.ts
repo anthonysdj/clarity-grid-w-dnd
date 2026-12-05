@@ -142,7 +142,7 @@ const norm = (text: string | undefined) => text?.trim().toLowerCase() ?? '';
           <div class="dg-member-selected" role="group" [attr.aria-label]="'Selected (' + pickedMembers().length + ')'">
             <div class="dg-member-selected-header">
               <span aria-hidden="true">Selected ({{ pickedMembers().length }})</span>
-              <button type="button" class="btn btn-sm btn-link" (click)="clear(); search.focus()">Clear</button>
+              <button type="button" class="btn btn-sm btn-link" (click)="clear(); search.focus()">Clear selected</button>
             </div>
             <ul class="dg-member-chips">
               @for (member of pickedMembers(); track member.id) {
@@ -340,15 +340,14 @@ export class MemberFilter implements OnInit {
   }
 
   ngOnInit(): void {
-    // The grid restored its saved settings first (it comes before this in the template): take the saved
-    // picks, unless the app set some itself.
     // Registered once the inputs (key) are set. The grid restored its saved settings first (its ngOnInit runs
     // before its content's): take the saved picks, unless the app set some itself.
-    const registration = this.grid.toolbarFilters.register(this.key(), this.destroyRef, () => this.selected.set([]));
-    const saved = registration.saved;
-    if (Array.isArray(saved) && !this.selected().length) {
-      this.selected.set(saved.filter((v): v is string => typeof v === 'string'));
-    }
+    const asIds = (saved: unknown): string[] =>
+      Array.isArray(saved) ? saved.filter((v): v is string => typeof v === 'string') : [];
+    const registration = this.grid.toolbarFilters.register(this.key(), this.destroyRef, picks =>
+      this.selected.set(asIds(picks)),
+    );
+    if (!this.selected().length) this.selected.set(asIds(registration.saved));
     this.registration.set(registration);
   }
 

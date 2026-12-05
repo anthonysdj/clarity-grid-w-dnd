@@ -136,6 +136,7 @@ function emptyOption(filter: GridPillFilter): GridPillOption | null {
             type="button"
             class="dg-pill"
             [attr.data-color]="pill.color"
+            [class.dg-pill-none]="!pill.count"
             [attr.aria-pressed]="pill.pressed"
             (click)="toggle(group.field, pill.value)"
           >
@@ -248,16 +249,15 @@ export class FilterPills implements OnInit {
   }
 
   ngOnInit(): void {
-    // The grid restored its saved settings first (it comes before this in the template): take the saved
-    // picks, unless the app set some itself.
     // Registered once the inputs (key) are set. The grid restored its saved settings first (its ngOnInit runs
     // before its content's): take the saved picks, unless the app set some itself.
-    const registration = this.grid.toolbarFilters.register(this.key(), this.destroyRef, () => this.selected.set({}));
-    const saved = registration.saved;
+    const asSelection = (saved: unknown): GridPillSelection =>
+      saved && typeof saved === 'object' && !Array.isArray(saved) ? (saved as GridPillSelection) : {};
+    const registration = this.grid.toolbarFilters.register(this.key(), this.destroyRef, picks =>
+      this.selected.set(asSelection(picks)),
+    );
     const own = Object.values(this.selected()).some(picked => picked.length);
-    if (saved && typeof saved === 'object' && !Array.isArray(saved) && !own) {
-      this.selected.set(saved as GridPillSelection);
-    }
+    if (!own) this.selected.set(asSelection(registration.saved));
     this.registration.set(registration);
   }
 
