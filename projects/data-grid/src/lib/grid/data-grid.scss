@@ -160,6 +160,8 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
 
   /* The grid fills the host. Give the host a height (or flex: 1 in a flex column) so the rows scroll. */
   display: flex;
+  /* Holds the column resize line of virtual mode (.dg-resize-line). */
+  position: relative;
   flex-direction: column;
   min-height: 0;
 
@@ -250,6 +252,22 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   /* The header box spans the rows' scrollbar too: the Actions header sticks in by its width (fitScrollbarSpacer). */
   &.dg-virtual clr-dg-column.dg-actions-column {
     right: var(--dg-virtual-scrollbar, 0px);
+  }
+
+  /*
+   * The column resize line in virtual mode (mirrorResizeLine): Clarity's own is clipped to the header, so a copy
+   * is drawn over the rows; Clarity's look (1px dotted blue, red when too wide).
+   */
+  > .dg-resize-line {
+    position: absolute;
+    z-index: 502;
+    width: 0;
+    border-right: var(--cds-alias-object-border-width-100, 1px) dotted var(--cds-global-color-blue-300, #66d1ff);
+    pointer-events: none;
+
+    &.dg-resize-line-max {
+      border-right-color: var(--cds-alias-status-danger-dark, #c21d00);
+    }
   }
 
   /* The header's scrollbar stand-in, sized by fitScrollbarSpacer: no separator line when it has no width. */

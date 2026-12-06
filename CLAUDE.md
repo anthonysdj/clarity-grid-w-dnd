@@ -114,6 +114,11 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   (else every row was built through the paged template first: 50,000 crashed the tab). And picking All made
   Clarity draw every row paged before the grid switched: `interceptAllRowsPick` (clarity-dom.ts) catches that
   `change` in capture phase when All goes virtual and sets the page size itself.
+  Column resize line: Clarity's dotted line lives in the header cell, and the virtual header box clips
+  (`overflow: auto hidden`), so it ended at the header (user's bug). `mirrorResizeLine` (clarity-dom.ts) draws a
+  copy (`.dg-resize-line`, absolute in the host, which is `position: relative`) following Clarity's line by a
+  MutationObserver while virtual. Not `position: fixed` on Clarity's line: `.datagrid-table-wrapper` has
+  `container-type`, so the header still clipped it.
   `alignCells` skips rows already aligned to the current header widths (WeakMap per row: widths + first/last cell).
 - "All" page size (user's request, 2026-12-05): `showAllOption` + `showAllLabel`. Picking All switches to virtual
   mode live (`virtualMode()` = `virtualScroll() || (showAllOption && currentPageSize === ALL_ROWS)`, at any

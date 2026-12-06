@@ -199,6 +199,24 @@ test.describe('All (virtual scrolling)', () => {
     cells.forEach((left, i) => expect(Math.abs(left - headers[i]), `column ${i}`).toBeLessThan(2));
   });
 
+  test('resizing a column shows the dotted line over the rows, and hides it after', async ({ page }) => {
+    await pageSize(page, 'All');
+    const handle = page.locator('.datagrid-header clr-dg-column').nth(2).locator('.datagrid-column-handle');
+    const at = (await handle.boundingBox())!;
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 40, at.y + at.height / 2, { steps: 5 });
+    // Clarity's own line is clipped to the header in virtual mode: the grid draws a copy over the rows.
+    const line = page.locator('.dg-resize-line');
+    await expect(line).toBeVisible();
+    const box = (await line.boundingBox())!;
+    const rowsBox = (await page.locator('.datagrid-content-virtual').boundingBox())!;
+    expect(box.y + box.height).toBeGreaterThan(rowsBox.y + rowsBox.height - 2);
+    expect(Math.abs(box.x - (at.x + 40 - at.width / 2))).toBeLessThan(at.width);
+    await page.mouse.up();
+    await expect(line).toBeHidden();
+  });
+
   test('a small table scrolls virtually too', async ({ page }) => {
     await page.locator('.dg-pill').filter({ hasText: 'No status' }).click();
     await expect(total(page)).toHaveText('Showing 27 of 1000');

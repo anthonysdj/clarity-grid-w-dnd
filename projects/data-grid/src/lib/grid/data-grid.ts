@@ -54,6 +54,7 @@ import {
   maintainClarityHeaders,
   maintainToolbarLayout,
   measureBaseFontSize,
+  mirrorResizeLine,
   remeasureColumns,
 } from './clarity-dom';
 import { ColumnList } from './column-list';
@@ -632,6 +633,7 @@ export class DataGrid<T> implements OnInit {
           () => this.setPaging(ALL_ROWS, 1),
         ),
       );
+      destroyRef.onDestroy(mirrorResizeLine(this.host.nativeElement, () => this.virtualMode()));
       destroyRef.onDestroy(
         maintainClarityHeaders(this.host.nativeElement, {
           hasActionsColumn: () => this.hasActionsColumn(),

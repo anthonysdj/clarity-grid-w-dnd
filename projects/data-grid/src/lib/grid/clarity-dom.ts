@@ -94,6 +94,60 @@ export function interceptAllRowsPick(host: HTMLElement, goesVirtual: () => boole
   return () => host.removeEventListener('change', listener, true);
 }
 
+/**
+ * The dotted line Clarity shows while a column is resized lives inside the header cell, as tall as the table. In
+ * virtual mode Clarity's header box scrolls sideways (`overflow: auto hidden`), which clips the line to the
+ * header: no line over the rows. While `virtual()`, a resize (pointer or keyboard on a column handle) shows a copy
+ * of the line in the host (`.dg-resize-line`), outside the header, following Clarity's line (its moves and its
+ * "too wide" colour) until it hides. Returns the undo.
+ */
+export function mirrorResizeLine(host: HTMLElement, virtual: () => boolean): () => void {
+  const line = document.createElement('div');
+  line.className = 'dg-resize-line';
+  line.hidden = true;
+  host.appendChild(line);
+  let follow: MutationObserver | undefined;
+
+  const stop = () => {
+    follow?.disconnect();
+    follow = undefined;
+    line.hidden = true;
+  };
+  const place = (tracker: HTMLElement) => {
+    if (getComputedStyle(tracker).display === 'none') return stop();
+    const table = host.querySelector('.datagrid-table');
+    if (!table) return stop();
+    const box = host.getBoundingClientRect();
+    const at = tracker.getBoundingClientRect();
+    const top = table.getBoundingClientRect().top;
+    line.hidden = false;
+    line.style.left = `${at.left - box.left}px`;
+    line.style.top = `${top - box.top}px`;
+    line.style.height = `${table.clientHeight}px`;
+    line.classList.toggle('dg-resize-line-max', tracker.classList.contains('exceeded-max'));
+  };
+  const start = (event: Event) => {
+    if (!virtual() || !(event.target instanceof Element)) return;
+    const tracker = event.target
+      .closest('.datagrid-column-separator')
+      ?.querySelector<HTMLElement>('.datagrid-column-resize-tracker');
+    if (!tracker) return;
+    follow?.disconnect();
+    // Clarity shows, moves (transform) and hides the line by its style, and marks "too wide" by a class.
+    follow = new MutationObserver(() => place(tracker));
+    follow.observe(tracker, { attributes: true, attributeFilter: ['style', 'class'] });
+  };
+  // Capture: before the drag (or the first arrow key) shows Clarity's line.
+  host.addEventListener('pointerdown', start, true);
+  host.addEventListener('keydown', start, true);
+  return () => {
+    stop();
+    line.remove();
+    host.removeEventListener('pointerdown', start, true);
+    host.removeEventListener('keydown', start, true);
+  };
+}
+
 function labelAllRowsOption(host: HTMLElement, label: string | null): void {
   if (!label) return;
   for (const option of host.querySelectorAll<HTMLOptionElement>('select.clr-page-size-select option')) {
