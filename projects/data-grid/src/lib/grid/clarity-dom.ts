@@ -77,7 +77,7 @@ function fitScrollbarSpacer(host: HTMLElement): void {
 /**
  * Catches the footer's All (ALL_ROWS) being picked before Clarity sees it, while `goesVirtual()`: Clarity would
  * set its page size at once and draw every row through the paged template, and only then would the grid hear
- * of it and switch to virtual scrolling (1,000 rows built for nothing). `onPick` switches first; the new page
+ * of it and switch to virtual scrolling (every row built for nothing). `onPick` switches first; the new page
  * size reaches Clarity through the grid's `[pageSize]`, after its paged rows are gone. Returns the undo.
  */
 export function interceptAllRowsPick(host: HTMLElement, goesVirtual: () => boolean, onPick: () => void): () => void {

@@ -91,9 +91,6 @@ ClarityIcons.addIcons(
 /** Virtual scrolling: rows are at most this many lines tall (see virtualLines). */
 const VIRTUAL_MAX_LINES = 10;
 
-/** Tables this big (all rows) scroll virtually when the footer's All is picked (see virtualMode). */
-const ALL_VIRTUAL_FROM = 1000;
-
 /** Rows past which the counts wait for a pause in typing in a header filter. */
 const BIG_TABLE = 5000;
 
@@ -305,9 +302,9 @@ export class DataGrid<T> implements OnInit {
   readonly pageSize = input(25);
   readonly pageSizeOptions = input<number[]>([10, 25, 50, 100]);
   /**
-   * Adds **All** to the footer's "items per page": every row in one list. On tables of 1,000 rows or more, All
-   * scrolls virtually (see `virtualScroll`: only the rows on screen are drawn, all equally tall), so it stays quick;
-   * smaller tables show every row in full. Picking a page size goes back to pages.
+   * Adds **All** to the footer's "items per page": every row in one list, scrolled virtually (see
+   * `virtualScroll`: only the rows on screen are drawn, all equally tall), so it stays quick at any size.
+   * Picking a page size goes back to pages.
    */
   readonly showAllOption = input(false, { transform: booleanAttribute });
   /** The text of that option. */
@@ -326,15 +323,14 @@ export class DataGrid<T> implements OnInit {
   readonly virtualScroll = input(false, { transform: booleanAttribute });
   /**
    * Whether rows are drawn virtually now: always with `virtualScroll`, and while the footer's **All** is picked
-   * (`showAllOption`) on a table of ALL_VIRTUAL_FROM rows or more, since drawing that many at once is slow.
-   * Counted on all rows, not the filtered ones, so filtering doesn't switch modes. With All the pager stays, so
-   * picking a page size goes back to pages. appfx switches its row template; Clarity's own sorting and filtering go off and back on
+   * (`showAllOption`), whatever the table's size (user's choice: it used to start at 1,000 rows). With All the
+   * pager stays, so picking a page size goes back to pages. appfx switches its row template; Clarity's own sorting and filtering go off and back on
    * with it (ClrDatagridItems smartens up when created).
    */
   protected readonly virtualMode = computed(
     () =>
       this.virtualScroll() ||
-      (this.showAllOption() && this.currentPageSize() === ALL_ROWS && this.items().length >= ALL_VIRTUAL_FROM),
+      (this.showAllOption() && this.currentPageSize() === ALL_ROWS),
   );
   /**
    * Virtual scrolling places rows by one fixed height, so every row is as tall as the tallest: the most lines
@@ -632,7 +628,7 @@ export class DataGrid<T> implements OnInit {
       destroyRef.onDestroy(
         interceptAllRowsPick(
           this.host.nativeElement,
-          () => this.showAllOption() && this.items().length >= ALL_VIRTUAL_FROM,
+          () => this.showAllOption(),
           () => this.setPaging(ALL_ROWS, 1),
         ),
       );

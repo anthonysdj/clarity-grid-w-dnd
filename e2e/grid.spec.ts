@@ -2,7 +2,7 @@ import { APIRequestContext, expect, Page, test } from '@playwright/test';
 import { E2E_API } from '../playwright.config';
 
 /*
- * Browser tests of the Tasks demo (1,000 tasks): sorting, "All" (virtual scrolling from 1,000 rows), filters,
+ * Browser tests of the Tasks demo (1,000 tasks): sorting, "All" (virtual scrolling), filters,
  * bulk actions, saving. They read what's on screen, through the helpers below.
  */
 
@@ -127,7 +127,7 @@ test.describe('sorting', () => {
   });
 });
 
-test.describe('All (virtual scrolling from 1,000 rows)', () => {
+test.describe('All (virtual scrolling)', () => {
   test('switches to virtual scrolling and back to pages, keeping the sort', async ({ page }) => {
     await sortBy(page, 'Est. (h)');
     await pageSize(page, 'All');
@@ -199,14 +199,12 @@ test.describe('All (virtual scrolling from 1,000 rows)', () => {
     cells.forEach((left, i) => expect(Math.abs(left - headers[i]), `column ${i}`).toBeLessThan(2));
   });
 
-  test('a table under 1,000 rows shows every row in full instead', async ({ page }) => {
-    await rows(page).first().locator('input[type=checkbox]').check({ force: true });
-    await page.getByRole('button', { name: /Bulk actions/ }).click();
-    await page.getByRole('menuitem', { name: 'Delete' }).click();
-    await expect(total(page)).toHaveText('Showing 999 of 999');
+  test('a small table scrolls virtually too', async ({ page }) => {
+    await page.locator('.dg-pill').filter({ hasText: 'No status' }).click();
+    await expect(total(page)).toHaveText('Showing 27 of 1000');
     await pageSize(page, 'All');
-    await expect(grid(page)).not.toHaveClass(/dg-virtual/);
-    await expect(rows(page)).toHaveCount(999);
+    await expect(grid(page)).toHaveClass(/dg-virtual/);
+    await expect(rows(page)).toHaveCount(27);
   });
 });
 

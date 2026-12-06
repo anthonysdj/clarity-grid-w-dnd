@@ -116,9 +116,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `change` in capture phase when All goes virtual and sets the page size itself.
   `alignCells` skips rows already aligned to the current header widths (WeakMap per row: widths + first/last cell).
 - "All" page size (user's request, 2026-12-05): `showAllOption` + `showAllLabel`. Picking All switches to virtual
-  mode live (`virtualMode()` = `virtualScroll() || (showAllOption && currentPageSize === ALL_ROWS && items().length >= 1000)`
-  (`ALL_VIRTUAL_FROM`, user's choice: all rows, not filtered, so filtering never switches modes); user found
-  All slow when a filter widened: Clarity builds every returning row). The pager stays (pageSize ALL_ROWS) so
+  mode live (`virtualMode()` = `virtualScroll() || (showAllOption && currentPageSize === ALL_ROWS)`, at any
+  table size: user's choice, 2026-12-05, after a 1,000-row cutoff; user found All slow when a filter widened:
+  Clarity builds every returning row). The pager stays (pageSize ALL_ROWS) so
   a page size switches back; ClrDatagridItems smartens Clarity's Items up again when re-created.
   Clarity's page size select only takes numbers and prints `{{ option }}`, so the grid appends `ALL_ROWS`
   (1e9, clarity-dom.ts) and `labelAllRowsOption` renames that option's text in `maintainClarityHeaders`'s
@@ -294,7 +294,7 @@ on the Tasks demo. Own servers, apart from the user's `npm start`: mock API :310
 report: headed run failed). `beforeEach` empties the test API's `taskScreen` record (PUT `contextValue: '{}'`).
 One worker. Real scrollbars (`ignoreDefaultArgs: ['--hide-scrollbars']`): headless hid them, and with them a bug. Covers sorting (all rows, people by name, empty
 values last both ways, pages = All), All ↔ pages, virtual rows (equal heights, no gaps, scroll area fits every
-row, subtitles, Actions header over its cells, columns aligned), under 1,000 rows not virtual, pills/search
+row, subtitles, Actions header over its cells, columns aligned), small tables virtual too, pills/search
 totals, saved sort after reload, narrow window footer. Helpers read cells by header label. Found: virtual row
 height was measured on the first row, 1px shorter (no top border): the last 16 of 1,000 rows were out of reach.
 

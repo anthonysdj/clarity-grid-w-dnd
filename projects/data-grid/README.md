@@ -82,7 +82,7 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `noMatchesLabel` | `'No rows match these filters.'` | The message over the rows when the filters let none through (with a **Clear filters** button) |
 | `noRowsLabel` | `'Nothing to show yet.'` | The message over the rows when there are none at all, once loaded, e.g. `'No tasks yet.'` |
 | `pageSize` / `pageSizeOptions` | `25` / `[10, 25, 50, 100]` | |
-| `showAllOption` | `false` | Adds **All** to "items per page": every row in one list. On tables of 1,000 rows or more, All scrolls virtually (as with `virtualScroll`: quick, every row as tall as the tallest); smaller tables show every row in full. Picking a page size goes back to pages |
+| `showAllOption` | `false` | Adds **All** to "items per page": every row in one list, scrolled virtually (as with `virtualScroll`: quick at any size, every row as tall as the tallest). Picking a page size goes back to pages |
 | `virtualScroll` | `false` | One long list instead of pages, drawing only the rows on screen: big tables (10,000+ rows) scroll and filter quickly. Set it once. Every row is as tall as the tallest row's content (subtext, `each` lines, link lists; up to 10 lines), and long text ends in "…" instead of wrapping |
 | `showAllLabel` | `'All'` | Text of that option |
 | `loading` | `false` | A progress bar under the header; the rows stay, dimmed, until new ones arrive (a spinner when there are none yet). Also disables the Refresh button |
