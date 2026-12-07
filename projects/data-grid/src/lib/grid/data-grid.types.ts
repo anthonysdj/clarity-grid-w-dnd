@@ -206,7 +206,8 @@ export function mailto(to: string | string[], fields: MailtoFields = {}): string
     // Line breaks in a mailto body must be CRLF.
     fields.body && `body=${encodeURIComponent(fields.body.replace(/\r?\n/g, '\r\n'))}`,
   ].filter(Boolean);
-  return `mailto:${addresses(to)}${params.length ? `?${params.join('&')}` : ''}`;
+  const query = params.length ? '?' + params.join('&') : '';
+  return `mailto:${addresses(to)}${query}`;
 }
 
 /** What `mailtoLinks()` takes: see there. */

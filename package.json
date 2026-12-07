@@ -12,7 +12,8 @@
     "watch": "ng build data-grid --watch --configuration development",
     "test": "ng test data-grid --watch=false",
     "test:demo": "ng test demo",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "lint": "eslint ."
   },
   "private": true,
   "packageManager": "npm@10.9.9",
@@ -37,12 +38,19 @@
     "@angular/build": "^22.3.0",
     "@angular/cli": "^22.3.0",
     "@angular/compiler-cli": "^22.3.0",
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
+    "angular-eslint": "^22.8.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-security": "^4.2.1",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "globals": "^17.15.0",
     "jsdom": "^31.0.0",
     "ng-packagr": "^22.0.0",
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",
+    "typescript-eslint": "^8.74.0",
     "vitest": "^5.0.0"
   }
 }

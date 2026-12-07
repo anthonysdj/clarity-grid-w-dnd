@@ -303,6 +303,9 @@ row, subtitles, Actions header over its cells, columns aligned), small tables vi
 totals, saved sort after reload, narrow window footer. Helpers read cells by header label. Found: virtual row
 height was measured on the first row, 1px shorter (no top border): the last 16 of 1,000 rows were out of reach.
 
+Lint (2026-12-07, user's request: offline security + code quality scan): `npm run lint` = ESLint (`eslint.config.mjs`)
+with typescript-eslint, angular-eslint, sonarjs and security. No errors allowed; warnings are known. Runs in CI.
+
 ## Environment
 
 Since 2026-12-05 the Claude sandbox runs Node (v26, from Vite+ in `~/.local/share/vite-plus`; pnpm in

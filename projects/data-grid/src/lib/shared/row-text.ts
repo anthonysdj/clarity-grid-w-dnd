@@ -188,9 +188,15 @@ export class RowTextCache<T> {
     // Rows that aren't objects can't be keys of a WeakMap: worked out each time.
     if (item === null || typeof item !== 'object') return make();
     let byKey = store.get(item);
-    if (!byKey) store.set(item, (byKey = new Map()));
+    if (!byKey) {
+      byKey = new Map();
+      store.set(item, byKey);
+    }
     let value = byKey.get(key);
-    if (value === undefined) byKey.set(key, (value = make()));
+    if (value === undefined) {
+      value = make();
+      byKey.set(key, value);
+    }
     return value;
   }
 }

@@ -55,7 +55,8 @@ export class ServerGridStorage implements DataGridStore {
    */
   load(contextType: string): Promise<void> {
     const context = this.context(contextType);
-    return (context.loading ??= this.fetch(contextType, context));
+    context.loading ??= this.fetch(contextType, context);
+    return context.loading;
   }
 
   // The grid gives and expects JSON text: give back exactly what it set.
@@ -100,7 +101,10 @@ export class ServerGridStorage implements DataGridStore {
 
   private context(type: string): Context {
     let context = this.contexts.get(type);
-    if (!context) this.contexts.set(type, (context = { grids: {}, other: {} }));
+    if (!context) {
+      context = { grids: {}, other: {} };
+      this.contexts.set(type, context);
+    }
     return context;
   }
 

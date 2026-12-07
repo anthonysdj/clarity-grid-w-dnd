@@ -9,8 +9,12 @@ function memoryStore(initial: Record<string, string> = {}) {
   const store: DataGridStore & { data: Map<string, string> } = {
     data,
     getItem: key => data.get(key) ?? null,
-    setItem: vi.fn((key: string, value: string) => void data.set(key, value)),
-    removeItem: vi.fn((key: string) => void data.delete(key)),
+    setItem: vi.fn((key: string, value: string) => {
+      data.set(key, value);
+    }),
+    removeItem: vi.fn((key: string) => {
+      data.delete(key);
+    }),
   };
   return store;
 }

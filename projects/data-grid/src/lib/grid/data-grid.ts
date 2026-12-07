@@ -98,6 +98,8 @@ const BIG_TABLE = 5000;
 /** uid of the sticky right-hand column that holds each row's Actions menu. */
 const ACTIONS_ID = '__actions';
 
+let nextId = 0;
+
 /**
  * A Clarity datagrid with the usual setup done for you: drag-to-reorder columns (saved if you give a
  * `storageKey`), a cog menu to show and hide columns, an Actions menu on each row, a fixed header and footer
@@ -566,6 +568,8 @@ export class DataGrid<T> implements OnInit {
 
 
   protected readonly columnMenuOpen = signal(false);
+  /** Starts the ids of the cog menu's checkboxes: unique per grid. */
+  protected readonly menuId = `dg-column-${nextId++}-`;
 
   protected readonly columnMenuPositions: ConnectedPosition[] = [
     { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },

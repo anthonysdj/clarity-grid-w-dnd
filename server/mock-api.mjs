@@ -57,7 +57,8 @@ async function handle(req, res) {
     const contextType = url.searchParams.get('contextType');
     if (!contextType) return send(res, 400, { error: 'contextType is required' });
     const delay = Number(process.env.MOCK_API_DELAY) || 0;
-    console.log(`[mock-api] read ${contextType}${delay ? ` (answering in ${delay} ms)` : ''}`);
+    const note = delay ? ` (answering in ${delay} ms)` : '';
+    console.log(`[mock-api] read ${contextType}${note}`);
     if (delay) await new Promise(resolve => setTimeout(resolve, delay));
     const record = records.get(key(SESSION_USER, contextType));
     return record ? send(res, 200, record) : send(res, 404, { error: 'No saved context' });

@@ -240,6 +240,23 @@ test.describe('filters', () => {
     });
   }
 
+  test('a click on the search icon or a keyword goes to the input, and keeps the keywords', async ({ page }) => {
+    const input = page.getByRole('searchbox', { name: 'Search rows' });
+    const keywords = page.locator('.dg-search-keyword');
+    for (const word of ['task', 'a']) {
+      await input.fill(word);
+      await input.press('Enter');
+    }
+    for (const part of [page.locator('.dg-search-icon'), keywords.first().locator('> span')]) {
+      await input.blur();
+      await part.click();
+      await expect(input).toBeFocused();
+      await expect(keywords).toHaveCount(2);
+    }
+    await page.getByRole('button', { name: 'Remove keyword a', exact: true }).click();
+    await expect(keywords).toHaveText(['task']);
+  });
+
   test('the search finds rows and the total follows', async ({ page }) => {
     await page.getByPlaceholder('Search').fill('Gabriel Kim');
     await expect(total(page)).not.toHaveText('Showing 1000 of 1000');

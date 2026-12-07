@@ -51,12 +51,12 @@ let nextId = 0;
   imports: [A11yModule, ClrIcon, DatePicker, OverlayModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div #box class="dg-search" [title]="hint()" (click)="field.focus()">
+    <label #box class="dg-search" [for]="fieldId" [title]="hint()">
       <cds-icon class="dg-search-icon" shape="search" size="14" aria-hidden="true"></cds-icon>
       @if (keywords().length) {
-        <ul class="dg-search-keywords" [attr.aria-label]="'Keywords'">
+        <span class="dg-search-keywords" role="list" [attr.aria-label]="'Keywords'">
           @for (keyword of keywords(); track $index) {
-            <li class="dg-search-keyword" [title]="keyword">
+            <span class="dg-search-keyword" role="listitem" [title]="keyword">
               <span>{{ keywordLabel(keyword) }}</span>
               <button
                 type="button"
@@ -65,13 +65,14 @@ let nextId = 0;
               >
                 <cds-icon shape="window-close" size="10" aria-hidden="true"></cds-icon>
               </button>
-            </li>
+            </span>
           }
-        </ul>
+        </span>
       }
       <input
         #field
         type="search"
+        [id]="fieldId"
         class="dg-search-input"
         enterkeyhint="enter"
         autocomplete="off"
@@ -145,7 +146,7 @@ let nextId = 0;
           <cds-icon shape="window-close" size="12" aria-hidden="true"></cds-icon>
         </button>
       }
-    </div>
+    </label>
     <span class="dg-visually-hidden" [id]="hintId">{{ hint() }}</span>
   `,
 })
@@ -155,7 +156,8 @@ export class GridSearch implements OnInit {
   /** Set in ngOnInit, once the saved picks are taken: until then, don't overwrite the grid's saved ones. */
   private readonly registration = signal<ToolbarFilterRegistration<any> | null>(null);
   private readonly destroyRef = inject(DestroyRef);
-  protected readonly hintId = `dg-search-hint-${nextId++}`;
+  protected readonly fieldId = `dg-search-${nextId++}`;
+  protected readonly hintId = `${this.fieldId}-hint`;
 
   /**
    * The fields to search, each a row property or a dotted path into nested data (`'data.task.title'`).

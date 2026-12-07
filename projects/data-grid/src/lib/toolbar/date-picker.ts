@@ -90,7 +90,7 @@ type View = 'days' | 'months' | 'years';
 
     @switch (mode()) {
       @case ('years') {
-        <div class="dg-date-cells" (keydown)="onCellKeydown($event, 3, 12)">
+        <div class="dg-date-cells">
           @for (y of yearCells(); track y) {
             <button
               type="button"
@@ -99,6 +99,7 @@ type View = 'days' | 'months' | 'years';
               [attr.aria-pressed]="y === year()"
               [attr.cdkFocusInitial]="y === year() ? '' : null"
               (click)="chooseYear(y)"
+              (keydown)="onCellKeydown($event, 3, 12)"
             >
               {{ y }}
             </button>
@@ -106,7 +107,7 @@ type View = 'days' | 'months' | 'years';
         </div>
       }
       @case ('months') {
-        <div class="dg-date-cells" (keydown)="onCellKeydown($event, 3, 1)">
+        <div class="dg-date-cells">
           @for (m of months; track m.index) {
             <button
               type="button"
@@ -116,6 +117,7 @@ type View = 'days' | 'months' | 'years';
               [attr.aria-label]="m.long + ' ' + year()"
               [attr.cdkFocusInitial]="m.index === monthIndex() ? '' : null"
               (click)="chooseMonth(m.index)"
+              (keydown)="onCellKeydown($event, 3, 1)"
             >
               {{ m.short }}
             </button>
@@ -123,7 +125,7 @@ type View = 'days' | 'months' | 'years';
         </div>
       }
       @default {
-        <div class="dg-date-grid" (keydown)="onDayKeydown($event)">
+        <div class="dg-date-grid">
           @for (name of weekdays; track $index) {
             <span class="dg-date-weekday" aria-hidden="true">{{ name }}</span>
           }
@@ -137,6 +139,7 @@ type View = 'days' | 'months' | 'years';
                 [attr.aria-current]="cell.today ? 'date' : null"
                 [attr.cdkFocusInitial]="cell.today || (!hasToday() && cell.day === 1) ? '' : null"
                 (click)="picked.emit(cell.iso!)"
+                (keydown)="onDayKeydown($event)"
               >
                 {{ cell.day }}
               </button>

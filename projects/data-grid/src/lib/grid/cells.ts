@@ -234,8 +234,11 @@ export function colorFor(text: string): GridTagColor {
 const ALLOWED_SCHEMES = ['http', 'https', 'mailto', 'tel'];
 
 function isAllowedHref(href: string): boolean {
-  // Browsers ignore leading whitespace and control characters before the scheme, so strip them too.
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href.replace(/^[\s\u0000-\u001f]+/, ''));
+  // Read it as browsers do: they drop tabs and newlines anywhere ("da\tta:"), and spaces and control
+  // characters at the start.
+  // eslint-disable-next-line no-control-regex -- control characters are what it strips
+  const url = href.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+/, '');
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url);
   return !scheme || ALLOWED_SCHEMES.includes(scheme[1].toLowerCase());
 }
 
