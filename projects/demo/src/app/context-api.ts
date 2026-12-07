@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 
 /** What the context API stores and returns, like the real app's: `contextValue` is JSON text. */
-export interface UserContext {
+interface UserContext {
   contextType: string;
   contextValue: string;
 }

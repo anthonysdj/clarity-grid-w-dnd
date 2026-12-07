@@ -303,9 +303,21 @@ row, subtitles, Actions header over its cells, columns aligned), small tables vi
 totals, saved sort after reload, narrow window footer. Helpers read cells by header label. Found: virtual row
 height was measured on the first row, 1px shorter (no top border): the last 16 of 1,000 rows were out of reach.
 
-Lint (2026-12-07, user's request: offline security + code quality scan): `npm run lint` = ESLint (`eslint.config.mjs`)
-with typescript-eslint, angular-eslint, sonarjs and security. Clean (no errors, no warnings): fix the code, don't turn rules off (user's rule).
-Runs in CI.
+Lint (2026-12-07, user's request: offline security + code quality scan): `npm run lint` = ESLint
+(`eslint.config.mjs`; `.mjs` because `.ts` needs jiti) with typescript-eslint `recommendedTypeChecked`,
+angular-eslint (templates + accessibility), sonarjs, security. `--max-warnings 0` (the security plugin only
+warns); runs in CI. **User's rule: fix the code, don't turn rules off** or add disable comments. Only
+`security/detect-object-injection` is off (flags every `x[y]`; all 30 hits harmless); one disable comment, in
+`isAllowedHref` (cells.ts: drops tabs/newlines anywhere and leading control characters, as browsers do).
+Traps from fixing lint: the search box is a `<label [for]>` (without `for` a click on a chip hits the first
+chip's × button); `GridRowColor` is `GridTagColor` exported under a second name (don't copy the list);
+`<dg-filter-pills [filters]>` takes `AnyPillFilter` (`GridPillFilter<Task>` isn't assignable to `<unknown>`).
+For the next release's notes (type-only breaks): `GridRowAction`/`GridBulkAction` default to `unknown` rows, not
+`any`; `DataGrid<T, Extra = unknown>`, so `extraState()` through `viewChild<DataGrid<T>>` is `unknown`.
+Browser tests never wait a fixed time: wait for a sign the action worked, then `settled(page)` (`e2e/settled.ts`).
+Team member filter: `member-filter.spec.ts` + a browser test. fallow (unused code, duplication) was run once by
+hand, 94/100: not added (about half its "unused" findings were wrong). `asn1js`, `pkijs`, `@angular/animations`
+are peer dependencies of `@clr/addons`: keep.
 
 ## Environment
 

@@ -5,9 +5,9 @@ ClarityIcons.addIcons(angleIcon);
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** `2026-06-03` for a day, in the user's time zone. */
-export const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** `2026-06` for a month. */
-export const isoMonth = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+const isoMonth = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 
 const monthLabel = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
 const monthName = new Intl.DateTimeFormat('en-US', { month: 'long' });

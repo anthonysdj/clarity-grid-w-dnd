@@ -38,7 +38,7 @@ const places: [string, string][] = [
 const statuses: Employee['status'][] = ['Active', 'Active', 'Active', 'On leave', 'Inactive'];
 
 /** The team rows are assigned to (the demo's "Team member" filter lists them). */
-export const team = [
+const team = [
   'Ana Santos', 'Ben Reyes', 'Carlo Cruz', 'Diana Garcia', 'Ethan Smith', 'Fatima Patel', 'Gabriel Kim', 'Hana Tanaka',
 ].map(name => ({ name, email: `${name.toLowerCase().replace(/ /g, '.')}@team.example` }));
 

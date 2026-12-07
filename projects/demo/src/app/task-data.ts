@@ -1,5 +1,5 @@
 /** A person who authors or works on tasks. */
-export interface Person {
+interface Person {
   name: string;
   email: string;
 }
@@ -34,7 +34,7 @@ export interface Task {
 }
 
 /** The authoring team: authors, reviewers and editors (the "Team member" filter lists them). */
-export const team: Person[] = [
+const team: Person[] = [
   'Ana Santos', 'Ben Reyes', 'Carlo Cruz', 'Diana Garcia', 'Ethan Smith', 'Fatima Patel', 'Gabriel Kim', 'Hana Tanaka',
 ].map(name => ({ name, email: `${name.toLowerCase().replace(/ /g, '.')}@team.example` }));
 

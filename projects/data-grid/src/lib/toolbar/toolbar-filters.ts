@@ -100,7 +100,7 @@ export class ToolbarFilters<T> {
 }
 
 /** Picks with nothing in them: `undefined`, `null`, `''`, and arrays and objects of those, all the way down. */
-export function isEmptyPick(value: unknown): boolean {
+function isEmptyPick(value: unknown): boolean {
   if (value === undefined || value === null || value === '') return true;
   if (Array.isArray(value)) return value.every(isEmptyPick);
   if (typeof value === 'object') return Object.values(value).every(isEmptyPick);

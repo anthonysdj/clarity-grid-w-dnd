@@ -108,7 +108,7 @@ export function collect(value: unknown, field: string, out: string[], depth = 0)
 }
 
 /** What a column shows for a row, as text: its `format`, links, `each` lines and `subtext`. */
-export function shownTexts<T>(column: GridColumn<T>, item: T, value: unknown, out: string[]): void {
+function shownTexts<T>(column: GridColumn<T>, item: T, value: unknown, out: string[]): void {
   // Column options are typed per field; here any field's value is passed, as ContentCell does.
   const c = column as unknown as {
     format?: (v: unknown, item: T) => string;

@@ -250,6 +250,19 @@ test.describe('filters', () => {
     });
   }
 
+  test('picking a team member shows their rows, and removing the chip brings the rest back', async ({ page }) => {
+    await page.getByRole('button', { name: 'Team member', exact: true }).click();
+    const list = page.getByRole('dialog', { name: 'Team member' });
+    await list.getByRole('searchbox').fill('Gabriel Kim');
+    const option = list.locator('.dg-member-option');
+    await expect(option).toHaveCount(1);
+    const count = await option.locator('.dg-member-count').innerText();
+    await option.getByRole('checkbox').check();
+    await expect(total(page)).toHaveText(`Showing ${count} of 1000`);
+    await list.getByRole('button', { name: 'Remove Gabriel Kim' }).click();
+    await expect(total(page)).toHaveText('Showing 1000 of 1000');
+  });
+
   test('a click on the search icon or a keyword goes to the input, and keeps the keywords', async ({ page }) => {
     const input = page.getByRole('searchbox', { name: 'Search rows' });
     const keywords = page.locator('.dg-search-keyword');
