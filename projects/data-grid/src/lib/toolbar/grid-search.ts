@@ -31,6 +31,9 @@ const chipMonth = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'nume
 
 let nextId = 0;
 
+/** Rows are read by field name. Not `unknown`: GridColumn<unknown> has no fields. */
+type AnyRow = Record<string, unknown>;
+
 /**
  * A search box for the grid's toolbar. Typing filters the rows as you go; **Enter** keeps what you typed
  * as a keyword, so you can type another: every keyword must match (each narrows the rows). It searches
@@ -151,10 +154,9 @@ let nextId = 0;
   `,
 })
 export class GridSearch implements OnInit {
-  // `any`: GridColumn<unknown> maps over no keys (never); rows are read by field name anyway.
-  private readonly grid = inject(DataGrid) as DataGrid<any>;
+  private readonly grid = inject(DataGrid) as DataGrid<AnyRow>;
   /** Set in ngOnInit, once the saved picks are taken: until then, don't overwrite the grid's saved ones. */
-  private readonly registration = signal<ToolbarFilterRegistration<any> | null>(null);
+  private readonly registration = signal<ToolbarFilterRegistration<AnyRow> | null>(null);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly fieldId = `dg-search-${nextId++}`;
   protected readonly hintId = `${this.fieldId}-hint`;
@@ -209,7 +211,7 @@ export class GridSearch implements OnInit {
   private readonly index = computed(() => {
     const columns = this.grid.columns();
     const only = this.fields();
-    const searched: { field: string; column?: GridColumn<any> }[] = only
+    const searched: { field: string; column?: GridColumn<AnyRow> }[] = only
       ? only.map(field => ({ field, column: columns.find(c => c.field === field) }))
       : columns.map(column => ({ field: column.field as string, column }));
     // From the grid's cache: after a change, only new or replaced rows have their text built.

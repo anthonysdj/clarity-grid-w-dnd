@@ -304,7 +304,8 @@ totals, saved sort after reload, narrow window footer. Helpers read cells by hea
 height was measured on the first row, 1px shorter (no top border): the last 16 of 1,000 rows were out of reach.
 
 Lint (2026-12-07, user's request: offline security + code quality scan): `npm run lint` = ESLint (`eslint.config.mjs`)
-with typescript-eslint, angular-eslint, sonarjs and security. No errors allowed; warnings are known. Runs in CI.
+with typescript-eslint, angular-eslint, sonarjs and security. Clean (no errors, no warnings): fix the code, don't turn rules off (user's rule).
+Runs in CI.
 
 ## Environment
 

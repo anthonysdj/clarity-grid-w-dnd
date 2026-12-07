@@ -17,7 +17,7 @@ export interface RowComparator<T> {
 }
 
 /** Every column's `sortComparator`: all rows equal, so Clarity keeps the order the grid sorted them in. */
-export const KEEP_ORDER: RowComparator<any> = { compare: () => 0 };
+export const KEEP_ORDER: RowComparator<unknown> = { compare: () => 0 };
 
 /**
  * `items` sorted by the sorted column of `columns` (the one whose `defaultSortOrder` appfx set: 1 ascending,

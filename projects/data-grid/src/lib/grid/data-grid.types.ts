@@ -128,7 +128,7 @@ export type GridCellIconInput = string | IconShapeTuple | GridCellIcon;
  * An entry in each row's Actions menu. Give it a `run` function (called with the row's item), or listen
  * to `(rowAction)` on the grid, or both.
  */
-export interface GridRowAction<T = any> {
+export interface GridRowAction<T = unknown> {
   label: string;
   /** Called with the row's item when the entry is picked. */
   run?: (item: T) => void;
@@ -150,7 +150,7 @@ export interface GridRowActionEvent<T> {
  * An entry in the toolbar's **Bulk actions** menu, for the selected rows (needs `selection`). Give it a `run`
  * function (called with the selected items), or listen to `(bulkAction)` on the grid, or both.
  */
-export interface GridBulkAction<T = any> {
+export interface GridBulkAction<T = unknown> {
   label: string;
   /** Called with the selected items (a copy of the array) when the entry is picked. */
   run?: (items: T[]) => void;

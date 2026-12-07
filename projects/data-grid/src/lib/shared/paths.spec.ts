@@ -45,12 +45,11 @@ describe('paths', () => {
   });
 
   it('type-checks paths (compile-time)', () => {
-    const ok: GridPath<Row>[] = ['status', 'data.task.assignees', 'data.task.assignees.email', 'data.tasks.owner'];
-    // @ts-expect-error: no such path
-    const typo: GridPath<Row> = 'data.task.asignees';
-    // @ts-expect-error: can't go into a string
-    const tooDeep: GridPath<Row> = 'status.length';
-    const loose: GridPath<any> = 'anything.at.all';
-    expect([ok, typo, tooDeep, loose]).toBeTruthy();
+    expectTypeOf<'status' | 'data.task.assignees' | 'data.task.assignees.email' | 'data.tasks.owner'>().toExtend<GridPath<Row>>();
+    // No such path, and no going into a string.
+    expectTypeOf<'data.task.asignees'>().not.toExtend<GridPath<Row>>();
+    expectTypeOf<'status.length'>().not.toExtend<GridPath<Row>>();
+    // Rows of no known type: any path.
+    expectTypeOf<GridPath<unknown>>().toEqualTypeOf<string>();
   });
 });

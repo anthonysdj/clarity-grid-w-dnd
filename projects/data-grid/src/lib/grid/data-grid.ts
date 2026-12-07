@@ -152,7 +152,7 @@ let nextId = 0;
     '[style.--dg-virtual-lines]': 'virtualLines()',
   },
 })
-export class DataGrid<T> implements OnInit {
+export class DataGrid<T, Extra = unknown> implements OnInit {
   // ---- Data ----------------------------------------------------------------------------------
 
   /** The rows. */
@@ -255,7 +255,7 @@ export class DataGrid<T> implements OnInit {
    * filter picked in the toolbar: `[(extraState)]="filters"`. Anything JSON can hold. Restored when the
    * grid starts; "Reset all" leaves it alone (it's the app's).
    */
-  readonly extraState = model<any>(undefined);
+  readonly extraState = model<Extra>(undefined as Extra);
 
   /**
    * Leave it unset to follow the app: the grid uses the nearest Clarity `cds-theme` attribute above it
@@ -654,7 +654,7 @@ export class DataGrid<T> implements OnInit {
     const state = this.settings.read();
     const saved = this.savedFontSize(state);
     if (saved !== null) this.fontSize.set(saved);
-    if (state?.extra !== undefined) this.extraState.set(state.extra);
+    if (state?.extra !== undefined) this.extraState.set(state.extra as Extra);
     // Before the toolbar filters' own ngOnInit (they're content, after the grid): they take their picks from here.
     this.toolbarFilters.restore(state?.toolbar);
   }
@@ -697,7 +697,7 @@ export class DataGrid<T> implements OnInit {
   discard(): void {
     const state = this.settings.read();
     this.applyState(state);
-    if (state?.extra !== undefined) this.extraState.set(state.extra);
+    if (state?.extra !== undefined) this.extraState.set(state.extra as Extra);
     this.saveState();
   }
 
@@ -834,8 +834,8 @@ export class DataGrid<T> implements OnInit {
   // ---- Column changes (header drag, cog menu) --------------------------------------------------
 
   /** After a column is dragged (or moved with the keyboard) to a new position. */
-  protected onColumnOrderChange(event: { columns: ColumnDefinition<any>[] }): void {
-    this.columnList.adoptOrder(event.columns as ColumnDefinition<T>[]);
+  protected onColumnOrderChange(event: { columns: ColumnDefinition<T>[] }): void {
+    this.columnList.adoptOrder(event.columns);
     this.saveState();
   }
 

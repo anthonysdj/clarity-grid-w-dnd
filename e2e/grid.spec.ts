@@ -1,5 +1,6 @@
 import { APIRequestContext, expect, Page, test } from '@playwright/test';
 import { E2E_API } from '../playwright.config';
+import { settled } from './settled';
 
 /*
  * Browser tests of the Tasks demo (1,000 tasks): sorting, "All" (virtual scrolling), filters,
@@ -36,27 +37,36 @@ async function column(page: Page, label: string): Promise<string[]> {
 /** Clicks a header to sort: once ascending, twice descending. Waits for the rows to settle. */
 async function sortBy(page: Page, label: string, times = 1): Promise<void> {
   const header = page.locator('.datagrid-header clr-dg-column').filter({ hasText: label }).first();
-  for (let i = 0; i < times; i++) await header.locator('button.datagrid-column-title').click();
-  await page.waitForTimeout(150);
+  for (let i = 0; i < times; i++) {
+    const before = (await header.getAttribute('aria-sort')) ?? '';
+    await header.locator('button.datagrid-column-title').click();
+    await expect(header).not.toHaveAttribute('aria-sort', before);
+  }
+  await settled(page);
 }
 
 async function pageSize(page: Page, label: string): Promise<void> {
   await page.locator('select.clr-page-size-select').selectOption({ label });
-  await page.waitForTimeout(300);
+  if (label === 'All') await expect(grid(page)).toHaveClass(/dg-virtual/);
+  else await expect(grid(page)).not.toHaveClass(/dg-virtual/);
+  await settled(page);
 }
 
 async function lastPage(page: Page): Promise<void> {
-  await page.locator('button.pagination-last').click();
-  await page.waitForTimeout(150);
+  const button = page.locator('button.pagination-last');
+  await button.click();
+  await expect(button).toBeDisabled();
+  await settled(page);
 }
 
-/** Virtual scrolling: scrolls the rows box to the bottom. */
+/** Virtual scrolling: scrolls the rows box to the bottom, again if drawing the last rows made it longer. */
 async function scrollToBottom(page: Page): Promise<void> {
   const box = page.locator('.datagrid-content-virtual');
-  await box.evaluate(el => (el.scrollTop = el.scrollHeight));
-  await page.waitForTimeout(300);
-  await box.evaluate(el => (el.scrollTop = el.scrollHeight));
-  await page.waitForTimeout(300);
+  await expect(async () => {
+    await box.evaluate(el => (el.scrollTop = el.scrollHeight));
+    await settled(page);
+    expect(await box.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(1);
+  }).toPass();
 }
 
 const numbers = (texts: string[]) => texts.map(Number);
@@ -195,7 +205,7 @@ test.describe('All (virtual scrolling)', () => {
       .first()
       .locator('.datagrid-scrolling-cells > clr-dg-cell')
       .evaluateAll(list => list.map(c => Math.round(c.getBoundingClientRect().left)));
-    expect(cells.length).toBe(headers.length);
+    expect(cells).toHaveLength(headers.length);
     cells.forEach((left, i) => expect(Math.abs(left - headers[i]), `column ${i}`).toBeLessThan(2));
   });
 

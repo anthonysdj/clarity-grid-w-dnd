@@ -67,19 +67,18 @@ function memoryStore(initial: Record<string, unknown> = {}) {
     <span>{{ grid.columnState().length }} columns</span>
     <dg-data-grid #grid [items]="rows" [columns]="columns()" storageKey="grid" [saveMode]="saveMode()">
       <!-- One element per @if: a block with several is projected whole, into the default slot. -->
-      @if (withFilters) {
+      @if (withFilters()) {
         <dg-search />
       }
-      @if (withFilters) {
+      @if (withFilters()) {
         <dg-filter-pills [filters]="pills" />
       }
     </dg-data-grid>
   `,
 })
 class Host {
-  /** Set before the first change detection: adds a search box and status pills. */
-  static filters = false;
-  readonly withFilters = Host.filters;
+  /** Adds a search box and status pills. Set before the first change detection. */
+  readonly withFilters = signal(false);
   readonly rows: Row[] = [
     { id: 1, name: 'Ana', status: 'done' },
     { id: 2, name: 'Ben', status: 'todo' },
@@ -100,15 +99,14 @@ describe('DataGrid saved settings', () => {
   let fixture: ComponentFixture<Host>;
   let grid: DataGrid<Row>;
 
-  afterEach(() => (Host.filters = false));
-
-  async function setUp(saved: Record<string, unknown> = {}, mode: 'auto' | 'manual' = 'auto') {
+  async function setUp(saved: Record<string, unknown> = {}, mode: 'auto' | 'manual' = 'auto', withFilters = false) {
     store = memoryStore(saved);
     TestBed.configureTestingModule({
       providers: [provideDataGridStorage({ prefix: 'test:', storage: store })],
     });
     fixture = TestBed.createComponent(Host);
     fixture.componentInstance.saveMode.set(mode);
+    fixture.componentInstance.withFilters.set(withFilters);
     fixture.detectChanges();
     await fixture.whenStable();
     grid = fixture.debugElement.query(By.directive(DataGrid)).componentInstance;
@@ -213,10 +211,9 @@ describe('DataGrid saved settings', () => {
   });
 
   it('Clear filters clears the toolbar filters and the header filters, and nothing else', async () => {
-    Host.filters = true;
     await setUp({
       [KEY]: { version: 1, order: ['id', 'name', 'status'], hidden: ['id'], filters: { name: 'an' }, toolbar: { pills: { status: ['done'] } } },
-    });
+    }, 'auto', true);
     expect(grid.toolbarFilters.shown().map(r => r.name)).toEqual(['Ana']);
     grid.clearFilters();
     fixture.detectChanges();
@@ -252,16 +249,14 @@ describe('DataGrid saved settings', () => {
   };
 
   it('in manual mode, has nothing unsaved after a reload with saved filter picks', async () => {
-    Host.filters = true;
-    await setUp(savedWithFilters, 'manual');
+    await setUp(savedWithFilters, 'manual', true);
     // Restored: the pick and keyword filter the rows.
     expect(grid.toolbarFilters.picks()).toEqual({ pills: { status: ['done'] }, search: { keywords: ['ana'], text: '' } });
     expect(grid.unsavedChanges()).toBe(false);
   });
 
   it('in auto mode, writes nothing back after a reload with saved filter picks', async () => {
-    Host.filters = true;
-    await setUp(savedWithFilters);
+    await setUp(savedWithFilters, 'auto', true);
     expect(store.setItem).not.toHaveBeenCalled();
     expect(store.removeItem).not.toHaveBeenCalled();
   });

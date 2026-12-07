@@ -53,9 +53,7 @@ export default defineConfig(
     files: ['**/*.spec.ts'],
     rules: {
       'sonarjs/no-fixed-wait-in-tests': 'warn',
-      'sonarjs/no-trivial-assertions': 'off',
       'sonarjs/prefer-specific-assertions': 'warn',
-      'sonarjs/public-static-readonly': 'off',
     },
   },
   {
