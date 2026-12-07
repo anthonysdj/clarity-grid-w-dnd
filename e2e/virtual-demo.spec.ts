@@ -7,10 +7,10 @@ async function countRowsBuilt(page: import('@playwright/test').Page): Promise<vo
     const w = window as unknown as { __rowsBuilt: number };
     w.__rowsBuilt = 0;
     const create = document.createElement.bind(document);
-    document.createElement = ((tag: string, options?: ElementCreationOptions) => {
+    document.createElement = (tag: string, options?: ElementCreationOptions) => {
       if (tag.toLowerCase() === 'clr-dg-row') w.__rowsBuilt++;
       return create(tag, options);
-    }) as typeof document.createElement;
+    };
   });
 }
 

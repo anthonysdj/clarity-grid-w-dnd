@@ -58,7 +58,7 @@ export class TasksDemo {
     const record = this.api.records()['taskScreen'];
     if (!record) return '';
     // contextValue is JSON text, as the server stores it; parsed here only to show it readably.
-    return JSON.stringify({ ...record, contextValue: JSON.parse(record.contextValue) }, null, 2);
+    return JSON.stringify({ ...record, contextValue: JSON.parse(record.contextValue) as unknown }, null, 2);
   });
 
   /**

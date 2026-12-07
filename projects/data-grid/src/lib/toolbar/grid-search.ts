@@ -213,7 +213,7 @@ export class GridSearch implements OnInit {
     const only = this.fields();
     const searched: { field: string; column?: GridColumn<AnyRow> }[] = only
       ? only.map(field => ({ field, column: columns.find(c => c.field === field) }))
-      : columns.map(column => ({ field: column.field as string, column }));
+      : columns.map(column => ({ field: column.field, column }));
     // From the grid's cache: after a change, only new or replaced rows have their text built.
     const cache = this.grid.rowText();
     const index = new Map<unknown, string[]>();

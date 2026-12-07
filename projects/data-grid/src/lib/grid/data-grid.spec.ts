@@ -5,7 +5,7 @@ import { DataGrid } from './data-grid';
 import { FilterPills, GridPillFilter } from '../toolbar/filter-pills';
 import { GridSearch } from '../toolbar/grid-search';
 import { GridColumn } from './data-grid.types';
-import { DataGridStore, provideDataGridStorage } from '../settings/grid-storage';
+import { DataGridStore, provideDataGridStorage, SavedGridState } from '../settings/grid-storage';
 
 // jsdom has no ResizeObserver, IntersectionObserver or matchMedia; the grid and Clarity only need them to
 // exist here (nothing in these tests depends on sizes or visibility).
@@ -22,18 +22,26 @@ class NoopObserver {
 }
 globalThis.ResizeObserver ??= NoopObserver as unknown as typeof ResizeObserver;
 globalThis.IntersectionObserver ??= NoopObserver as unknown as typeof IntersectionObserver;
-Element.prototype.scrollIntoView ??= function () {};
-Element.prototype.getAnimations ??= () => [];
-window.matchMedia ??= ((query: string) => ({
-  matches: false,
-  media: query,
-  onchange: null,
-  addListener: () => {},
-  removeListener: () => {},
-  addEventListener: () => {},
-  removeEventListener: () => {},
-  dispatchEvent: () => false,
-})) as typeof window.matchMedia;
+
+/** Adds what `target` doesn't have yet. */
+function polyfill(target: object, missing: Record<string, unknown>): void {
+  for (const [name, value] of Object.entries(missing)) {
+    if (!(name in target)) Object.defineProperty(target, name, { value, configurable: true, writable: true });
+  }
+}
+polyfill(Element.prototype, { scrollIntoView: () => {}, getAnimations: () => [] });
+polyfill(window, {
+  matchMedia: (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  }),
+});
 
 interface Row {
   id: number;
@@ -109,7 +117,7 @@ describe('DataGrid saved settings', () => {
     fixture.componentInstance.withFilters.set(withFilters);
     fixture.detectChanges();
     await fixture.whenStable();
-    grid = fixture.debugElement.query(By.directive(DataGrid)).componentInstance;
+    grid = fixture.debugElement.query(By.directive(DataGrid)).componentInstance as DataGrid<Row>;
   }
 
   async function hide(id: string) {
@@ -120,7 +128,7 @@ describe('DataGrid saved settings', () => {
     await fixture.whenStable();
   }
 
-  const saved = () => JSON.parse(store.data.get(KEY) ?? 'null');
+  const saved = () => JSON.parse(store.data.get(KEY) ?? 'null') as SavedGridState;
   const ids = () => grid.columnState().map(c => c.id);
   const hidden = () => grid.columnState().filter(c => c.hidden).map(c => c.id);
 
@@ -148,10 +156,9 @@ describe('DataGrid saved settings', () => {
       },
     });
     const columns = (grid as unknown as { managedColumns: () => Record<string, unknown>[] }).managedColumns();
-    const byId = Object.fromEntries(columns.map(c => [c['uid'], c]));
-    expect(byId['name']['width']).toBe('240px');
-    expect(byId['name']['defaultFilterValue']).toBe('an');
-    expect(byId['status']['defaultSortOrder']).toBe(-1);
+    const byId = new Map(columns.map(c => [c['uid'], c]));
+    expect(byId.get('name')).toMatchObject({ width: '240px', defaultFilterValue: 'an' });
+    expect(byId.get('status')).toMatchObject({ defaultSortOrder: -1 });
     expect(store.setItem).not.toHaveBeenCalled();
   });
 

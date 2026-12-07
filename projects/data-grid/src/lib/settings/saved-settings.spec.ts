@@ -46,7 +46,7 @@ describe('SavedSettings', () => {
 
     const moved = { ...defaults(), order: ['status', 'name', 'due'] };
     settings.write(settings.change(moved, defaults())!);
-    expect(JSON.parse(store.data.get(KEY)!).order).toEqual(['status', 'name', 'due']);
+    expect(JSON.parse(store.data.get(KEY)!)).toMatchObject({ order: ['status', 'name', 'due'] });
 
     expect(settings.change(defaults(), defaults())).toBeNull();
   });

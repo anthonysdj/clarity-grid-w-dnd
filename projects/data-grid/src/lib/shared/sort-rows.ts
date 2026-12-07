@@ -32,7 +32,7 @@ export function sortRows<T>(
   text: (item: T, field: string) => string,
 ): T[] {
   const column = columns.find(
-    c => !c.hidden && (c.defaultSortOrder === 1 || c.defaultSortOrder === -1) && (c.sortComparator || c.sortAndFilterByField),
+    c => !c.hidden && c.defaultSortOrder && (c.sortComparator || c.sortAndFilterByField),
   );
   if (!column) return items;
   const direction = column.defaultSortOrder as number;

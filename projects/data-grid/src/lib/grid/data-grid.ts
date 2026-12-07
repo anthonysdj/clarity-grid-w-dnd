@@ -816,7 +816,8 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
         def.columnRendererConfig = {};
       }
       if (def.columnRenderer === ContentCell) {
-        def.columnRendererConfig = { ...def.columnRendererConfig, rowColor: this.rowColor, rowPainter: this.rowPainter };
+        const config = def.columnRendererConfig as ContentCellConfig<T>;
+        def.columnRendererConfig = { ...config, rowColor: this.rowColor, rowPainter: this.rowPainter };
       }
     }
     return defs;

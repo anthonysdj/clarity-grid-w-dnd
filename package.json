@@ -13,7 +13,7 @@
     "test": "ng test data-grid --watch=false",
     "test:demo": "ng test demo",
     "e2e": "playwright test",
-    "lint": "eslint ."
+    "lint": "eslint . --max-warnings 0"
   },
   "private": true,
   "packageManager": "npm@10.9.9",

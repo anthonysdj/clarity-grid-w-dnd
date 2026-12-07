@@ -34,26 +34,18 @@ export default defineConfig(
   { files: ['**/*.mjs'], languageOptions: { globals: globals.node } },
   {
     files: ['**/*.ts', '**/*.mts'],
-    extends: [tseslint.configs.recommended, angular.configs.tsRecommended],
+    extends: [tseslint.configs.recommendedTypeChecked, angular.configs.tsRecommended],
     processor: angular.processInlineTemplates,
     languageOptions: {
-      // sonarjs needs the types for many of its rules.
+      // Type information, for the type-checked rules and many of sonarjs's.
       parserOptions: {
         projectService: { allowDefaultProject: ['vitest.config.mts'] },
         tsconfigRootDir: import.meta.dirname,
       },
     },
     rules: {
-      '@typescript-eslint/no-explicit-any': 'warn',
       // `{ [key]: _old, ...rest }` leaves a key out.
       '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }],
-    },
-  },
-  {
-    files: ['**/*.spec.ts'],
-    rules: {
-      'sonarjs/no-fixed-wait-in-tests': 'warn',
-      'sonarjs/prefer-specific-assertions': 'warn',
     },
   },
   {

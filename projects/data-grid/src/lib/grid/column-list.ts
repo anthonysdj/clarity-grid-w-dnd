@@ -68,7 +68,7 @@ export class ColumnList<T> {
         existing.hidden = fresh.hidden;
         existing.defaultSortOrder = fresh.defaultSortOrder;
         existing.width = fresh.width;
-        existing.defaultFilterValue = fresh.defaultFilterValue;
+        existing.defaultFilterValue = fresh.defaultFilterValue as unknown;
         return existing;
       }),
     );

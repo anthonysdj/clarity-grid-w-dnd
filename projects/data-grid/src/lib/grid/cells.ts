@@ -178,7 +178,7 @@ export interface RowActionsConfig<T> extends RowPaintConfig<T> {
 })
 export class RowActionsCell<T> extends CellBase<T> {
   protected get config(): RowActionsConfig<T> {
-    return this.column!.columnRendererConfig;
+    return this.column!.columnRendererConfig as RowActionsConfig<T>;
   }
 
   /** The menu renders in the CDK overlay, outside the grid: give it the theme in effect at this row. */
@@ -256,7 +256,7 @@ export function resolveIcon(input: GridCellIconInput | null | undefined): Conten
       registeredIcons.add(name);
     }
   } else {
-    name = icon.shape as string;
+    name = icon.shape;
   }
   return { name, status: icon.status, solid: !!icon.solid, label: icon.label };
 }
@@ -428,7 +428,7 @@ export function contentView<T>(item: T, column: ColumnDefinition<T>): ContentVie
 /** A value as text, for a column without `format`. */
 function plainText(value: unknown): string {
   if (value === null || value === undefined) return '';
-  return Array.isArray(value) ? value.join(', ') : String(value);
+  return (Array.isArray(value) ? value : [value]).join(', ');
 }
 
 type Line = GridCellLink | { text: string; href?: string; label?: string };

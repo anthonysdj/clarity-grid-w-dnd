@@ -160,7 +160,7 @@ test.describe('All (virtual scrolling)', () => {
       );
       // Every row but the first has a 1px top border: they're 1px taller, and all alike.
       const heights = new Set(boxes.slice(1).map(b => Math.round(b.height)));
-      expect(heights.size, `${where}: row heights ${[...heights]}`).toBe(1);
+      expect(heights.size, `${where}: row heights ${[...heights].join(', ')}`).toBe(1);
       for (let i = 1; i < boxes.length; i++) {
         expect(Math.abs(boxes[i].top - (boxes[i - 1].top + boxes[i - 1].height)), `${where}: row ${i}`).toBeLessThan(2);
       }

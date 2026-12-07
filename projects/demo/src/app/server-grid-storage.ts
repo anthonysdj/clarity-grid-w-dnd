@@ -81,8 +81,9 @@ export class ServerGridStorage implements DataGridStore {
   private async fetch(type: string, context: Context): Promise<void> {
     try {
       const record = await this.api.get(type);
-      const { grids, ...other } = JSON.parse(record?.contextValue ?? '{}').uiSettings ?? {};
-      context.grids = grids && typeof grids === 'object' ? grids : {};
+      const saved = JSON.parse(record?.contextValue ?? '{}') as { uiSettings?: Record<string, unknown> };
+      const { grids, ...other } = saved.uiSettings ?? {};
+      context.grids = grids && typeof grids === 'object' ? (grids as Record<string, unknown>) : {};
       context.other = other;
       this.failed.update(set => new Set([...set].filter(t => t !== type)));
     } catch {
