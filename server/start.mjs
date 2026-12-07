@@ -13,7 +13,8 @@ await startMockApi();
 
 const ng = createRequire(import.meta.url).resolve('@angular/cli/bin/ng.js');
 const ngArgs = args.filter(arg => arg !== delayArg);
-const child = spawn(process.execPath, [ng, 'serve', 'demo', ...ngArgs], { stdio: 'inherit' });
+const devHost = process.env.DEV_HOST || 'localhost'
+const child = spawn(process.execPath, [ng, 'serve', '--host', devHost, 'demo', ...ngArgs], { stdio: 'inherit' });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => child.kill(signal));
