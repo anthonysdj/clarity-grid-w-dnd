@@ -19,7 +19,8 @@ export function normalize(text: string): string {
     .trim();
 }
 
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+/** The day an ISO date starts with; what follows it is checked by `isIsoTime`. */
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})/;
 /** Field names that hold dates, for numbers that could be timestamps in seconds. */
 const DATE_FIELD = /(date|time|stamp|_at|At)$/;
 
@@ -29,18 +30,29 @@ const DATE_FIELD = /(date|time|stamp|_at|At)$/;
  */
 export function asDate(value: unknown, field: string): Date | null {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
-  if (typeof value === 'string') {
-    const m = ISO_DATE.exec(value.trim());
-    if (!m) return null;
-    // A date alone is that day where the user is (not midnight UTC, which is the day before in the Americas).
-    const date = m[4] === undefined ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(value);
-    return Number.isNaN(date.getTime()) ? null : date;
-  }
+  if (typeof value === 'string') return dateOfText(value);
   if (typeof value === 'number' && Number.isFinite(value)) {
     if (value >= 1e12 && value < 4.1e12) return new Date(value);
     if (DATE_FIELD.test(field) && value >= 1e9 && value < 4.1e9) return new Date(value * 1000);
   }
   return null;
+}
+
+function dateOfText(value: string): Date | null {
+  const text = value.trim();
+  const day = ISO_DAY.exec(text);
+  if (!day) return null;
+  const rest = text.slice(day[0].length);
+  if (rest && !isIsoTime(rest)) return null;
+  // A date alone is that day where the user is (not midnight UTC, which is the day before in the Americas).
+  const date = rest ? new Date(value) : new Date(+day[1], +day[2] - 1, +day[3]);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** What may follow the day: `T14:30`, ` 14:30:05`, `T14:30:05.123`, each with or without `Z` or `+02:00`. */
+function isIsoTime(text: string): boolean {
+  const time = text.replace(/(?:Z|[+-]\d{2}:?\d{2})$/, '');
+  return /^[T ]\d\d:\d\d(:\d\d)?$/.test(time) || /^[T ]\d\d:\d\d:\d\d\.\d+$/.test(time);
 }
 
 const dateFormats = [
@@ -96,7 +108,7 @@ export function collect(value: unknown, field: string, out: string[], depth = 0)
 }
 
 /** What a column shows for a row, as text: its `format`, links, `each` lines and `subtext`. */
-export function shownTexts<T>(column: GridColumn<T>, item: T, value: unknown, out: string[]): void {
+function shownTexts<T>(column: GridColumn<T>, item: T, value: unknown, out: string[]): void {
   // Column options are typed per field; here any field's value is passed, as ContentCell does.
   const c = column as unknown as {
     format?: (v: unknown, item: T) => string;
@@ -188,9 +200,15 @@ export class RowTextCache<T> {
     // Rows that aren't objects can't be keys of a WeakMap: worked out each time.
     if (item === null || typeof item !== 'object') return make();
     let byKey = store.get(item);
-    if (!byKey) store.set(item, (byKey = new Map()));
+    if (!byKey) {
+      byKey = new Map();
+      store.set(item, byKey);
+    }
     let value = byKey.get(key);
-    if (value === undefined) byKey.set(key, (value = make()));
+    if (value === undefined) {
+      value = make();
+      byKey.set(key, value);
+    }
     return value;
   }
 }

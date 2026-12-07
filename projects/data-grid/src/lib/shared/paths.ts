@@ -39,13 +39,13 @@ type Down = [never, 0, 1, 2, 3, 4];
 /**
  * Every path into rows of type `T`, for type-checking the paths you give the toolbar filters:
  * `'status'`, `'data.task.assignees'`. Arrays are stepped through, as `valueAt` does (`'tasks.owner'` for
- * `tasks: { owner: string }[]`). Up to five keys deep. With `T` = `any`, any string.
+ * `tasks: { owner: string }[]`). Up to five keys deep. With `T` = `any` or `unknown`, any string.
  *
  * ```ts
  * readonly memberFields: GridPath<Task>[] = ['data.task.assignees'];   // a typo is a compile error
  * ```
  */
-export type GridPath<T> = 0 extends 1 & T ? string : PathsOf<T, 4>;
+export type GridPath<T> = unknown extends T ? string : PathsOf<T, 4>;
 
 type PathsOf<T, D extends number> = [D] extends [never]
   ? never

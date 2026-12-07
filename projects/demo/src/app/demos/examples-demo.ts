@@ -276,7 +276,7 @@ onAction({ action, item }: GridRowActionEvent<Product>) {
       label: 'Location',
       icon: mapMarkerIcon,
       subtext: (_, e) => e.country,
-      link: (city, e) => `https://www.openstreetmap.org/search?query=${encodeURIComponent(`${city}, ${e.country}`)}`,
+      link: (city, e) => `https://www.openstreetmap.org/search?query=${encodeURIComponent(city + ', ' + e.country)}`,
     },
     {
       field: 'status',

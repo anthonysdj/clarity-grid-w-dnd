@@ -22,6 +22,7 @@ jobs:
 
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
+      - run: npm run lint         # code quality and security (ESLint)
       - run: npm test             # library unit tests (Vitest, jsdom)
       - run: npm run build        # library → dist/data-grid
       - run: npm run build:demo   # demo app

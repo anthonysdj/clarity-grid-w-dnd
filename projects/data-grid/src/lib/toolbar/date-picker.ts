@@ -5,9 +5,9 @@ ClarityIcons.addIcons(angleIcon);
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** `2026-06-03` for a day, in the user's time zone. */
-export const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** `2026-06` for a month. */
-export const isoMonth = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+const isoMonth = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 
 const monthLabel = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
 const monthName = new Intl.DateTimeFormat('en-US', { month: 'long' });
@@ -90,7 +90,7 @@ type View = 'days' | 'months' | 'years';
 
     @switch (mode()) {
       @case ('years') {
-        <div class="dg-date-cells" (keydown)="onCellKeydown($event, 3, 12)">
+        <div class="dg-date-cells">
           @for (y of yearCells(); track y) {
             <button
               type="button"
@@ -99,6 +99,7 @@ type View = 'days' | 'months' | 'years';
               [attr.aria-pressed]="y === year()"
               [attr.cdkFocusInitial]="y === year() ? '' : null"
               (click)="chooseYear(y)"
+              (keydown)="onCellKeydown($event, 3, 12)"
             >
               {{ y }}
             </button>
@@ -106,7 +107,7 @@ type View = 'days' | 'months' | 'years';
         </div>
       }
       @case ('months') {
-        <div class="dg-date-cells" (keydown)="onCellKeydown($event, 3, 1)">
+        <div class="dg-date-cells">
           @for (m of months; track m.index) {
             <button
               type="button"
@@ -116,6 +117,7 @@ type View = 'days' | 'months' | 'years';
               [attr.aria-label]="m.long + ' ' + year()"
               [attr.cdkFocusInitial]="m.index === monthIndex() ? '' : null"
               (click)="chooseMonth(m.index)"
+              (keydown)="onCellKeydown($event, 3, 1)"
             >
               {{ m.short }}
             </button>
@@ -123,7 +125,7 @@ type View = 'days' | 'months' | 'years';
         </div>
       }
       @default {
-        <div class="dg-date-grid" (keydown)="onDayKeydown($event)">
+        <div class="dg-date-grid">
           @for (name of weekdays; track $index) {
             <span class="dg-date-weekday" aria-hidden="true">{{ name }}</span>
           }
@@ -137,6 +139,7 @@ type View = 'days' | 'months' | 'years';
                 [attr.aria-current]="cell.today ? 'date' : null"
                 [attr.cdkFocusInitial]="cell.today || (!hasToday() && cell.day === 1) ? '' : null"
                 (click)="picked.emit(cell.iso!)"
+                (keydown)="onDayKeydown($event)"
               >
                 {{ cell.day }}
               </button>
@@ -204,8 +207,8 @@ export class DatePicker {
 
   protected navLabel(by: -1 | 1): string {
     const which = by < 0 ? 'Previous' : 'Next';
-    const mode = this.mode();
-    return mode === 'years' ? `${which} 12 years` : mode === 'months' ? `${which} year` : `${which} month`;
+    const steps: Record<View, string> = { days: 'month', months: 'year', years: '12 years' };
+    return `${which} ${steps[this.mode()]}`;
   }
 
   /** Opens the month or year grid (focus on the one on show), or back to the days if it's already open. */

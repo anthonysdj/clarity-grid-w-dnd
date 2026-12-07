@@ -28,7 +28,7 @@ export interface GridPillOption {
 }
 
 /** One group of pills, filtering on one field of the rows. */
-export interface GridPillFilter<T = any> {
+export interface GridPillFilter<T = unknown> {
   /**
    * The row field to filter on, or a dotted path into nested data (`'data.task.status'`). An array field
    * matches if any of its entries is picked.
@@ -53,6 +53,11 @@ export interface GridPillFilter<T = any> {
    * Without it, those rows only show under "All". Set the column's `empty` too, so the cells say the same.
    */
   empty?: string | GridPillOption;
+}
+
+/** A `GridPillFilter` for any type of row: what the component takes, whatever `T` the app checks `field` with. */
+export interface AnyPillFilter extends Omit<GridPillFilter, 'field'> {
+  field: string;
 }
 
 /** The picked values, by field: `{ type: ['test-element'], status: ['complete', 'in-progress'] }`. */
@@ -90,7 +95,7 @@ function matches(cache: RowTextCache<unknown>, item: unknown, field: string, pic
 }
 
 /** A group's `empty` as an option, or null. */
-function emptyOption(filter: GridPillFilter): GridPillOption | null {
+function emptyOption(filter: AnyPillFilter): GridPillOption | null {
   if (filter.empty === undefined) return null;
   return typeof filter.empty === 'string' ? { value: filter.empty } : filter.empty;
 }
@@ -152,11 +157,11 @@ export class FilterPills implements OnInit {
   // Not generic: Angular would infer the row type from `field`, which fails. Rows are read by field name.
   private readonly grid = inject(DataGrid) as DataGrid<unknown>;
   /** Set in ngOnInit, once the saved picks are taken: until then, don't overwrite the grid's saved ones. */
-  private readonly registration = signal<ToolbarFilterRegistration<any> | null>(null);
+  private readonly registration = signal<ToolbarFilterRegistration | null>(null);
   private readonly destroyRef = inject(DestroyRef);
 
   /** One entry per group of pills (per field), shown in this order. */
-  readonly filters = input<GridPillFilter[]>([]);
+  readonly filters = input<AnyPillFilter[]>([]);
   /** The picked values by field. Saved with the grid's settings; bind it to read or set the picks. */
   readonly selected = model<GridPillSelection>({});
   /** Where the picks are saved in the grid's settings. Only needs changing for two of these on one grid. */
@@ -176,7 +181,7 @@ export class FilterPills implements OnInit {
           new Set([...filter.options.map(o => (typeof o === 'string' ? o : o.value)), ...(empty ? [empty.value] : [])]);
         if (listed) picked = picked.filter(v => listed.has(v));
         if (filter.multiple === false) picked = picked.slice(0, 1);
-        return [filter.field as string, picked] as const;
+        return [filter.field, picked] as const;
       }),
     );
   });
@@ -187,7 +192,7 @@ export class FilterPills implements OnInit {
       new Map(
         this.filters().flatMap(filter => {
           const empty = emptyOption(filter);
-          return empty ? [[filter.field as string, empty.value] as const] : [];
+          return empty ? [[filter.field, empty.value] as const] : [];
         }),
       ),
   );
@@ -209,7 +214,7 @@ export class FilterPills implements OnInit {
     // Each row's values come from the grid's cache: read once per row, not for every count and test.
     const cache = this.grid.rowText();
     return this.filters().map(filter => {
-      const field = filter.field as string;
+      const field = filter.field;
       const empty = empties.get(field);
       // This group's counts come from the rows the other groups let through, so a pill tells you what
       // you'd get by picking it. Its own picks don't change its counts.
@@ -283,12 +288,14 @@ export class FilterPills implements OnInit {
   }
 
   private setPicks(field: string, picked: string[]): void {
-    const { [field]: _old, ...rest } = this.selected();
-    this.selected.set(picked.length ? { ...rest, [field]: picked } : rest);
+    const picks = { ...this.selected() };
+    delete picks[field];
+    if (picked.length) picks[field] = picked;
+    this.selected.set(picks);
   }
 
   /** The listed options, or the values found in the rows (plus any picked one, so it can be unpicked). */
-  private optionsOf(filter: GridPillFilter, items: unknown[], picked: string[]): GridPillOption[] {
+  private optionsOf(filter: AnyPillFilter, items: unknown[], picked: string[]): GridPillOption[] {
     const empty = emptyOption(filter);
     let options: GridPillOption[];
     if (filter.options) {
@@ -311,7 +318,7 @@ export class FilterPills implements OnInit {
     return options;
   }
 
-  private colorOf(filter: GridPillFilter, value: string): GridTagColor | null {
+  private colorOf(filter: AnyPillFilter, value: string): GridTagColor | null {
     if (filter.colors === true) return colorFor(value);
     return filter.colors?.[value] ?? null;
   }

@@ -159,8 +159,8 @@ describe('FilterPills with rows that have no value', () => {
   }
 
   function pills(): { value: string; count: number }[] {
-    const pills = fixture.debugElement.query(By.directive(FilterPills)).componentInstance;
-    return (pills as unknown as { groups: () => GroupCounts[] }).groups()[0].pills.map(p => ({ value: p.value, count: p.count }));
+    const pills = fixture.debugElement.query(By.directive(FilterPills)).componentInstance as { groups: () => GroupCounts[] };
+    return pills.groups()[0].pills.map(p => ({ value: p.value, count: p.count }));
   }
 
   const shownIds = () => toolbarFilters.shown().map(i => i.id);

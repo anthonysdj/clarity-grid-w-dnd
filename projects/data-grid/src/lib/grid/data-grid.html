@@ -221,11 +221,12 @@
                     <input
                       type="checkbox"
                       clrCheckbox
+                      [id]="menuId + column.uid"
                       [checked]="!column.hidden"
                       [disabled]="column.hideable === false || (!column.hidden && visibleCount() === 1)"
                       (change)="toggleColumn(column, $any($event.target).checked)"
                     />
-                    <label>{{ labelOf(column) }}</label>
+                    <label [for]="menuId + column.uid">{{ labelOf(column) }}</label>
                   </clr-checkbox-wrapper>
                 </li>
               }

@@ -202,7 +202,7 @@ export class MemberFilter implements OnInit {
   private readonly grid = inject(DataGrid) as DataGrid<unknown>;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** Set in ngOnInit, once the saved picks are taken: until then, don't overwrite the grid's saved ones. */
-  private readonly registration = signal<ToolbarFilterRegistration<any> | null>(null);
+  private readonly registration = signal<ToolbarFilterRegistration | null>(null);
   private readonly destroyRef = inject(DestroyRef);
 
   /**

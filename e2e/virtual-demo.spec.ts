@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { settled } from './settled';
 
 /** Counts the `clr-dg-row` elements the page creates, drawn or not (window.__rowsBuilt). */
 async function countRowsBuilt(page: import('@playwright/test').Page): Promise<void> {
@@ -6,10 +7,10 @@ async function countRowsBuilt(page: import('@playwright/test').Page): Promise<vo
     const w = window as unknown as { __rowsBuilt: number };
     w.__rowsBuilt = 0;
     const create = document.createElement.bind(document);
-    document.createElement = ((tag: string, options?: ElementCreationOptions) => {
+    document.createElement = (tag: string, options?: ElementCreationOptions) => {
       if (tag.toLowerCase() === 'clr-dg-row') w.__rowsBuilt++;
       return create(tag, options);
-    }) as typeof document.createElement;
+    };
   });
 }
 
@@ -38,6 +39,6 @@ test('picking All on the Tasks page builds only the rows on screen', async ({ pa
   const before = await rowsBuilt(page);
   await page.locator('select.clr-page-size-select').selectOption({ label: 'All' });
   await expect(page.locator('dg-data-grid')).toHaveClass(/dg-virtual/);
-  await page.waitForTimeout(500);
+  await settled(page);
   expect((await rowsBuilt(page)) - before).toBeLessThan(200);
 });

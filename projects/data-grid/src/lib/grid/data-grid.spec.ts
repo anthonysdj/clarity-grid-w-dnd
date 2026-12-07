@@ -5,7 +5,7 @@ import { DataGrid } from './data-grid';
 import { FilterPills, GridPillFilter } from '../toolbar/filter-pills';
 import { GridSearch } from '../toolbar/grid-search';
 import { GridColumn } from './data-grid.types';
-import { DataGridStore, provideDataGridStorage } from '../settings/grid-storage';
+import { DataGridStore, provideDataGridStorage, SavedGridState } from '../settings/grid-storage';
 
 // jsdom has no ResizeObserver, IntersectionObserver or matchMedia; the grid and Clarity only need them to
 // exist here (nothing in these tests depends on sizes or visibility).
@@ -22,18 +22,26 @@ class NoopObserver {
 }
 globalThis.ResizeObserver ??= NoopObserver as unknown as typeof ResizeObserver;
 globalThis.IntersectionObserver ??= NoopObserver as unknown as typeof IntersectionObserver;
-Element.prototype.scrollIntoView ??= function () {};
-Element.prototype.getAnimations ??= () => [];
-window.matchMedia ??= ((query: string) => ({
-  matches: false,
-  media: query,
-  onchange: null,
-  addListener: () => {},
-  removeListener: () => {},
-  addEventListener: () => {},
-  removeEventListener: () => {},
-  dispatchEvent: () => false,
-})) as typeof window.matchMedia;
+
+/** Adds what `target` doesn't have yet. */
+function polyfill(target: object, missing: Record<string, unknown>): void {
+  for (const [name, value] of Object.entries(missing)) {
+    if (!(name in target)) Object.defineProperty(target, name, { value, configurable: true, writable: true });
+  }
+}
+polyfill(Element.prototype, { scrollIntoView: () => {}, getAnimations: () => [] });
+polyfill(window, {
+  matchMedia: (query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  }),
+});
 
 interface Row {
   id: number;
@@ -49,8 +57,12 @@ function memoryStore(initial: Record<string, unknown> = {}) {
   const store: DataGridStore & { data: Map<string, string> } = {
     data,
     getItem: key => data.get(key) ?? null,
-    setItem: vi.fn((key: string, value: string) => void data.set(key, value)),
-    removeItem: vi.fn((key: string) => void data.delete(key)),
+    setItem: vi.fn((key: string, value: string) => {
+      data.set(key, value);
+    }),
+    removeItem: vi.fn((key: string) => {
+      data.delete(key);
+    }),
   };
   return store;
 }
@@ -63,19 +75,18 @@ function memoryStore(initial: Record<string, unknown> = {}) {
     <span>{{ grid.columnState().length }} columns</span>
     <dg-data-grid #grid [items]="rows" [columns]="columns()" storageKey="grid" [saveMode]="saveMode()">
       <!-- One element per @if: a block with several is projected whole, into the default slot. -->
-      @if (withFilters) {
+      @if (withFilters()) {
         <dg-search />
       }
-      @if (withFilters) {
+      @if (withFilters()) {
         <dg-filter-pills [filters]="pills" />
       }
     </dg-data-grid>
   `,
 })
 class Host {
-  /** Set before the first change detection: adds a search box and status pills. */
-  static filters = false;
-  readonly withFilters = Host.filters;
+  /** Adds a search box and status pills. Set before the first change detection. */
+  readonly withFilters = signal(false);
   readonly rows: Row[] = [
     { id: 1, name: 'Ana', status: 'done' },
     { id: 2, name: 'Ben', status: 'todo' },
@@ -96,18 +107,17 @@ describe('DataGrid saved settings', () => {
   let fixture: ComponentFixture<Host>;
   let grid: DataGrid<Row>;
 
-  afterEach(() => (Host.filters = false));
-
-  async function setUp(saved: Record<string, unknown> = {}, mode: 'auto' | 'manual' = 'auto') {
+  async function setUp(saved: Record<string, unknown> = {}, mode: 'auto' | 'manual' = 'auto', withFilters = false) {
     store = memoryStore(saved);
     TestBed.configureTestingModule({
       providers: [provideDataGridStorage({ prefix: 'test:', storage: store })],
     });
     fixture = TestBed.createComponent(Host);
     fixture.componentInstance.saveMode.set(mode);
+    fixture.componentInstance.withFilters.set(withFilters);
     fixture.detectChanges();
     await fixture.whenStable();
-    grid = fixture.debugElement.query(By.directive(DataGrid)).componentInstance;
+    grid = fixture.debugElement.query(By.directive(DataGrid)).componentInstance as DataGrid<Row>;
   }
 
   async function hide(id: string) {
@@ -118,7 +128,7 @@ describe('DataGrid saved settings', () => {
     await fixture.whenStable();
   }
 
-  const saved = () => JSON.parse(store.data.get(KEY) ?? 'null');
+  const saved = () => JSON.parse(store.data.get(KEY) ?? 'null') as SavedGridState;
   const ids = () => grid.columnState().map(c => c.id);
   const hidden = () => grid.columnState().filter(c => c.hidden).map(c => c.id);
 
@@ -146,10 +156,9 @@ describe('DataGrid saved settings', () => {
       },
     });
     const columns = (grid as unknown as { managedColumns: () => Record<string, unknown>[] }).managedColumns();
-    const byId = Object.fromEntries(columns.map(c => [c['uid'], c]));
-    expect(byId['name']['width']).toBe('240px');
-    expect(byId['name']['defaultFilterValue']).toBe('an');
-    expect(byId['status']['defaultSortOrder']).toBe(-1);
+    const byId = new Map(columns.map(c => [c['uid'], c]));
+    expect(byId.get('name')).toMatchObject({ width: '240px', defaultFilterValue: 'an' });
+    expect(byId.get('status')).toMatchObject({ defaultSortOrder: -1 });
     expect(store.setItem).not.toHaveBeenCalled();
   });
 
@@ -209,10 +218,9 @@ describe('DataGrid saved settings', () => {
   });
 
   it('Clear filters clears the toolbar filters and the header filters, and nothing else', async () => {
-    Host.filters = true;
     await setUp({
       [KEY]: { version: 1, order: ['id', 'name', 'status'], hidden: ['id'], filters: { name: 'an' }, toolbar: { pills: { status: ['done'] } } },
-    });
+    }, 'auto', true);
     expect(grid.toolbarFilters.shown().map(r => r.name)).toEqual(['Ana']);
     grid.clearFilters();
     fixture.detectChanges();
@@ -248,16 +256,14 @@ describe('DataGrid saved settings', () => {
   };
 
   it('in manual mode, has nothing unsaved after a reload with saved filter picks', async () => {
-    Host.filters = true;
-    await setUp(savedWithFilters, 'manual');
+    await setUp(savedWithFilters, 'manual', true);
     // Restored: the pick and keyword filter the rows.
     expect(grid.toolbarFilters.picks()).toEqual({ pills: { status: ['done'] }, search: { keywords: ['ana'], text: '' } });
     expect(grid.unsavedChanges()).toBe(false);
   });
 
   it('in auto mode, writes nothing back after a reload with saved filter picks', async () => {
-    Host.filters = true;
-    await setUp(savedWithFilters);
+    await setUp(savedWithFilters, 'auto', true);
     expect(store.setItem).not.toHaveBeenCalled();
     expect(store.removeItem).not.toHaveBeenCalled();
   });

@@ -100,7 +100,7 @@ export function settingsOf<T>(
   for (const column of columns) {
     const id = column.uid!;
     if (column.width && column.width !== defaultWidths.get(id)) widths[id] = column.width;
-    const filter = column.defaultFilterValue;
+    const filter: unknown = column.defaultFilterValue;
     if (filter !== undefined && filter !== null && filter !== '') filters[id] = filter;
     const sort = column.defaultSortOrder as number | undefined;
     if (sort === 1 || sort === -1) state.sort = { column: id, order: sort };
@@ -151,7 +151,7 @@ function canonical(value: unknown): unknown {
     const entries = Object.entries(value)
       .map(([k, v]) => [k, canonical(v)] as const)
       .filter(([, v]) => !isEmpty(v))
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      .sort(([a], [b]) => (a < b ? -1 : 1)); // keys are never equal
     return Object.fromEntries(entries);
   }
   return value;
@@ -160,6 +160,6 @@ function canonical(value: unknown): unknown {
 function isEmpty(value: unknown): boolean {
   if (value === undefined || value === null || value === '') return true;
   if (Array.isArray(value)) return value.length === 0;
-  if (typeof value === 'object') return Object.keys(value as object).length === 0;
+  if (typeof value === 'object') return Object.keys(value).length === 0;
   return false;
 }

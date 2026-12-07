@@ -55,7 +55,8 @@ export class ServerGridStorage implements DataGridStore {
    */
   load(contextType: string): Promise<void> {
     const context = this.context(contextType);
-    return (context.loading ??= this.fetch(contextType, context));
+    context.loading ??= this.fetch(contextType, context);
+    return context.loading;
   }
 
   // The grid gives and expects JSON text: give back exactly what it set.
@@ -80,8 +81,9 @@ export class ServerGridStorage implements DataGridStore {
   private async fetch(type: string, context: Context): Promise<void> {
     try {
       const record = await this.api.get(type);
-      const { grids, ...other } = JSON.parse(record?.contextValue ?? '{}').uiSettings ?? {};
-      context.grids = grids && typeof grids === 'object' ? grids : {};
+      const saved = JSON.parse(record?.contextValue ?? '{}') as { uiSettings?: Record<string, unknown> };
+      const { grids, ...other } = saved.uiSettings ?? {};
+      context.grids = grids && typeof grids === 'object' ? (grids as Record<string, unknown>) : {};
       context.other = other;
       this.failed.update(set => new Set([...set].filter(t => t !== type)));
     } catch {
@@ -100,7 +102,10 @@ export class ServerGridStorage implements DataGridStore {
 
   private context(type: string): Context {
     let context = this.contexts.get(type);
-    if (!context) this.contexts.set(type, (context = { grids: {}, other: {} }));
+    if (!context) {
+      context = { grids: {}, other: {} };
+      this.contexts.set(type, context);
+    }
     return context;
   }
 

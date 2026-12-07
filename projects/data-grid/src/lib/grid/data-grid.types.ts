@@ -97,7 +97,7 @@ export type GridTagColor = 'blue' | 'cyan' | 'teal' | 'green' | 'yellow' | 'oran
  * A row tint: the same names as the pills, as pale backgrounds. Override one with its CSS variable,
  * e.g. `--dg-row-blue: #e3edff` on the grid.
  */
-export type GridRowColor = GridTagColor;
+export type { GridTagColor as GridRowColor };
 
 /** The grid's colours: `'light'`, or `'dark'` (a soft, charcoal dark rather than black). */
 export type GridTheme = 'light' | 'dark';
@@ -128,7 +128,7 @@ export type GridCellIconInput = string | IconShapeTuple | GridCellIcon;
  * An entry in each row's Actions menu. Give it a `run` function (called with the row's item), or listen
  * to `(rowAction)` on the grid, or both.
  */
-export interface GridRowAction<T = any> {
+export interface GridRowAction<T = unknown> {
   label: string;
   /** Called with the row's item when the entry is picked. */
   run?: (item: T) => void;
@@ -150,7 +150,7 @@ export interface GridRowActionEvent<T> {
  * An entry in the toolbar's **Bulk actions** menu, for the selected rows (needs `selection`). Give it a `run`
  * function (called with the selected items), or listen to `(bulkAction)` on the grid, or both.
  */
-export interface GridBulkAction<T = any> {
+export interface GridBulkAction<T = unknown> {
   label: string;
   /** Called with the selected items (a copy of the array) when the entry is picked. */
   run?: (items: T[]) => void;
@@ -206,7 +206,17 @@ export function mailto(to: string | string[], fields: MailtoFields = {}): string
     // Line breaks in a mailto body must be CRLF.
     fields.body && `body=${encodeURIComponent(fields.body.replace(/\r?\n/g, '\r\n'))}`,
   ].filter(Boolean);
-  return `mailto:${addresses(to)}${params.length ? `?${params.join('&')}` : ''}`;
+  const query = params.length ? '?' + params.join('&') : '';
+  return `mailto:${addresses(to)}${query}`;
+}
+
+type EmailEntry = [label: string | undefined, address: string | null | undefined];
+
+/** Each address with its label, if it has one. */
+function emailEntries(emails: EmailList): EmailEntry[] {
+  if (typeof emails !== 'string' && !Array.isArray(emails)) return Object.entries(emails);
+  const list = typeof emails === 'string' ? emails.split(/[,;]/) : emails;
+  return list.map((address): EmailEntry => [undefined, address]);
 }
 
 /** What `mailtoLinks()` takes: see there. */
@@ -227,14 +237,7 @@ export type EmailList = string | (string | null | undefined)[] | Record<string, 
  */
 export function mailtoLinks(emails: EmailList | null | undefined, fields?: MailtoFields): GridCellLink[] {
   if (!emails) return [];
-  type Entry = [label: string | undefined, address: string | null | undefined];
-  const entries: Entry[] =
-    typeof emails === 'string'
-      ? emails.split(/[,;]/).map((a): Entry => [undefined, a])
-      : Array.isArray(emails)
-        ? emails.map((a): Entry => [undefined, a])
-        : Object.entries(emails);
-  return entries
+  return emailEntries(emails)
     .map(([label, address]) => [label, address?.trim()] as const)
     .filter((entry): entry is readonly [string | undefined, string] => !!entry[1])
     .map(([label, address]) => ({ label, text: address, href: mailto(address, fields) }));

@@ -14,7 +14,7 @@ const rows: Row[] = [
 ];
 
 const column = (field: string, order: number): ColumnDefinition<Row> =>
-  ({ uid: field, displayName: field, field, sortAndFilterByField: field, defaultSortOrder: order }) as ColumnDefinition<Row>;
+  ({ uid: field, displayName: field, field, sortAndFilterByField: field, defaultSortOrder: order });
 const text = (row: Row, field: string) => String((row as unknown as Record<string, { name?: string }>)[field]?.name ?? '');
 const names = (list: Row[]) => list.map(r => r.name);
 

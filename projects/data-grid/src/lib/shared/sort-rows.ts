@@ -17,7 +17,7 @@ export interface RowComparator<T> {
 }
 
 /** Every column's `sortComparator`: all rows equal, so Clarity keeps the order the grid sorted them in. */
-export const KEEP_ORDER: RowComparator<any> = { compare: () => 0 };
+export const KEEP_ORDER: RowComparator<unknown> = { compare: () => 0 };
 
 /**
  * `items` sorted by the sorted column of `columns` (the one whose `defaultSortOrder` appfx set: 1 ascending,
@@ -32,7 +32,7 @@ export function sortRows<T>(
   text: (item: T, field: string) => string,
 ): T[] {
   const column = columns.find(
-    c => !c.hidden && (c.defaultSortOrder === 1 || c.defaultSortOrder === -1) && (c.sortComparator || c.sortAndFilterByField),
+    c => !c.hidden && c.defaultSortOrder && (c.sortComparator || c.sortAndFilterByField),
   );
   if (!column) return items;
   const direction = column.defaultSortOrder as number;
@@ -44,29 +44,34 @@ export function sortRows<T>(
   // Each value read once, not once per comparison. Empty values stay last whatever the direction.
   const keyed = items.map(item => ({ item, key: sortKey(item, field, text) }));
   keyed.sort((a, b) => {
-    if (a.key === null || b.key === null) return a.key === b.key ? 0 : a.key === null ? 1 : -1;
+    if (a.key === null || b.key === null) return Number(a.key === null) - Number(b.key === null);
     return direction * compareKeys(a.key, b.key);
   });
   return keyed.map(k => k.item);
 }
 
-type Key = number | string | null;
+/** What a row sorts by: a number or a text. */
+type Key = { number: number } | { text: string };
 
-/** What a row sorts by: numbers (and dates, booleans) as numbers, text as text, nothing as null. */
-function sortKey<T>(item: T, field: string, text: (item: T, field: string) => string): Key {
+/** Numbers (and dates, booleans) as numbers, text as text, nothing as null. */
+function sortKey<T>(item: T, field: string, text: (item: T, field: string) => string): Key | null {
   const value = valueAt(item, field);
   if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'number') return Number.isNaN(value) ? null : value;
-  if (typeof value === 'boolean') return value ? 1 : 0;
-  if (value instanceof Date) return value.getTime();
-  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return Number.isNaN(value) ? null : { number: value };
+  if (typeof value === 'boolean') return { number: value ? 1 : 0 };
+  if (value instanceof Date) return { number: value.getTime() };
+  if (typeof value === 'string') return { text: value };
   if (Array.isArray(value) && !value.length) return null;
-  return text(item, field);
+  return { text: text(item, field) };
 }
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-function compareKeys(a: number | string, b: number | string): number {
-  if (typeof a === 'number' && typeof b === 'number') return a - b;
-  return collator.compare(String(a), String(b));
+function compareKeys(a: Key, b: Key): number {
+  if ('number' in a && 'number' in b) return a.number - b.number;
+  return collator.compare(keyText(a), keyText(b));
+}
+
+function keyText(key: Key): string {
+  return 'text' in key ? key.text : String(key.number);
 }

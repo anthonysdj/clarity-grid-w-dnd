@@ -98,6 +98,8 @@ const BIG_TABLE = 5000;
 /** uid of the sticky right-hand column that holds each row's Actions menu. */
 const ACTIONS_ID = '__actions';
 
+let nextId = 0;
+
 /**
  * A Clarity datagrid with the usual setup done for you: drag-to-reorder columns (saved if you give a
  * `storageKey`), a cog menu to show and hide columns, an Actions menu on each row, a fixed header and footer
@@ -150,7 +152,7 @@ const ACTIONS_ID = '__actions';
     '[style.--dg-virtual-lines]': 'virtualLines()',
   },
 })
-export class DataGrid<T> implements OnInit {
+export class DataGrid<T, Extra = unknown> implements OnInit {
   // ---- Data ----------------------------------------------------------------------------------
 
   /** The rows. */
@@ -253,7 +255,7 @@ export class DataGrid<T> implements OnInit {
    * filter picked in the toolbar: `[(extraState)]="filters"`. Anything JSON can hold. Restored when the
    * grid starts; "Reset all" leaves it alone (it's the app's).
    */
-  readonly extraState = model<any>(undefined);
+  readonly extraState = model<Extra>(undefined as Extra);
 
   /**
    * Leave it unset to follow the app: the grid uses the nearest Clarity `cds-theme` attribute above it
@@ -566,6 +568,8 @@ export class DataGrid<T> implements OnInit {
 
 
   protected readonly columnMenuOpen = signal(false);
+  /** Starts the ids of the cog menu's checkboxes: unique per grid. */
+  protected readonly menuId = `dg-column-${nextId++}-`;
 
   protected readonly columnMenuPositions: ConnectedPosition[] = [
     { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },
@@ -650,7 +654,7 @@ export class DataGrid<T> implements OnInit {
     const state = this.settings.read();
     const saved = this.savedFontSize(state);
     if (saved !== null) this.fontSize.set(saved);
-    if (state?.extra !== undefined) this.extraState.set(state.extra);
+    if (state?.extra !== undefined) this.extraState.set(state.extra as Extra);
     // Before the toolbar filters' own ngOnInit (they're content, after the grid): they take their picks from here.
     this.toolbarFilters.restore(state?.toolbar);
   }
@@ -693,7 +697,7 @@ export class DataGrid<T> implements OnInit {
   discard(): void {
     const state = this.settings.read();
     this.applyState(state);
-    if (state?.extra !== undefined) this.extraState.set(state.extra);
+    if (state?.extra !== undefined) this.extraState.set(state.extra as Extra);
     this.saveState();
   }
 
@@ -812,7 +816,8 @@ export class DataGrid<T> implements OnInit {
         def.columnRendererConfig = {};
       }
       if (def.columnRenderer === ContentCell) {
-        def.columnRendererConfig = { ...def.columnRendererConfig, rowColor: this.rowColor, rowPainter: this.rowPainter };
+        const config = def.columnRendererConfig as ContentCellConfig<T>;
+        def.columnRendererConfig = { ...config, rowColor: this.rowColor, rowPainter: this.rowPainter };
       }
     }
     return defs;
@@ -830,8 +835,8 @@ export class DataGrid<T> implements OnInit {
   // ---- Column changes (header drag, cog menu) --------------------------------------------------
 
   /** After a column is dragged (or moved with the keyboard) to a new position. */
-  protected onColumnOrderChange(event: { columns: ColumnDefinition<any>[] }): void {
-    this.columnList.adoptOrder(event.columns as ColumnDefinition<T>[]);
+  protected onColumnOrderChange(event: { columns: ColumnDefinition<T>[] }): void {
+    this.columnList.adoptOrder(event.columns);
     this.saveState();
   }
 
@@ -843,9 +848,8 @@ export class DataGrid<T> implements OnInit {
 
   /** ↑/↓ on a column's handle in the cog menu moves it, and keeps focus on the handle. */
   protected onHandleKey(event: KeyboardEvent, index: number): void {
-    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
-    const target = index + step;
-    if (!step) return;
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    const target = index + (event.key === 'ArrowUp' ? -1 : 1);
     event.preventDefault();
     if (target < 0 || target >= this.managedColumns().length) return;
     const uid = this.managedColumns()[index].uid!;

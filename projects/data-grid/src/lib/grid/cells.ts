@@ -178,7 +178,7 @@ export interface RowActionsConfig<T> extends RowPaintConfig<T> {
 })
 export class RowActionsCell<T> extends CellBase<T> {
   protected get config(): RowActionsConfig<T> {
-    return this.column!.columnRendererConfig;
+    return this.column!.columnRendererConfig as RowActionsConfig<T>;
   }
 
   /** The menu renders in the CDK overlay, outside the grid: give it the theme in effect at this row. */
@@ -234,8 +234,11 @@ export function colorFor(text: string): GridTagColor {
 const ALLOWED_SCHEMES = ['http', 'https', 'mailto', 'tel'];
 
 function isAllowedHref(href: string): boolean {
-  // Browsers ignore leading whitespace and control characters before the scheme, so strip them too.
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href.replace(/^[\s\u0000-\u001f]+/, ''));
+  // Read it as browsers do: they drop tabs and newlines anywhere ("da\tta:"), and spaces and control
+  // characters at the start.
+  // eslint-disable-next-line no-control-regex -- control characters are what it strips
+  const url = href.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+/, '');
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url);
   return !scheme || ALLOWED_SCHEMES.includes(scheme[1].toLowerCase());
 }
 
@@ -253,7 +256,7 @@ export function resolveIcon(input: GridCellIconInput | null | undefined): Conten
       registeredIcons.add(name);
     }
   } else {
-    name = icon.shape as string;
+    name = icon.shape;
   }
   return { name, status: icon.status, solid: !!icon.solid, label: icon.label };
 }
@@ -410,47 +413,59 @@ export function contentView<T>(item: T, column: ColumnDefinition<T>): ContentVie
   // No value, and the column says what to show then: that text (and pill), instead of format/links/lines.
   if (config.empty !== undefined && isEmptyValue(value)) return emptyView(item, config, value);
 
-  const text = config.format
-    ? config.format(value, item)
-    : value == null
-      ? ''
-      : Array.isArray(value)
-        ? value.join(', ')
-        : String(value);
-  // `each`: one line per entry of an array value. Otherwise `link` (one link, or a list of them).
-  let lines: (GridCellLink | { text: string; href?: string; label?: string })[];
+  const text = config.format ? config.format(value, item) : plainText(value);
+  const iconInput = typeof config.icon === 'function' ? config.icon(value, item) : config.icon;
+  return {
+    text,
+    // Pills take the place of links and lines.
+    tags: config.tag ? tagsOf(item, config.tag, value, text) : [],
+    lines: config.tag ? [] : linesOf(item, config, value, text).map(safeLine),
+    icon: resolveIcon(iconInput),
+    subtext: subtextLines(config.subtext?.(value, item)),
+  };
+}
+
+/** A value as text, for a column without `format`. */
+function plainText(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  return (Array.isArray(value) ? value : [value]).join(', ');
+}
+
+type Line = GridCellLink | { text: string; href?: string; label?: string };
+
+/** `each`: one line per entry of an array value. Otherwise `link` (one link, or a list of them). */
+function linesOf<T>(item: T, config: ContentCellConfig<T>, value: unknown, text: string): Line[] {
   if (config.each && Array.isArray(value)) {
-    lines = value
+    return value
       .map((entry, index) => config.each!(entry, item, index))
       .filter(line => line != null && line !== '')
       .map(line => (typeof line === 'string' ? { text: line } : line!));
-  } else {
-    const link = config.link?.(value, item);
-    lines = (Array.isArray(link) ? link : link ? [{ text, href: link }] : []).filter(l => l.href);
   }
-  let tags: ContentView['tags'] = [];
-  if (config.tag) {
-    // An array is one pill per entry; anything else is one pill with the cell text.
-    const texts = Array.isArray(value) ? value.map(v => String(v)) : text ? [text] : [];
-    const pick = config.tag;
-    tags = texts.map(t => ({ text: t, color: (pick === true ? null : pick(t, item)) ?? colorFor(t) }));
-    lines = [];
-  }
-  const iconInput = typeof config.icon === 'function' ? config.icon(value, item) : config.icon;
-  const subtext = config.subtext?.(value, item);
+  const link = config.link?.(value, item);
+  if (!link) return [];
+  return Array.isArray(link) ? link.filter(l => l.href) : [{ text, href: link }];
+}
 
-  return {
-    text,
-    tags,
-    // Links with a scheme outside the allow-list are shown as plain text (see isAllowedHref).
-    lines: lines.map(l =>
-      l.href && !isAllowedHref(l.href)
-        ? { text: l.text, label: l.label, external: false }
-        : { ...l, external: !!l.href && /^https?:/i.test(l.href) },
-    ),
-    icon: resolveIcon(iconInput),
-    subtext: (Array.isArray(subtext) ? subtext : subtext ? [subtext] : []).filter(Boolean),
-  };
+/** A link with a scheme outside the allow-list is shown as plain text (see isAllowedHref). */
+function safeLine(line: Line): ContentView['lines'][number] {
+  return line.href && !isAllowedHref(line.href)
+    ? { text: line.text, label: line.label, external: false }
+    : { ...line, external: !!line.href && /^https?:/i.test(line.href) };
+}
+
+/** An array is one pill per entry; anything else is one pill with the cell text. */
+function tagsOf<T>(
+  item: T,
+  pick: NonNullable<ContentCellConfig<T>['tag']>,
+  value: unknown,
+  text: string,
+): ContentView['tags'] {
+  const texts = Array.isArray(value) ? value.map(String) : [text].filter(Boolean);
+  return texts.map(t => ({ text: t, color: (pick === true ? null : pick(t, item)) ?? colorFor(t) }));
+}
+
+function subtextLines(subtext: string | string[] | null | undefined): string[] {
+  return (Array.isArray(subtext) ? subtext : [subtext]).filter((line): line is string => !!line);
 }
 
 /** The column's `empty` text for a row with no value: as a pill with `tag` (grey by default). */
@@ -459,13 +474,12 @@ function emptyView<T>(item: T, config: ContentCellConfig<T>, value: unknown): Co
   const pick = config.tag;
   const tags = pick ? [{ text, color: (pick === true ? null : pick(text, item)) ?? ('gray' as const) }] : [];
   const iconInput = typeof config.icon === 'function' ? config.icon(value, item) : config.icon;
-  const subtext = config.subtext?.(value, item);
   return {
     text,
     tags,
     lines: [],
     icon: resolveIcon(iconInput),
-    subtext: (Array.isArray(subtext) ? subtext : subtext ? [subtext] : []).filter(Boolean),
+    subtext: subtextLines(config.subtext?.(value, item)),
   };
 }
 
