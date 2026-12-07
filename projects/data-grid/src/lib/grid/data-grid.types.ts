@@ -97,7 +97,7 @@ export type GridTagColor = 'blue' | 'cyan' | 'teal' | 'green' | 'yellow' | 'oran
  * A row tint: the same names as the pills, as pale backgrounds. Override one with its CSS variable,
  * e.g. `--dg-row-blue: #e3edff` on the grid.
  */
-export type GridRowColor = GridTagColor;
+export type { GridTagColor as GridRowColor };
 
 /** The grid's colours: `'light'`, or `'dark'` (a soft, charcoal dark rather than black). */
 export type GridTheme = 'light' | 'dark';
@@ -210,6 +210,15 @@ export function mailto(to: string | string[], fields: MailtoFields = {}): string
   return `mailto:${addresses(to)}${query}`;
 }
 
+type EmailEntry = [label: string | undefined, address: string | null | undefined];
+
+/** Each address with its label, if it has one. */
+function emailEntries(emails: EmailList): EmailEntry[] {
+  if (typeof emails !== 'string' && !Array.isArray(emails)) return Object.entries(emails);
+  const list = typeof emails === 'string' ? emails.split(/[,;]/) : emails;
+  return list.map((address): EmailEntry => [undefined, address]);
+}
+
 /** What `mailtoLinks()` takes: see there. */
 export type EmailList = string | (string | null | undefined)[] | Record<string, string | null | undefined>;
 
@@ -228,14 +237,7 @@ export type EmailList = string | (string | null | undefined)[] | Record<string, 
  */
 export function mailtoLinks(emails: EmailList | null | undefined, fields?: MailtoFields): GridCellLink[] {
   if (!emails) return [];
-  type Entry = [label: string | undefined, address: string | null | undefined];
-  const entries: Entry[] =
-    typeof emails === 'string'
-      ? emails.split(/[,;]/).map((a): Entry => [undefined, a])
-      : Array.isArray(emails)
-        ? emails.map((a): Entry => [undefined, a])
-        : Object.entries(emails);
-  return entries
+  return emailEntries(emails)
     .map(([label, address]) => [label, address?.trim()] as const)
     .filter((entry): entry is readonly [string | undefined, string] => !!entry[1])
     .map(([label, address]) => ({ label, text: address, href: mailto(address, fields) }));

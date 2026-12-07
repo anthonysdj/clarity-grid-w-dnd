@@ -207,8 +207,8 @@ export class DatePicker {
 
   protected navLabel(by: -1 | 1): string {
     const which = by < 0 ? 'Previous' : 'Next';
-    const mode = this.mode();
-    return mode === 'years' ? `${which} 12 years` : mode === 'months' ? `${which} year` : `${which} month`;
+    const steps: Record<View, string> = { days: 'month', months: 'year', years: '12 years' };
+    return `${which} ${steps[this.mode()]}`;
   }
 
   /** Opens the month or year grid (focus on the one on show), or back to the days if it's already open. */

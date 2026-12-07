@@ -47,43 +47,46 @@ function readBody(req) {
   });
 }
 
+async function readContext(url, res) {
+  const contextType = url.searchParams.get('contextType');
+  if (!contextType) return send(res, 400, { error: 'contextType is required' });
+  const delay = Number(process.env.MOCK_API_DELAY) || 0;
+  const note = delay ? ` (answering in ${delay} ms)` : '';
+  console.log(`[mock-api] read ${contextType}${note}`);
+  if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+  const record = records.get(key(SESSION_USER, contextType));
+  return record ? send(res, 200, record) : send(res, 404, { error: 'No saved context' });
+}
+
+async function saveContext(req, res) {
+  let body;
+  try {
+    body = JSON.parse(await readBody(req));
+  } catch (error) {
+    return send(res, error.status ?? 400, { error: error.status ? error.message : 'Invalid JSON' });
+  }
+  const { contextType, contextValue } = body ?? {};
+  if (typeof contextType !== 'string' || !contextType || typeof contextValue !== 'string') {
+    return send(res, 400, { error: 'contextType and contextValue (JSON text) are required' });
+  }
+  try {
+    JSON.parse(contextValue);
+  } catch {
+    return send(res, 400, { error: 'contextValue must be JSON text' });
+  }
+  records.set(key(SESSION_USER, contextType), { contextType, contextValue });
+  console.log(`[mock-api] saved ${contextType} for ${SESSION_USER} (${contextValue.length} chars)`);
+  return send(res, 204);
+}
+
 async function handle(req, res) {
   const url = new URL(req.url ?? '/', 'http://localhost');
 
   if (url.pathname === '/api/health' && req.method === 'GET') return send(res, 200, { ok: true });
   if (url.pathname !== '/api/context') return send(res, 404, { error: 'Not found' });
 
-  if (req.method === 'GET') {
-    const contextType = url.searchParams.get('contextType');
-    if (!contextType) return send(res, 400, { error: 'contextType is required' });
-    const delay = Number(process.env.MOCK_API_DELAY) || 0;
-    const note = delay ? ` (answering in ${delay} ms)` : '';
-    console.log(`[mock-api] read ${contextType}${note}`);
-    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-    const record = records.get(key(SESSION_USER, contextType));
-    return record ? send(res, 200, record) : send(res, 404, { error: 'No saved context' });
-  }
-
-  if (req.method === 'PUT') {
-    let body;
-    try {
-      body = JSON.parse(await readBody(req));
-    } catch (error) {
-      return send(res, error.status ?? 400, { error: error.status ? error.message : 'Invalid JSON' });
-    }
-    const { contextType, contextValue } = body ?? {};
-    if (typeof contextType !== 'string' || !contextType || typeof contextValue !== 'string') {
-      return send(res, 400, { error: 'contextType and contextValue (JSON text) are required' });
-    }
-    try {
-      JSON.parse(contextValue);
-    } catch {
-      return send(res, 400, { error: 'contextValue must be JSON text' });
-    }
-    records.set(key(SESSION_USER, contextType), { contextType, contextValue });
-    console.log(`[mock-api] saved ${contextType} for ${SESSION_USER} (${contextValue.length} chars)`);
-    return send(res, 204);
-  }
+  if (req.method === 'GET') return readContext(url, res);
+  if (req.method === 'PUT') return saveContext(req, res);
 
   res.setHeader('Allow', 'GET, PUT');
   return send(res, 405, { error: 'Method not allowed' });

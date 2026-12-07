@@ -283,8 +283,10 @@ export class FilterPills implements OnInit {
   }
 
   private setPicks(field: string, picked: string[]): void {
-    const { [field]: _old, ...rest } = this.selected();
-    this.selected.set(picked.length ? { ...rest, [field]: picked } : rest);
+    const picks = { ...this.selected() };
+    delete picks[field];
+    if (picked.length) picks[field] = picked;
+    this.selected.set(picks);
   }
 
   /** The listed options, or the values found in the rows (plus any picked one, so it can be unpicked). */

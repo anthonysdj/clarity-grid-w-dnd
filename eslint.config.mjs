@@ -27,18 +27,8 @@ export default defineConfig(
       security.configs.recommended,
     ],
     rules: {
-      // Flags every `list[index]`, and simple regexes; sonarjs/slow-regex judges regexes better.
+      // Flags every `list[index]`.
       'security/detect-object-injection': 'off',
-      'security/detect-unsafe-regex': 'off',
-      // Style this code uses on purpose.
-      'sonarjs/function-return-type': 'off',
-      'sonarjs/no-nested-conditional': 'off',
-      'sonarjs/redundant-type-aliases': 'off',
-      // Unused variables are still errors: from @typescript-eslint/no-unused-vars (.ts) and no-unused-vars (.mjs).
-      'sonarjs/no-unused-vars': 'off',
-      // Worth a look, not worth failing.
-      'sonarjs/cognitive-complexity': 'warn',
-      'sonarjs/regex-complexity': 'warn',
     },
   },
   { files: ['**/*.mjs'], languageOptions: { globals: globals.node } },

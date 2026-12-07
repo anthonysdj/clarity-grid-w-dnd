@@ -847,9 +847,8 @@ export class DataGrid<T> implements OnInit {
 
   /** ↑/↓ on a column's handle in the cog menu moves it, and keeps focus on the handle. */
   protected onHandleKey(event: KeyboardEvent, index: number): void {
-    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
-    const target = index + step;
-    if (!step) return;
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    const target = index + (event.key === 'ArrowUp' ? -1 : 1);
     event.preventDefault();
     if (target < 0 || target >= this.managedColumns().length) return;
     const uid = this.managedColumns()[index].uid!;

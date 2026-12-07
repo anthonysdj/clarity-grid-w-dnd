@@ -151,7 +151,7 @@ function canonical(value: unknown): unknown {
     const entries = Object.entries(value)
       .map(([k, v]) => [k, canonical(v)] as const)
       .filter(([, v]) => !isEmpty(v))
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      .sort(([a], [b]) => (a < b ? -1 : 1)); // keys are never equal
     return Object.fromEntries(entries);
   }
   return value;

@@ -67,6 +67,11 @@ const isString = (value: unknown): value is string => typeof value === 'string';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
+/** `120px` or `120.5px`. */
+function isPixels(width: string): boolean {
+  return /^\d+px$/.test(width) || /^\d+\.\d+px$/.test(width);
+}
+
 /**
  * Reads a saved entry, keeping only well-formed parts (it can be old, or edited by hand). A plain array
  * is the older format, which held just the column order.
@@ -80,7 +85,7 @@ export function parseSavedState(raw: unknown): SavedGridState | null {
   if (Array.isArray(hidden)) state.hidden = hidden.filter(isString);
   if (isRecord(widths)) {
     state.widths = Object.fromEntries(
-      Object.entries(widths).filter((entry): entry is [string, string] => isString(entry[1]) && /^\d+(\.\d+)?px$/.test(entry[1])),
+      Object.entries(widths).filter((entry): entry is [string, string] => isString(entry[1]) && isPixels(entry[1])),
     );
   }
   if (isRecord(sort)) {
