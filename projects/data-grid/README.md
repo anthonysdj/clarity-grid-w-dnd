@@ -1,5 +1,8 @@
 # @tontonton/clarity-grid-w-dnd
 
+[![CI](https://github.com/anthonysdj/clarity-grid-w-dnd/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anthonysdj/clarity-grid-w-dnd/actions/workflows/ci.yml)
+[![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/anthonysdj/clarity-grid-w-dnd/badges/coverage.json)](https://github.com/anthonysdj/clarity-grid-w-dnd/actions/workflows/ci.yml)
+
 A ready-made Clarity datagrid for Angular 22, built on `appfx-datagrid` from `@clr/addons`:
 
 - drag (or keyboard) to reorder columns, saved per grid in `localStorage`

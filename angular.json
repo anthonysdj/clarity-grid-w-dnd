@@ -37,6 +37,7 @@
           "builder": "@angular/build:unit-test",
           "options": {
             "tsConfig": "projects/data-grid/tsconfig.spec.json",
+            "setupFiles": ["projects/data-grid/test-setup.ts"],
             "buildTarget": "data-grid:build:development"
           }
         }

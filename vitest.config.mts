@@ -11,8 +11,8 @@ export default defineConfig({
     exclude: [
       '**/node_modules/**',
       // Angular component tests need Angular's compiler and TestBed setup, which only ng test provides.
-      'projects/data-grid/src/lib/grid/data-grid.spec.ts',
-      'projects/data-grid/src/lib/toolbar/filter-pills.spec.ts',
+      'projects/data-grid/src/lib/grid/{cells,column-list,data-grid,data-grid-ui}.spec.ts',
+      'projects/data-grid/src/lib/toolbar/{date-picker,filter-pills,grid-search-ui,member-filter}.spec.ts',
       'projects/demo/**',
     ],
   },

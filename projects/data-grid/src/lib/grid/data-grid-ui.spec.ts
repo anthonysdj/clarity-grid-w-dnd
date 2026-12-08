@@ -1,0 +1,346 @@
+import { Component, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { DataGridStore, provideDataGridStorage, SavedGridState } from '../settings/grid-storage';
+import { DataGrid } from './data-grid';
+import {
+  GridBulkAction,
+  GridBulkActionEvent,
+  GridColumn,
+  GridRowAction,
+  GridRowActionEvent,
+  GridRowColor,
+} from './data-grid.types';
+
+// The grid as its users work it: through its buttons, menus and headers. Anything that depends on sizes,
+// scrolling or dragging is in the browser tests (e2e/).
+
+interface Person {
+  id: number;
+  name: string;
+  startYear: number | null;
+  isNew?: boolean;
+}
+
+@Component({
+  imports: [DataGrid],
+  template: `
+    <dg-data-grid
+      [items]="rows()"
+      [columns]="columns()"
+      trackBy="id"
+      storageKey="people"
+      [saveMode]="saveMode()"
+      [rowActions]="rowActions()"
+      [rowLabel]="rowLabel"
+      [rowColor]="rowColor()"
+      (rowAction)="rowEvents.push($event)"
+      selection="multi"
+      [(selected)]="selected"
+      [bulkActions]="bulkActions()"
+      (bulkAction)="bulkEvents.push($event)"
+      refreshButton
+      [loading]="loading()"
+      (refresh)="refreshes = refreshes + 1"
+    />
+  `,
+})
+class Host {
+  readonly rows = signal<Person[]>([
+    { id: 1, name: 'Ben', startYear: 2020, isNew: true },
+    { id: 2, name: 'Ana', startYear: null },
+    { id: 3, name: 'Cy', startYear: 2019 },
+  ]);
+  readonly columns = signal<GridColumn<Person>[]>([{ field: 'name' }, { field: 'startYear' }, { field: 'id', label: 'No.' }]);
+  readonly saveMode = signal<'auto' | 'manual'>('auto');
+  readonly rowActions = signal<GridRowAction<Person>[]>([]);
+  readonly rowColor = signal<((item: Person) => GridRowColor | false | undefined) | undefined>(undefined);
+  readonly rowLabel = (item: Person) => item.name;
+  readonly rowEvents: GridRowActionEvent<Person>[] = [];
+  readonly selected = signal<Person[]>([]);
+  readonly bulkActions = signal<GridBulkAction<Person>[]>([]);
+  readonly bulkEvents: GridBulkActionEvent<Person>[] = [];
+  readonly loading = signal(false);
+  refreshes = 0;
+}
+
+describe('DataGrid on screen', () => {
+  let fixture: ComponentFixture<Host>;
+  let host: Host;
+  let element: HTMLElement;
+  let data: Map<string, string>;
+
+  async function setUp(set: (host: Host) => void = () => {}, settings?: SavedGridState) {
+    data = new Map(settings ? [['people', JSON.stringify(settings)]] : []);
+    const storage: DataGridStore = {
+      getItem: key => data.get(key) ?? null,
+      setItem: (key, value) => {
+        data.set(key, value);
+      },
+      removeItem: key => {
+        data.delete(key);
+      },
+    };
+    TestBed.configureTestingModule({ providers: [provideDataGridStorage({ storage })] });
+    fixture = TestBed.createComponent(Host);
+    host = fixture.componentInstance;
+    element = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(element);
+    set(host);
+    await settle();
+  }
+
+  /** Clarity works in timeouts, some outside Angular. */
+  async function settle() {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    fixture.detectChanges();
+  }
+
+  const clean = (e: Element) => e.textContent.replace(/\s+/g, ' ').trim();
+  /** The button with this accessible name or text, in the grid or a menu. */
+  const findButton = (name: string) =>
+    Array.from(document.querySelectorAll('button')).find(b => (b.getAttribute('aria-label') ?? clean(b)) === name);
+  function button(name: string): HTMLButtonElement {
+    const found = findButton(name);
+    if (!found) throw new Error(`No button "${name}"`);
+    return found;
+  }
+  async function click(target: string | HTMLElement) {
+    (typeof target === 'string' ? button(target) : target).click();
+    await settle();
+  }
+
+  const saved = () => JSON.parse(data.get('people') ?? 'null') as SavedGridState | null;
+  const headers = () => Array.from(element.querySelectorAll('clr-dg-column .datagrid-column-title')).map(clean);
+  const sortBy = (index: number) =>
+    click(element.querySelectorAll<HTMLElement>('clr-dg-column button.datagrid-column-title')[index]);
+  const rowElements = () => Array.from(element.querySelectorAll<HTMLElement>('clr-dg-row'));
+  /** The text of each row's first cell. */
+  const names = () => rowElements().map(row => clean(row.querySelector('clr-dg-cell')!));
+  const message = () => element.querySelector('.dg-empty-message');
+
+  describe('cog menu', () => {
+    const checkbox = (label: string) => {
+      const labels = Array.from(document.querySelectorAll<HTMLLabelElement>('.dg-column-menu label'));
+      return document.getElementById(labels.find(l => clean(l) === label)!.htmlFor) as HTMLInputElement;
+    };
+
+    it('hides and shows columns, but never the last one', async () => {
+      await setUp();
+      expect(headers()).toEqual(['Name', 'Start year', 'No.']);
+      await click('Grid settings');
+      await click(checkbox('Start year'));
+      await click(checkbox('No.'));
+      expect(headers()).toEqual(['Name']);
+      expect(checkbox('Name').disabled).toBe(true);
+      expect(saved()?.hidden).toEqual(['startYear', 'id']);
+      await click('Show all columns');
+      expect(headers()).toEqual(['Name', 'Start year', 'No.']);
+    });
+
+    it('moves a column with the arrow keys on its handle, keeping the focus there', async () => {
+      await setUp();
+      await click('Grid settings');
+      const press = async (name: string, key: string) => {
+        const handle = button(`Move ${name}, use the arrow keys`);
+        handle.focus();
+        handle.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        await settle();
+      };
+      await press('Name', 'ArrowDown');
+      expect(headers()).toEqual(['Start year', 'Name', 'No.']);
+      expect(document.activeElement).toBe(button('Move Name, use the arrow keys'));
+      expect(saved()?.order).toEqual(['startYear', 'name', 'id']);
+      // Already first: nowhere to go.
+      await press('Start year', 'ArrowUp');
+      expect(headers()).toEqual(['Start year', 'Name', 'No.']);
+    });
+
+    it('previews the font size while the slider moves, and saves it on release', async () => {
+      await setUp();
+      await click('Grid settings');
+      const slider = document.querySelector<HTMLInputElement>('input[type=range]')!;
+      const size = () => element.querySelector<HTMLElement>('dg-data-grid')!.style.getPropertyValue('--dg-font-size');
+      slider.value = '18';
+      slider.dispatchEvent(new Event('input'));
+      await settle();
+      expect(size()).toBe('18px');
+      expect(saved()).toBeNull();
+      slider.dispatchEvent(new Event('change'));
+      await settle();
+      expect(saved()?.fontSize).toBe(18);
+      await click('Reset font size');
+      expect(size()).toBe('');
+      expect(saved()).toBeNull();
+    });
+
+    it('offers Reset to defaults only when there is something to reset', async () => {
+      await setUp();
+      await click('Grid settings');
+      expect(button('Reset to defaults').disabled).toBe(true);
+      await click(checkbox('Name'));
+      expect(button('Reset to defaults').disabled).toBe(false);
+      await click('Reset to defaults');
+      expect(headers()).toEqual(['Name', 'Start year', 'No.']);
+      expect(button('Reset to defaults').disabled).toBe(true);
+    });
+  });
+
+  it('runs a row action on its row and reports it, by id or else label', async () => {
+    const run = vi.fn();
+    await setUp(h => h.rowActions.set([{ label: 'Edit', id: 'edit', run }, { label: 'Delete', separatorBefore: true }]));
+    await click('Actions for Ana');
+    await click('Edit');
+    expect(run).toHaveBeenCalledExactlyOnceWith(host.rows()[1]);
+    await click('Actions for Cy');
+    await click('Delete');
+    expect(host.rowEvents).toEqual([
+      { action: 'edit', item: host.rows()[1] },
+      { action: 'Delete', item: host.rows()[2] },
+    ]);
+  });
+
+  describe('bulk actions', () => {
+    it('run on the selected rows, and Clear selection deselects them', async () => {
+      const run = vi.fn();
+      await setUp(h => h.bulkActions.set([{ label: 'Archive', id: 'archive', run }]));
+      expect(button('Bulk actions').disabled).toBe(true);
+      for (const row of rowElements().slice(0, 2)) await click(row.querySelector<HTMLElement>('input[type=checkbox]')!);
+      const picked = host.rows().slice(0, 2);
+      expect(host.selected()).toEqual(picked);
+      await click('Bulk actions, 2 selected');
+      await click('Archive');
+      expect(run).toHaveBeenCalledExactlyOnceWith(picked);
+      expect(host.bulkEvents).toEqual([{ action: 'archive', items: picked }]);
+      await click('Bulk actions, 2 selected');
+      await click('Clear selection');
+      expect(host.selected()).toEqual([]);
+      expect(button('Bulk actions').disabled).toBe(true);
+    });
+
+    it("don't run while disabled for these rows", async () => {
+      const run = vi.fn();
+      await setUp(h => {
+        h.bulkActions.set([{ label: 'Mark as read', run, disabled: items => items.every(i => !i.isNew) }]);
+        h.selected.set([h.rows()[1]]);
+      });
+      await click('Bulk actions, 1 selected');
+      await click('Mark as read');
+      expect(run).not.toHaveBeenCalled();
+      expect(host.bulkEvents).toEqual([]);
+    });
+  });
+
+  it('sorts by a header click, empty values last both ways, and saves the sort', async () => {
+    await setUp();
+    await sortBy(1);
+    expect(names()).toEqual(['Cy', 'Ben', 'Ana']);
+    await sortBy(1);
+    expect(names()).toEqual(['Ben', 'Cy', 'Ana']);
+    expect(saved()?.sort).toEqual({ column: 'startYear', order: -1 });
+  });
+
+  it('filters by a header filter, shows it as a chip with the total, and × clears it', async () => {
+    await setUp();
+    await click(element.querySelector<HTMLElement>('clr-dg-column .datagrid-filter-toggle')!);
+    const input = document.querySelector<HTMLInputElement>('.datagrid-filter input')!;
+    input.value = 'an';
+    input.dispatchEvent(new KeyboardEvent('keyup', { key: 'n', bubbles: true })); // what appfx's filter listens to
+    await settle();
+    expect(names()).toEqual(['Ana']);
+    expect(clean(element.querySelector('.dg-column-filter-chip')!)).toContain('Name:');
+    expect(clean(element.querySelector('.dg-filter-total-text')!)).toBe('Showing 1 of 3');
+    expect(saved()?.filters).toEqual({ name: 'an' });
+    await click('Clear the Name filter');
+    expect(names()).toEqual(['Ben', 'Ana', 'Cy']);
+    expect(element.querySelector('.dg-column-filter-chip')).toBeNull();
+    expect(saved()).toBeNull();
+  });
+
+  it('says so when no row matches, with a way out', async () => {
+    await setUp(undefined, { version: 1, order: ['name', 'startYear', 'id'], filters: { name: 'zzz' } });
+    expect(clean(message()!)).toContain('No rows match these filters.');
+    await click(message()!.querySelector('button')!);
+    expect(message()).toBeNull();
+    expect(names()).toEqual(['Ben', 'Ana', 'Cy']);
+  });
+
+  it('says so when there are no rows, but not while they load', async () => {
+    await setUp(h => {
+      h.rows.set([]);
+      h.loading.set(true);
+    });
+    expect(message()).toBeNull();
+    host.loading.set(false);
+    await settle();
+    expect(clean(message()!)).toBe('Nothing to show yet.');
+  });
+
+  it('asks the app to refresh, and not again while it loads', async () => {
+    await setUp();
+    await click('Refresh');
+    expect(host.refreshes).toBe(1);
+    host.loading.set(true);
+    await settle();
+    await click('Refresh');
+    expect(host.refreshes).toBe(1);
+  });
+
+  it('in manual mode, offers Save and Discard only once something changed', async () => {
+    await setUp(h => h.saveMode.set('manual'));
+    expect(button('Saved').disabled).toBe(true);
+    expect(findButton('Discard')).toBeUndefined();
+    await sortBy(0);
+    expect(findButton('Discard')).toBeDefined();
+    expect(saved()).toBeNull();
+    await click('Save');
+    expect(saved()?.sort).toEqual({ column: 'name', order: 1 });
+    expect(button('Saved').disabled).toBe(true);
+    expect(findButton('Discard')).toBeUndefined();
+  });
+
+  it('tints rows by their data, following changed rows and a hidden first column', async () => {
+    await setUp(h => h.rowColor.set(person => person.isNew && 'blue'));
+    const colors = () => rowElements().map(row => row.getAttribute('data-dg-row-color'));
+    const onlyNew = (id: number) => host.rows.update(rows => rows.map(row => ({ ...row, isNew: row.id === id })));
+    expect(colors()).toEqual(['blue', null, null]);
+    onlyNew(3);
+    await settle();
+    expect(colors()).toEqual([null, null, 'blue']);
+    // The first column's cells did the tinting: without them, the next column's do.
+    await click('Grid settings');
+    await click(document.querySelector<HTMLElement>('.dg-column-menu input[type=checkbox]')!);
+    expect(headers()).toEqual(['Start year', 'No.']);
+    onlyNew(2);
+    await settle();
+    expect(colors()).toEqual([null, 'blue', null]);
+  });
+
+  it('shows cell content: links, labelled icons, pills and extra lines', async () => {
+    await setUp(h =>
+      h.columns.set([
+        { field: 'name', link: () => 'https://example.com/', icon: { shape: 'user', label: 'Person' }, subtext: () => 'Editor' },
+        { field: 'startYear', tag: () => 'green', empty: 'Unknown' },
+      ]),
+    );
+    const [first, second] = rowElements();
+    const link = first.querySelector('a')!;
+    expect(link.textContent).toBe('Ben');
+    // A new tab can't reach back into the app.
+    expect([link.target, link.rel]).toEqual(['_blank', 'noopener noreferrer']);
+    expect(first.querySelector('.content-cell-icon [role=img]')!.getAttribute('aria-label')).toBe('Person');
+    expect(clean(first.querySelector('.content-cell-subtext')!)).toBe('Editor');
+    expect(clean(first.querySelector('.content-cell-tag')!)).toBe('2020');
+    expect(clean(second.querySelector('.content-cell-tag')!)).toBe('Unknown');
+  });
+
+  it('gives a short header its full label for screen readers and in the cog menu', async () => {
+    await setUp(h => h.columns.set([{ field: 'startYear', label: 'Employment start year', shortLabel: 'Start…' }]));
+    expect(headers()).toEqual(['Start…']);
+    const title = element.querySelector('clr-dg-column .datagrid-column-title')!;
+    expect(title.getAttribute('aria-label')).toBe('Employment start year');
+    await click('Grid settings');
+    expect(findButton('Move Employment start year, use the arrow keys')).toBeDefined();
+  });
+});

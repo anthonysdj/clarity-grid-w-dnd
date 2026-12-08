@@ -145,4 +145,46 @@ describe('MemberFilter', () => {
     expect(fixture.componentInstance.selected()).toEqual([]);
     expect(shownIds()).toEqual([1, 2]);
   });
+
+  it('picks, shows and removes people in its panel, without moving anyone in the list', async () => {
+    await setUp([{ id: 1, people: ana }, { id: 2, people: ben }]);
+    const trigger = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.dg-member-trigger')!;
+    const all = (selector: string) => Array.from(document.querySelectorAll<HTMLElement>(`.dg-member-menu ${selector}`));
+    const texts = (selector: string) => all(selector).map(e => e.textContent.trim());
+    const click = async (target: HTMLElement) => {
+      target.click();
+      await update();
+    };
+
+    await click(trigger);
+    await click(all('input[type=checkbox]')[1]);
+    expect(shownIds()).toEqual([2]);
+    expect(texts('.dg-member-chip-name')).toEqual(['Ben Okafor']);
+    expect(texts('.dg-member-name')).toEqual(['Ana Santos', 'Ben Okafor']);
+
+    await click(all('[aria-label="Remove Ben Okafor"]')[0]);
+    expect(shownIds()).toEqual([1, 2]);
+    expect(all('.dg-member-chip')).toEqual([]);
+
+    const search = all('input[type=search]')[0] as HTMLInputElement;
+    search.value = 'nobody';
+    search.dispatchEvent(new Event('input'));
+    await update();
+    expect(texts('.dg-member-list')).toEqual(['No team members found']);
+
+    // Opened again, it lists everyone.
+    await click(document.querySelector<HTMLElement>('.cdk-overlay-backdrop')!);
+    expect(document.querySelector('.dg-member-menu')).toBeNull();
+    await click(trigger);
+    expect(texts('.dg-member-name')).toEqual(['Ana Santos', 'Ben Okafor']);
+  });
+
+  it('clears the picks from the toolbar, also someone no longer in the rows', async () => {
+    await setUp([{ id: 1, people: ana }], undefined, { members: ['gone@example.com'] });
+    expect(filter.summary()).toBe('gone@example.com');
+    expect(shownIds()).toEqual([]);
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[aria-label="Clear Team member"]')!.click();
+    await update();
+    expect(shownIds()).toEqual([1]);
+  });
 });
