@@ -190,4 +190,51 @@ describe('FilterPills with rows that have no value', () => {
     await setUp({ field: 'status', options: ['done', 'todo'] });
     expect(pills().map(p => p.count)).toEqual([1, 1]);
   });
+
+  /** Clicks the pill with this text (its count left out). */
+  async function click(label: string) {
+    const all = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.dg-pill'));
+    all.find(pill => pill.firstChild!.textContent!.trim() === label)!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+  }
+  const picked = () => fixture.componentInstance.selected()['status'];
+
+  it('toggles pills by click, keeping the picks in pill order, and All clears them', async () => {
+    await setUp({ field: 'status', options: ['done', { value: 'todo', label: 'To do' }] });
+    await click('To do');
+    await click('done');
+    expect(picked()).toEqual(['done', 'todo']);
+    expect(shownIds()).toEqual([1, 2]);
+    await click('done');
+    expect(picked()).toEqual(['todo']);
+    await click('All');
+    expect(picked()).toBeUndefined();
+    expect(shownIds()).toEqual([1, 2, 3, 4]);
+  });
+
+  it('replaces the pick with `multiple: false`', async () => {
+    await setUp({ field: 'status', options: ['done', 'todo'], multiple: false });
+    await click('done');
+    await click('todo');
+    expect(picked()).toEqual(['todo']);
+  });
+
+  it('finds the values in the rows without `options`, and keeps a picked one that is gone, to unpick it', async () => {
+    await setUp({ field: 'status', empty: { value: 'none', label: 'No status' } });
+    const values = () => pills().map(p => p.value);
+    await pick(['old']);
+    expect(values()).toEqual(['done', 'old', 'todo', 'none']);
+    expect(shownIds()).toEqual([]);
+    await click('old');
+    expect(values()).toEqual(['done', 'todo', 'none']);
+    await click('No status');
+    expect(shownIds()).toEqual([3, 4]);
+  });
+
+  it('ignores saved picks that are no longer an option', async () => {
+    await setUp({ field: 'status', options: ['done', 'todo'] });
+    await pick(['archived']);
+    expect(shownIds()).toEqual([1, 2, 3, 4]);
+  });
 });
