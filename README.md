@@ -53,7 +53,7 @@ the filter pills' rules and counts.
 | `projects/data-grid/src/lib/settings/` | Saved settings: storage options and the saved format (`grid-storage.ts`), reading, comparing and writing them (`saved-settings.ts`) |
 | `projects/data-grid/src/lib/toolbar/` | The toolbar: `dgToolbar`, how filters connect to the grid (`toolbar-filters.ts`), search with its calendar, filter pills, team member filter |
 | `projects/data-grid/src/lib/shared/` | Reading row values by dotted path, shared by the toolbar filters, and the `GridPath<T>` type that checks paths |
-| `projects/data-grid/package.json`, `ng-package.json` | Package name, version, peer dependencies; build output |
+| `projects/data-grid/package.json` | Package name, version, entry point, peer dependencies (the build output is set in `angular.json`) |
 | `projects/demo/src/app/app.ts`, `app.routes.ts` | Demo shell with two tabs, each a lazy route (`/tasks`, `/examples`) with its own settings context on the mock server |
 | `projects/demo/src/app/demos/` | The task demo and the examples page |
 | `server/mock-api.mjs`, `server/start.mjs` | The demo's mock settings API (in memory), and `npm start`, which runs it with the dev server |
