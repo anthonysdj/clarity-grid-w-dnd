@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { ColumnDefinition } from '@clr/addons/datagrid';
 import { DataGrid } from './data-grid';
 import { FilterPills, GridPillFilter } from '../toolbar/filter-pills';
 import { GridSearch } from '../toolbar/grid-search';
@@ -278,5 +279,103 @@ describe('DataGrid saved settings', () => {
     expect(ids()).toEqual(['status', 'name', 'id', 'nickname']);
     expect(hidden()).toEqual(['name']);
     expect(grid.unsavedChanges()).toBe(true);
+  });
+});
+
+/** Cells built for the Name column since the last reset: how much the grid draws. */
+let builtCells = 0;
+
+@Component({ template: '{{ item.name }}' })
+class CountingCell {
+  item!: Row;
+  column!: ColumnDefinition<Row>;
+  constructor() {
+    builtCells++;
+  }
+}
+
+@Component({
+  imports: [DataGrid],
+  template: `<dg-data-grid [items]="rows" [columns]="columns" [pageSize]="10" showAllOption />`,
+})
+class AllRowsHost {
+  readonly rows: Row[] = Array.from({ length: 300 }, (_, id) => ({ id, name: `Name ${id}`, status: 'todo' }));
+  readonly columns: GridColumn<Row>[] = [{ field: 'id' }, { field: 'name', renderer: CountingCell }, { field: 'status' }];
+}
+
+describe('DataGrid switching between All and pages', () => {
+  let fixture: ComponentFixture<AllRowsHost>;
+  let element: HTMLElement;
+
+  beforeEach(async () => {
+    fixture = TestBed.createComponent(AllRowsHost);
+    element = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(element);
+    await settle();
+  });
+
+  async function settle() {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    fixture.detectChanges();
+  }
+
+  async function pickAll() {
+    const select = element.querySelector<HTMLSelectElement>('select.clr-page-size-select')!;
+    select.selectedIndex = select.options.length - 1;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(element.querySelector('.dg-virtual')).not.toBeNull();
+  }
+
+  async function reset() {
+    (fixture.debugElement.query(By.directive(DataGrid)).componentInstance as DataGrid<Row>).reset();
+    await settle();
+    expect(element.querySelector('.dg-virtual')).toBeNull();
+  }
+
+  /** Picks up the first header and lets go: whether the drag started, and what's in the grid and left outside it. */
+  async function dragHeader() {
+    const header = element.querySelector('clr-dg-column')!;
+    const mouse = (type: string, x: number, target: EventTarget) =>
+      target.dispatchEvent(
+        new MouseEvent(type, { bubbles: true, cancelable: true, buttons: 1, detail: 1, clientX: x, clientY: 1, screenX: x, screenY: 1 }),
+      );
+    mouse('mousedown', 1, header);
+    mouse('mousemove', 20, document);
+    mouse('mousemove', 30, document);
+    const started = !!element.querySelector('.cdk-drag-placeholder');
+    mouse('mouseup', 30, document);
+    await settle();
+    return {
+      started,
+      headers: element.querySelectorAll('clr-dg-column:not(.cdk-drag-preview, .cdk-drag-placeholder)').length,
+      strays: document.querySelectorAll('body > clr-dg-column, .cdk-drag-preview, .cdk-drag-placeholder').length,
+    };
+  }
+  const worked = { started: true, headers: 3, strays: 0 };
+
+  // CDK remembers the drop list's scroll containers from the first drag, and appfx swaps the container when
+  // virtual scrolling turns on or off: the next drag threw halfway, leaving the header outside the grid.
+  it('headers can still be dragged after Reset all leaves All', async () => {
+    await pickAll();
+    expect(await dragHeader()).toEqual(worked);
+    await reset();
+    expect(await dragHeader()).toEqual(worked);
+  });
+
+  it('headers can still be dragged after picking All', async () => {
+    expect(await dragHeader()).toEqual(worked);
+    await pickAll();
+    expect(await dragHeader()).toEqual(worked);
+  });
+
+  it('Reset all from All draws one page, not every row first', async () => {
+    await pickAll();
+    builtCells = 0;
+    await reset();
+    // One page, built again when the columns are.
+    expect(builtCells).toBeLessThanOrEqual(30);
   });
 });

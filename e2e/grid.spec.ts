@@ -236,6 +236,59 @@ test.describe('All (virtual scrolling)', () => {
   });
 });
 
+/** Drags the second header past the fourth, and checks it moved and left nothing behind. */
+async function dragSecondHeader(page: Page): Promise<void> {
+  const headers = page.locator('.datagrid-header .datagrid-row-scrollable > clr-dg-column');
+  const before = await headerLabels(page);
+  const from = (await headers.nth(1).boundingBox())!;
+  const to = (await headers.nth(3).boundingBox())!;
+  const x = from.x + from.width / 2;
+  const y = from.y + 4;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 20, y, { steps: 4 });
+  await page.mouse.move(to.x + to.width - 10, y, { steps: 10 });
+  await expect(page.locator('.datagrid-header .cdk-drag-placeholder')).toHaveCount(1);
+  await page.mouse.up();
+  await expect(page.locator('.cdk-drag-preview, .cdk-drag-placeholder, body > clr-dg-column')).toHaveCount(0);
+  await settled(page);
+  const after = await headerLabels(page);
+  expect(after).not.toEqual(before);
+  expect(new Set(after)).toEqual(new Set(before));
+}
+
+test.describe('dragging headers after a switch between All and pages', () => {
+  let errors: string[];
+  test.beforeEach(({ page }) => {
+    errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+  });
+  test.afterEach(() => expect(errors).toEqual([]));
+
+  test('Reset to defaults from All', async ({ page }) => {
+    await pageSize(page, 'All');
+    await dragSecondHeader(page);
+    await page.locator('.dg-toolbar-actions button:has(cds-icon[shape="cog"])').click();
+    await page.getByRole('button', { name: 'Reset to defaults' }).click();
+    await expect(grid(page)).not.toHaveClass(/dg-virtual/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.dg-column-menu')).toHaveCount(0);
+    await settled(page);
+    await dragSecondHeader(page);
+  });
+
+  test('by the page size', async ({ page }) => {
+    await dragSecondHeader(page);
+    await pageSize(page, 'All');
+    await dragSecondHeader(page);
+    await pageSize(page, '50');
+    await dragSecondHeader(page);
+  });
+});
+
 test.describe('filters', () => {
   for (const size of ['25', 'All']) {
     test(`a pill narrows and widens the rows (${size})`, async ({ page }) => {

@@ -1,3 +1,4 @@
+import type { DragDropRegistry } from '@angular/cdk/drag-drop';
 import type { Observable } from 'rxjs';
 import { ColumnDefinition, DatagridComponent } from '@clr/addons/datagrid';
 
@@ -288,12 +289,24 @@ function tagActionsHeader(headers: HTMLElement[], hasActionsColumn: boolean): vo
 /** What the grid uses of Clarity's pager (ClrDatagridPagination and its Page service), private in appfx. */
 export interface ClarityPager {
   currentPage: number;
-  page: { change: Observable<number>; sizeChange: Observable<number> };
+  page: { size: number; change: Observable<number>; sizeChange: Observable<number> };
 }
 
 /** Clarity's pager inside appfx, once rendered. */
 export function clarityPager(grid: DatagridComponent<unknown> | undefined): ClarityPager | undefined {
   return (grid as unknown as { clrDatagridPagination?: ClarityPager } | undefined)?.clrDatagridPagination;
+}
+
+/**
+ * Call after virtual scrolling was turned on or off. appfx then swaps the header drop list's container, but CDK
+ * looks up the list's scroll containers (that one included) only on the first drag: after a swap the next drag
+ * threw halfway ("reading 'clientRect'"), leaving the header outside the grid. Clears CDK's private "already
+ * looked up" flag, so the next drag looks again.
+ */
+export function refreshHeaderDropList(host: HTMLElement, registry: DragDropRegistry): void {
+  const header = headerCells(host)[0];
+  const list = header && registry.getDragDirectiveForNode(header)?.dropContainer;
+  if (list) (list as unknown as { _scrollableParentsResolved: boolean })._scrollableParentsResolved = false;
 }
 
 /**
