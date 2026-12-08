@@ -274,6 +274,11 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - **Hiding columns:** set `column.hidden` in place, then set a new array. `trackByColumnId` uses `uid`.
 - **Reorder:** `(columnOrderChange)` returns the grid's own array. Rebinding it avoids a re-render, but a new array is
   needed to change the order.
+- **All ↔ pages (user's bug, 2026-12-07: Reset lagged, then header drags broke):** appfx swaps the header drop
+  list's container with virtual scrolling, but CDK looks up scroll containers only on the first drag, so the next
+  drag threw halfway: `refreshHeaderDropList` (clarity-dom.ts) clears CDK's private flag after each switch. And
+  `setPaging` gives Clarity's pager the page size *before* the rows render when leaving All (else every row was
+  drawn first). Both in `data-grid.spec.ts`; CDK's crash shows there as an unhandled error, not a failed test.
 - Clarity dropdowns and popovers render in the CDK overlay (no clipping). Clarity `.btn` hides overflow: don't give icon
   buttons `height: auto; line-height: 1`, or the icon gets clipped.
 - **Public signals vs required inputs:** a parent can read `grid.columnState()` (via `#grid`) earlier in its template

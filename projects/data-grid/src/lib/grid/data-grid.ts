@@ -1,5 +1,5 @@
 import { A11yModule } from '@angular/cdk/a11y';
-import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, DragDropRegistry } from '@angular/cdk/drag-drop';
 import { CdkConnectedOverlay, ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import {
   afterNextRender,
@@ -55,6 +55,7 @@ import {
   maintainToolbarLayout,
   measureBaseFontSize,
   mirrorResizeLine,
+  refreshHeaderDropList,
   remeasureColumns,
 } from './clarity-dom';
 import { ColumnList } from './column-list';
@@ -625,6 +626,15 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       );
     });
 
+    // Header drags keep working when All (or a page size) switches virtual scrolling on or off.
+    const dragDropRegistry = inject(DragDropRegistry);
+    effect(() => {
+      this.virtualMode();
+      afterNextRender(() => refreshHeaderDropList(this.host.nativeElement, dragDropRegistry), {
+        injector: this.injector,
+      });
+    });
+
     const destroyRef = inject(DestroyRef);
     destroyRef.onDestroy(() => clearTimeout(this.columnFilterTimer));
     afterNextRender(() => {
@@ -737,6 +747,10 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
 
   /** Rows per page and the page, in the footer as well. */
   private setPaging(size: number, page: number): void {
+    // Leaving All: Clarity's pager gets the page size first. Through `[pageSize]` alone it comes after the rows,
+    // so Clarity would draw every row on one page before cutting them down (slow on a big table).
+    const current = clarityPager(this.datagrid());
+    if (current && size > 0 && size !== ALL_ROWS) current.page.size = size;
     this.currentPageSize.set(size);
     this.currentPage.set(page);
     // Once the page size is bound (it can move the page).
