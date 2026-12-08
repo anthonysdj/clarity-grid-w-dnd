@@ -19,16 +19,17 @@
       },
       "architect": {
         "build": {
-          "builder": "@angular/build:ng-packagr",
+          "builder": "@angular/build:library",
           "options": {
-            "project": "projects/data-grid/ng-package.json"
+            "tsConfig": "projects/data-grid/tsconfig.lib.json",
+            "outputPath": "dist/data-grid"
           },
           "configurations": {
             "production": {
               "tsConfig": "projects/data-grid/tsconfig.lib.prod.json"
             },
             "development": {
-              "tsConfig": "projects/data-grid/tsconfig.lib.json"
+              "compilationMode": "full"
             }
           },
           "defaultConfiguration": "production"

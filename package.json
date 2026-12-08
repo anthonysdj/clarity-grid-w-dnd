@@ -49,7 +49,6 @@
     "eslint-plugin-sonarjs": "^4.2.3",
     "globals": "^17.15.0",
     "jsdom": "^31.0.0",
-    "ng-packagr": "^22.0.0",
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.74.0",

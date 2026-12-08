@@ -1,6 +1,9 @@
 {
   "name": "@tontonton/clarity-grid-w-dnd",
   "version": "0.8.1",
+  "exports": {
+    ".": "./src/public-api.ts"
+  },
   "description": "A ready-made Clarity datagrid for Angular: reorderable, hideable columns, row actions, rich cells and a light spreadsheet look.",
   "keywords": [
     "angular",
@@ -31,8 +34,5 @@
     "@clr/addons": "^18.5.1",
     "@clr/angular": "^18.5.1",
     "@clr/ui": "^18.5.1"
-  },
-  "dependencies": {
-    "tslib": "^2.3.0"
   }
 }

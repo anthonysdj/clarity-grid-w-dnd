@@ -5,7 +5,7 @@
 An Angular workspace (since 2026-12-03) with the reusable grid as an npm library and a demo app:
 
 - `projects/data-grid/`: the library `@tontonton/clarity-grid-w-dnd`, published **public** on npm
-  (`publishConfig.access: public`). Built with `@angular/build:ng-packagr` (`npm run build` → `dist/data-grid`).
+  (`publishConfig.access: public`). Built with `@angular/build:library` (since 2026-12-08, not ng-packagr; `npm run build` → `dist/data-grid`).
   Public API in `src/public-api.ts`; code in `src/lib/`, by folder (2026-12-05, user's request): `grid/` (the
   component, template, styles, types, cells, column-list, clarity-dom), `settings/` (grid-storage, saved-settings),
   `toolbar/` (toolbar directive, toolbar-filters, search, date picker, pills, member filter), `shared/` (row-text.ts: searchable text of a row field, for the search and header filters; paths.ts:
@@ -292,7 +292,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 
 ## Tests
 
-`npm test` = `ng test data-grid` (Vitest + jsdom via `@angular/build:unit-test`, buildTarget the ng-packagr build;
+`npm test` = `ng test data-grid` (Vitest + jsdom via `@angular/build:unit-test`, buildTarget the library build;
 `projects/data-grid/tsconfig.spec.json`). Specs: `data-grid.spec.ts` (saving with a memory store), `grid-storage.spec.ts`, `grid-search.spec.ts` (helpers exported, not public API),
 `filter-pills.spec.ts` (fake DataGrid provider holding a real `ToolbarFilters`), `saved-settings.spec.ts`,
 `toolbar-filters.spec.ts`, `column-list.spec.ts`. Important scenarios only (user's request). Polyfills for jsdom
