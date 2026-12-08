@@ -293,10 +293,15 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 ## Tests
 
 `npm test` = `ng test data-grid` (Vitest + jsdom via `@angular/build:unit-test`, buildTarget the ng-packagr build;
-`projects/data-grid/tsconfig.spec.json`). Specs: `data-grid.spec.ts` (saving with a memory store; polyfills
-ResizeObserver/matchMedia), `grid-storage.spec.ts`, `grid-search.spec.ts` (helpers exported, not public API),
+`projects/data-grid/tsconfig.spec.json`). Specs: `data-grid.spec.ts` (saving with a memory store), `grid-storage.spec.ts`, `grid-search.spec.ts` (helpers exported, not public API),
 `filter-pills.spec.ts` (fake DataGrid provider holding a real `ToolbarFilters`), `saved-settings.spec.ts`,
-`toolbar-filters.spec.ts`, `column-list.spec.ts`. Important scenarios only (user's request). `npm run test:demo` for the demo.
+`toolbar-filters.spec.ts`, `column-list.spec.ts`. Important scenarios only (user's request). Polyfills for jsdom
+are in `projects/data-grid/test-setup.ts` (`setupFiles`). Coverage (2026-12-08, user's request: higher, but only
+meaningful tests; 67% → 96% of lines): `data-grid-ui.spec.ts` (cog menu, row/bulk actions, header sort and filter,
+messages, tints), `grid-search-ui.spec.ts`, `date-picker.spec.ts` drive the DOM by accessible name; sizes,
+scrolling and dragging stay in the browser tests. appfx's header filter box listens to `keyup`, not `input`.
+`npm run test:coverage` runs in CI, whose `coverage-badge` job writes `coverage.json` to the `badges` branch for
+the README badge. READMEs have only the CI and coverage badges (user's choice). `npm run test:demo` for the demo.
 
 Browser tests (2026-12-05, user's request): `npm run e2e` = Playwright (`playwright.config.ts`, `e2e/grid.spec.ts`)
 on the Tasks demo. Own servers, apart from the user's `npm start`: mock API :3100 (`MOCK_API_PORT`), demo

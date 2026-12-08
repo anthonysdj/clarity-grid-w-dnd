@@ -12,6 +12,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      coverage: ${{ steps.coverage.outputs.percent }}
     steps:
       - uses: actions/checkout@v5
 
@@ -23,10 +25,38 @@ jobs:
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint         # code quality and security (ESLint)
-      - run: npm test             # library unit tests (Vitest, jsdom)
+      - run: npm run test:coverage   # library unit tests (Vitest, jsdom)
+      - name: Read the line coverage
+        id: coverage
+        run: echo "percent=$(node -p "Math.floor(require('./coverage/data-grid/coverage-summary.json').total.lines.pct)")" >> "$GITHUB_OUTPUT"
       - run: npm run build        # library → dist/data-grid
       - run: npm run build:demo   # demo app
 
       - name: Show what would be published
         working-directory: dist/data-grid
         run: npm pack --dry-run
+
+  # Puts the coverage on the `badges` branch (one file, one commit), where the README badge reads it.
+  # A job of its own, so only this one, which runs no npm packages, can write to the repo.
+  coverage-badge:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    continue-on-error: true   # a badge problem doesn't fail CI
+    permissions:
+      contents: write
+    steps:
+      - name: Publish coverage.json
+        env:
+          PERCENT: ${{ needs.build.outputs.coverage }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$PERCENT" -ge 80 ]; then color=brightgreen
+          elif [ "$PERCENT" -ge 60 ]; then color=yellow
+          else color=red; fi
+          git init -q -b badges
+          echo "{\"schemaVersion\":1,\"label\":\"coverage\",\"message\":\"$PERCENT%\",\"color\":\"$color\"}" > coverage.json
+          git add coverage.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm "Coverage $PERCENT%"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" badges

@@ -1,5 +1,8 @@
 # data-grid workspace
 
+[![CI](https://github.com/anthonysdj/clarity-grid-w-dnd/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anthonysdj/clarity-grid-w-dnd/actions/workflows/ci.yml)
+[![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/anthonysdj/clarity-grid-w-dnd/badges/coverage.json)](https://github.com/anthonysdj/clarity-grid-w-dnd/actions/workflows/ci.yml)
+
 An Angular workspace with two projects:
 
 | Project | Where | What |
@@ -34,6 +37,7 @@ library's source, so edits to the library show up live; no library build is need
 npm run build    # → dist/data-grid
 npm run watch    # rebuild on change
 npm test         # the library's unit tests (Vitest, jsdom)
+npm run test:coverage   # the same, with a coverage report
 ```
 
 The tests (`*.spec.ts` next to each file in `projects/data-grid/src/lib/`) cover what matters most: saved settings (nothing written
