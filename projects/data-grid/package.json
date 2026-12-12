@@ -1,6 +1,6 @@
 {
   "name": "@tontonton/clarity-grid-w-dnd",
-  "version": "0.9.1",
+  "version": "1.0.0",
   "exports": {
     ".": "./src/public-api.ts"
   },
