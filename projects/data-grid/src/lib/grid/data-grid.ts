@@ -210,7 +210,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
    * restored (a `fontSize` you bind still applies).
    */
   readonly fontSizeControl = input(true, { transform: booleanAttribute });
-  /** Lines between the columns, in the rows and the header. Off: only the lines between rows. */
+  /** Lines between the columns in the rows. Off: only the lines between rows (the header always keeps its lines). */
   readonly verticalBorders = input(true, { transform: booleanAttribute });
 
   // ---- Rows ----------------------------------------------------------------------------------

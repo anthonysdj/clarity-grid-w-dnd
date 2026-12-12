@@ -201,8 +201,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - Feature toggles (user's request, 2026-12-12): `resizableColumns` (host `dg-no-resize` hides Clarity's
   `.datagrid-column-handle`) and `fontSizeControl` (hides the cog's slider), both default on; when off, that part
   (`widths` / `fontSize`) is neither restored nor saved (`usableSettings`, passed to `SavedSettings` as `usable`).
-  `verticalBorders` (default on; host `dg-no-vertical-borders`): lines between columns made transparent, not
-  removed (cell borders + Clarity's separator `::after` lines), so widths and row alignment don't change.
+  `verticalBorders` (default on; host `dg-no-vertical-borders`): lines between body cells made transparent, not
+  removed, so widths and row alignment don't change. The header always keeps its lines (user's choice: they
+  guide reordering and resizing).
   Column `filterable` (user's request, split from `sortable`): appfx shows the header filter whenever
   `sortAndFilterByField` is set, so `toDefinition` sets it only for both; sort alone = `sortComparator`
   (KEEP_ORDER; `sortRows` falls back to `column.field`), filter alone = `stringFilter`. `applySettings` restores

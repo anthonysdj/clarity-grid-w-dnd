@@ -435,7 +435,9 @@ test.describe('feature switches', () => {
     await expect(handles.first()).toBeVisible();
   });
 
-  test('without vertical borders the lines between columns go, and the columns stay in line', async ({ page }) => {
+  test('without vertical borders the lines between cells go, the header keeps its lines, and the columns stay in line', async ({
+    page,
+  }) => {
     const cell = rows(page).first().locator('.datagrid-scrolling-cells > clr-dg-cell').nth(1);
     const separator = page.locator('.datagrid-header clr-dg-column').nth(1).locator('.datagrid-column-separator');
     const lines = async () => ({
@@ -446,11 +448,13 @@ test.describe('feature switches', () => {
     await openFeatures(page);
     const shown = await lines();
     expect(shown.cell).not.toBe(transparent);
+    expect(shown.header).not.toBe(transparent);
     const before = await columnEdges(page);
 
     await feature(page, 'Vertical cell borders', false);
     await expect(grid(page)).toHaveClass(/dg-no-vertical-borders/);
-    expect(await lines()).toEqual({ cell: transparent, header: transparent });
+    // The header keeps its lines: they guide reordering and resizing.
+    expect(await lines()).toEqual({ cell: transparent, header: shown.header });
     // Transparent, not removed: nothing moves.
     const after = await columnEdges(page);
     expect(after).toEqual(before);

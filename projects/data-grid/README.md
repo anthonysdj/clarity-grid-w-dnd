@@ -72,7 +72,7 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `columnMenu` | `true` | Show the settings cog (top right) to show, hide and reorder columns |
 | `resizableColumns` | `true` | Let the user resize columns by dragging a header's edge; off, widths aren't saved either |
 | `fontSizeControl` | `true` | The font size slider in the cog menu; off, the user's font size isn't saved either |
-| `verticalBorders` | `true` | Lines between the columns; `false` keeps only the lines between rows |
+| `verticalBorders` | `true` | Lines between the columns in the rows; `false` keeps only the lines between rows. The header always keeps its column lines, for reordering and resizing |
 | `rowActions` | `[]` | `GridRowAction<T>[]` for each row's **Actions** menu (no menu without any): `{ label, run?, icon?, id?, separatorBefore? }`. `run(item)` is called with the row; `icon` is a Clarity icon (`pencilIcon`) or a registered name. The **Actions** column only exists when there are row actions |
 | `rowActionsLabel` | `'Actions'` | Text of that menu's button |
 | `compactRowActions` | `false` | A small ⋯ icon button instead of the "Actions ▾" text button: a narrower actions column (`rowActionsLabel` stays its accessible name) |

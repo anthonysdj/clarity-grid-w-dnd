@@ -343,21 +343,18 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   }
 
   /*
-   * verticalBorders off: no lines between columns, in the rows or the header. Transparent rather than removed,
-   * so no cell changes width and the rows stay in line with the header. The resize handles still work.
+   * verticalBorders off: no lines between the columns in the rows. The header keeps its lines: they show
+   * where each column starts and ends, for dragging to reorder and for resizing. Transparent rather than
+   * removed, so no cell changes width and the rows stay in line with the header.
    */
   &.dg-no-vertical-borders {
     .datagrid .datagrid-row .datagrid-cell,
-    clr-dg-cell:has(dg-row-actions),
-    clr-dg-column.dg-actions-column {
+    clr-dg-cell:has(dg-row-actions) {
       border-left-color: transparent;
       border-right-color: transparent;
     }
 
-    /* Clarity's own path to the header line (.datagrid-table … ::after), or its rule outweighs this one. */
-    .datagrid-table .datagrid-row-scrollable .datagrid-column .datagrid-column-separator::after,
-    .datagrid-table .datagrid-column .datagrid-column-separator::after,
-    .datagrid-row-sticky-scroll > div.datagrid-column::before,
+    /* Clarity's line after a sticky body cell (selection checkbox). Header columns aren't .datagrid-cell. */
     .datagrid-row-sticky .datagrid-cell::after {
       background-color: transparent;
     }
