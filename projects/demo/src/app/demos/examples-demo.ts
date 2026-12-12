@@ -144,6 +144,7 @@ export class ExamplesDemo {
   protected readonly basicCode = {
     html: `<dg-data-grid
   style="height: 320px"
+  ariaLabel="Products"
   [items]="products"
   [columns]="columns"
 />`,
@@ -189,6 +190,7 @@ export class ExamplesDemo {
   protected readonly richCode = {
     html: `<dg-data-grid
   style="height: 360px"
+  ariaLabel="Products with row actions"
   [items]="products()"
   [columns]="columns"
   trackBy="sku"
@@ -231,6 +233,7 @@ onAction({ action, item }: GridRowActionEvent<Product>) {
   protected readonly plainCode = {
     html: `<dg-data-grid
   style="height: 300px"
+  ariaLabel="Products, read-only"
   [items]="products"
   [columns]="columns"
   [columnMenu]="false"
@@ -289,6 +292,7 @@ onAction({ action, item }: GridRowActionEvent<Product>) {
   protected readonly contentCode = {
     html: `<dg-data-grid
   style="height: 420px"
+  ariaLabel="People"
   [items]="people"
   [columns]="columns"
   trackBy="id"
@@ -376,6 +380,7 @@ columns: GridColumn<Employee>[] = [
   protected readonly emailCode = {
     html: `<dg-data-grid
   style="height: 420px"
+  ariaLabel="Mailing lists"
   [items]="mailingLists"
   [columns]="columns"
   trackBy="name"
@@ -448,6 +453,7 @@ columns: GridColumn<MailingList>[] = [
   protected readonly customerCode = {
     html: `<dg-data-grid
   style="height: 420px"
+  ariaLabel="Customers"
   [items]="customers"
   [columns]="columns"
   trackBy="company"

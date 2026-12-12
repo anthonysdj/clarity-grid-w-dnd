@@ -7,7 +7,7 @@
   </p>
 
   <!-- The whole example: [items], [columns] and virtualScroll. The search and pills are optional. -->
-  <dg-data-grid class="grid" [items]="tasks" [columns]="columns" trackBy="id" virtualScroll>
+  <dg-data-grid class="grid" ariaLabel="Tasks" [items]="tasks" [columns]="columns" trackBy="id" virtualScroll>
     <dg-search />
     <dg-filter-pills [filters]="pillFilters" />
   </dg-data-grid>

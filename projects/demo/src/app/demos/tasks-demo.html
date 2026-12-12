@@ -67,8 +67,9 @@
   <!-- Virtual scrolling is set once per grid: switching it builds the grid again (a one-entry @for keyed on it). -->
   @for (virtual of [isOn('virtualScroll')]; track virtual) {
     <dg-data-grid
+      ariaLabel="Tasks"
       class="grid"
-      [items]="tasks()"
+      [items]="shownTasks()"
       [columns]="columns()"
       trackBy="id"
       [storageKey]="isOn('savedSettings') ? 'tasks-grid' : undefined"

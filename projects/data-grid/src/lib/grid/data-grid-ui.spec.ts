@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DataGridStore, provideDataGridStorage, SavedGridState } from '../settings/grid-storage';
@@ -25,6 +26,7 @@ interface Person {
   imports: [DataGrid],
   template: `
     <dg-data-grid
+      ariaLabel="People"
       [items]="rows()"
       [columns]="columns()"
       trackBy="id"
@@ -502,19 +504,23 @@ describe('DataGrid on screen', () => {
       expect(pinnedNames()).toEqual(['Ben', 'Ana', 'Cy']);
       await click('Pin to top: Cy');
       // From the keyboard (a click without a pointer), the focus follows the button to the row's new place.
-      expect(document.activeElement).toBe(button('Unpin: Cy'));
+      expect(document.activeElement).toBe(button('Pin to top: Cy'));
       await click('Pin to top: Ana');
       // In the current order (none: the rows' own), not the order they were pinned in.
       expect(pinnedNames()).toEqual(['Ana', 'Cy', 'Ben']);
       expect(pinnedRows()).toEqual(['Ana', 'Cy']);
-      expect(button('Unpin: Ana').getAttribute('aria-pressed')).toBe('true');
+      // One name either way; the state is aria-pressed, and the tooltip says what a click does.
+      expect(button('Pin to top: Ana').getAttribute('aria-pressed')).toBe('true');
+      expect(button('Pin to top: Ana').title).toBe('Unpin');
+      expect(button('Pin to top: Ben').getAttribute('aria-pressed')).toBe('false');
+      expect(button('Pin to top: Ben').title).toBe('Pin to top');
       expect(host.pinned()).toEqual([3, 2]);
       expect(saved()?.pinned).toEqual([3, 2]);
       // Name, descending (only sortable headers have a sort button).
       await sortBy(0);
       await sortBy(0);
       expect(pinnedNames()).toEqual(['Cy', 'Ana', 'Ben']);
-      await click('Unpin: Cy');
+      await click('Pin to top: Cy');
       expect(pinnedNames()).toEqual(['Ana', 'Cy', 'Ben']);
       expect(pinnedRows()).toEqual(['Ana']);
       expect(saved()?.pinned).toEqual([2]);
@@ -540,6 +546,135 @@ describe('DataGrid on screen', () => {
       host.pinned.set([2]);
       await settle();
       expect(names()).toEqual(['Ben', 'Ana', 'Cy']);
+    });
+  });
+
+  describe('keyboard (WAI-ARIA grid pattern)', () => {
+    const press = (target: Element, key: string, init: KeyboardEventInit = {}) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+    const header = (label: string) =>
+      Array.from(element.querySelectorAll<HTMLElement>('[role="columnheader"]')).find(h => clean(h).startsWith(label))!;
+
+    it('is one Tab stop: no control in a cell or a header is a Tab stop of its own', async () => {
+      await setUp(h => {
+        h.pinnable.set(true);
+        h.rowActions.set([{ label: 'Edit' }]);
+      });
+      const controls = Array.from(
+        element.querySelectorAll<HTMLElement>(':is([role="gridcell"], [role="columnheader"]) :is(a[href], button, input)'),
+      );
+      expect(controls.length).toBeGreaterThan(0);
+      expect(controls.filter(control => control.tabIndex !== -1).map(control => control.className)).toEqual([]);
+      // Nor the rows' scroll box: Chrome makes one with nothing tabbable inside a Tab stop of its own.
+      expect(element.querySelector('.datagrid')?.getAttribute('tabindex')).toBe('-1');
+    });
+
+    it('puts the focus on the control of a one-control cell', async () => {
+      await setUp();
+      const select = rowElements()[0].querySelector<HTMLElement>('.datagrid-select')!;
+      select.focus();
+      expect(document.activeElement).toBe(select.querySelector('input'));
+    });
+
+    it('goes into a cell with several controls with Enter, moves with the arrows, and comes out with Escape', async () => {
+      await setUp();
+      const name = header('Name');
+      name.focus();
+      expect(document.activeElement).toBe(name);
+      press(name, 'Enter');
+      const sort = name.querySelector('button.datagrid-column-title');
+      expect(document.activeElement).toBe(sort);
+      press(sort!, 'ArrowRight');
+      expect(document.activeElement).not.toBe(sort);
+      expect(name.contains(document.activeElement)).toBe(true);
+      press(document.activeElement!, 'Escape');
+      expect(document.activeElement).toBe(name);
+    });
+
+    it('selects a row with Shift+Space, and tells screen readers which rows are selected', async () => {
+      await setUp();
+      const ariaRow = (index: number) => rowElements()[index].querySelector(':scope > [role="row"]')!;
+      expect(ariaRow(0).getAttribute('aria-selected')).toBe('false');
+      press(rowElements()[0].querySelector('clr-dg-cell')!, ' ', { shiftKey: true });
+      await settle();
+      expect(host.selected().map(p => p.name)).toEqual(['Ben']);
+      expect(ariaRow(0).getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('gives the rows their place in the whole list, header row first', async () => {
+      await setUp();
+      expect(element.querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('4');
+      const indexes = rowElements().map(row => row.querySelector(':scope > [role="row"]')?.getAttribute('aria-rowindex'));
+      expect(indexes).toEqual(['2', '3', '4']);
+    });
+  });
+
+  describe('for screen readers', () => {
+    let messages: string[];
+    async function setUpAnnouncer(set?: (host: Host) => void, settings?: SavedGridState) {
+      await setUp(set, settings);
+      messages = [];
+      vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockImplementation(message => {
+        messages.push(message as string);
+        return Promise.resolve();
+      });
+    }
+    const said = () => messages;
+
+    it('names the grid', async () => {
+      await setUp();
+      expect(element.querySelector('[role="grid"]')?.getAttribute('aria-label')).toBe('People');
+    });
+
+    it('says when a row is pinned or unpinned', async () => {
+      await setUpAnnouncer(h => h.pinnable.set(true));
+      await click('Pin to top: Cy');
+      await click('Pin to top: Cy');
+      expect(said()).toEqual(['Cy pinned to the top', 'Cy unpinned']);
+    });
+
+    it('says where a column moved with the arrow keys', async () => {
+      await setUpAnnouncer();
+      await click('Grid settings');
+      button('Move Name, use the arrow keys').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+      );
+      await settle();
+      expect(said()).toEqual(['Name moved to position 2 of 3']);
+    });
+
+    it('says when no row matches, but not what shows on opening', async () => {
+      await setUpAnnouncer(undefined, { version: 1, order: ['name', 'startYear', 'id'], filters: { name: 'zzz' } });
+      expect(said()).toEqual([]);
+      await click(message()!.querySelector('button')!);
+      host.rows.set([]);
+      await settle();
+      expect(said()).toEqual(['Nothing to show yet.']);
+    });
+
+    it('names each row checkbox after its row, also with the pin column first', async () => {
+      await setUp(h => h.pinnable.set(true));
+      const names = rowElements().map(row => row.querySelector('.datagrid-select input')?.getAttribute('aria-label'));
+      expect(names).toEqual(['Select Ben', 'Select Ana', 'Select Cy']);
+    });
+
+    it('says when loading starts and ends, and how many rows are selected', async () => {
+      await setUpAnnouncer();
+      host.loading.set(true);
+      await settle();
+      host.loading.set(false);
+      await settle();
+      const box = (index: number) => rowElements()[index].querySelector<HTMLElement>('input[type=checkbox]')!;
+      for (const index of [0, 1, 0, 1]) await click(box(index));
+      expect(said()).toEqual(['Loading', 'Loaded', '1 selected', '2 selected', '1 selected', 'No rows selected']);
+    });
+
+    it('says when there are unsaved changes, and when they are saved', async () => {
+      await setUpAnnouncer(h => h.saveMode.set('manual'));
+      await sortBy(0);
+      expect(said()).toEqual(['Unsaved changes']);
+      await click('Save');
+      expect(said()).toEqual(['Unsaved changes', 'Settings saved']);
     });
   });
 

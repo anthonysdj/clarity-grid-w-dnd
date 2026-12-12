@@ -5,7 +5,7 @@
       Rows and columns, nothing else. You still get sorting, filtering, paging, drag-to-reorder and the settings
       cog at the top right. No row actions, so no actions column. Headers come from the field names.
     </p>
-    <dg-data-grid style="height: 320px" [items]="basicProducts" [columns]="basicColumns" />
+    <dg-data-grid style="height: 320px" ariaLabel="Products" [items]="basicProducts" [columns]="basicColumns" />
     <div class="code">
       <pre><code>{{ basicCode.html }}</code></pre>
       <pre><code>{{ basicCode.ts }}</code></pre>
@@ -21,6 +21,7 @@
     </p>
     <dg-data-grid
       style="height: 360px"
+      ariaLabel="Products with row actions"
       [items]="products()"
       [columns]="richColumns"
       trackBy="sku"
@@ -48,6 +49,7 @@
     </p>
     <dg-data-grid
       style="height: 300px"
+      ariaLabel="Products, read-only"
       [items]="plainProducts"
       [columns]="plainColumns"
       [columnMenu]="false"
@@ -67,7 +69,7 @@
       filled in (<code>mailto()</code>). <code>Contacts</code> has several addresses, each its own link. The location opens a map in a new tab. <code>icon</code> puts a
       Clarity icon before the text; it can depend on the value. <code>subtext</code> adds lines under the text.
     </p>
-    <dg-data-grid style="height: 420px" [items]="people" [columns]="contentColumns" trackBy="id" />
+    <dg-data-grid style="height: 420px" ariaLabel="People" [items]="people" [columns]="contentColumns" trackBy="id" />
     <div class="code">
       <pre><code>{{ contentCode.html }}</code></pre>
       <pre><code>{{ contentCode.ts }}</code></pre>
@@ -81,7 +83,7 @@
       to all of them, with the cc list and subject filled in. <code>CC</code> comes as a comma-separated string,
       split into links. Rows grow to fit; <code>Support escalations</code> has no cc, so that cell is empty.
     </p>
-    <dg-data-grid style="height: 420px" [items]="mailingLists" [columns]="emailColumns" trackBy="name" />
+    <dg-data-grid style="height: 420px" ariaLabel="Mailing lists" [items]="mailingLists" [columns]="emailColumns" trackBy="name" />
     <div class="code">
       <pre><code>{{ emailCode.html }}</code></pre>
       <pre><code>{{ emailCode.ts }}</code></pre>
@@ -95,7 +97,7 @@
       them all in one column, each a labelled link, and leaves out the empty ones, using
       <code>mailtoLinks()</code>. <code>Email all</code> opens one email to every address on the row.
     </p>
-    <dg-data-grid style="height: 420px" [items]="customers" [columns]="customerColumns" trackBy="company" />
+    <dg-data-grid style="height: 420px" ariaLabel="Customers" [items]="customers" [columns]="customerColumns" trackBy="company" />
     <div class="code">
       <pre><code>{{ customerCode.html }}</code></pre>
       <pre><code>{{ customerCode.ts }}</code></pre>

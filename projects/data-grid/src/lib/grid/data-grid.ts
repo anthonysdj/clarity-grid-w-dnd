@@ -1,7 +1,8 @@
-import { A11yModule } from '@angular/cdk/a11y';
+import { A11yModule, LiveAnnouncer } from '@angular/cdk/a11y';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, DragDropRegistry } from '@angular/cdk/drag-drop';
 import { CdkConnectedOverlay, ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import {
+  afterEveryRender,
   afterNextRender,
   booleanAttribute,
   ChangeDetectionStrategy,
@@ -63,7 +64,10 @@ import { RowMenu } from './row-menu';
 import {
   ALL_ROWS,
   clarityPager,
+  describeRows,
+  followGridPattern,
   interceptAllRowsPick,
+  keepHeadersStillWhileResizing,
   maintainClarityHeaders,
   maintainToolbarLayout,
   measureBaseFontSize,
@@ -78,6 +82,7 @@ import { ColumnList } from './column-list';
 import { DATA_GRID_STORAGE, DataGridStore, SavedGridState } from '../settings/grid-storage';
 import { applySettings, NO_EXTRAS, SavedSettings, sameSettings, settingsOf } from '../settings/saved-settings';
 import { fieldText, RowTextCache, textMatches } from '../shared/row-text';
+import { valueAt } from '../shared/paths';
 import { KEEP_ORDER, sortRows } from '../shared/sort-rows';
 import { DataGridToolbar } from '../toolbar/toolbar';
 import { ToolbarFilters } from '../toolbar/toolbar-filters';
@@ -194,6 +199,8 @@ let nextId = 0;
     '[style.--dg-pin-icon]': 'canPin() ? pinIconUrl : null',
     '[style.--dg-pin-icon-solid]': 'canPin() ? pinIconSolidUrl : null',
     '[class.dg-has-pins]': 'pinnedIds().size > 0',
+    // Room under the last row for Back to top (data-grid.scss).
+    '[class.dg-scroll-top-shown]': 'showScrollTop()',
   },
 })
 export class DataGrid<T, Extra = unknown> implements OnInit {
@@ -292,8 +299,12 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   readonly pinnable = input(false, { transform: booleanAttribute });
   /** The pinned rows' ids (`trackBy`), in the order they were pinned. Bind it two-way: `[(pinned)]`. */
   readonly pinned = model<(string | number)[]>([]);
-  /** The pin button's tooltip and accessible name (with `rowLabel`: "Pin to top: Ana Santos"). */
+  /**
+   * The pin button's accessible name, pinned or not (with `rowLabel`: "Pin to top: Ana Santos"; screen readers
+   * add "pressed" on pinned rows), and its tooltip on unpinned rows.
+   */
   readonly pinLabel = input('Pin to top');
+  /** The pin button's tooltip on pinned rows. */
   readonly unpinLabel = input('Unpin');
 
   /**
@@ -302,6 +313,12 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   readonly scrollTopButton = input(true, { transform: booleanAttribute });
   /** Its text. */
   readonly scrollTopLabel = input('Back to top');
+
+  /**
+   * The grid's name for screen readers, e.g. "Tasks": read when the focus enters the rows. Name every grid,
+   * above all when a page has more than one.
+   */
+  readonly ariaLabel = input<string>();
 
   /** `'single'` or `'multi'` adds a checkbox/radio column. */
   readonly selection = input<GridSelection>('none');
@@ -484,6 +501,21 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       : this.columnList.managed().find(c => !c.hidden && c.columnRenderer === ContentCell)?.uid,
   );
 
+  /**
+   * The name of each row's selection checkbox: "Select" and the row's `rowLabel`, else its value in the first
+   * column, as appfx does (with pins, appfx's first column is the pin column, and every box was "Select").
+   */
+  private readonly selectName: Signal<(item: T) => string | null> = computed(() => {
+    const label = this.rowLabel();
+    const field = this.columnList.managed().find(c => !c.hidden)?.field;
+    return (item: T) => {
+      let value: unknown = null;
+      if (label) value = label(item);
+      else if (field) value = valueAt(item, field);
+      return typeof value === 'string' || typeof value === 'number' ? `Select ${value}` : null;
+    };
+  });
+
   /** The row menu's entries with icons resolved once (not per row). */
   protected readonly rowActionViews = computed(() =>
     this.rowActions().map(action => ({ ...action, iconView: resolveIcon(action.icon) })),
@@ -506,6 +538,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       rowColor: this.rowColor,
       rowPainter: this.rowPainter,
       rowItems: this.rowItems,
+      selectName: this.selectName,
       onAction: (action, item) => this.runRowAction(action, item),
     } satisfies RowActionsConfig<T>,
   }));
@@ -600,7 +633,11 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   /** Pins a row (at the end of the pins), or unpins it. */
   togglePin(item: T): void {
     const id = this.idOf(item);
-    this.pinned.update(ids => (ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id]));
+    const unpin = this.pinned().includes(id);
+    this.pinned.update(ids => (unpin ? ids.filter(other => other !== id) : [...ids, id]));
+    // The row jumps to (or from) the top: say so, as the eye sees it.
+    const name = this.rowLabel()?.(item) ?? 'Row';
+    void this.announcer.announce(unpin ? `${name} unpinned` : `${name} pinned to the top`);
   }
 
   /** Built once, so the grid sees the same definition every time. */
@@ -615,6 +652,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       isPinned: item => this.pinnedIds().has(this.idOf(item)),
       toggle: item => this.togglePin(item),
       rowLabel: this.rowLabel,
+      selectName: this.selectName,
       pinLabel: this.pinLabel,
       unpinLabel: this.unpinLabel,
     } satisfies PinCellConfig<T>,
@@ -788,8 +826,28 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   private readonly toolbarStart = viewChild<ElementRef<HTMLElement>>('toolbarStart');
   private readonly toolbarSearch = viewChild<ElementRef<HTMLElement>>('toolbarSearch');
   private readonly injector = inject(Injector);
+  private readonly announcer = inject(LiveAnnouncer);
 
   constructor() {
+    // The grid's name (ariaLabel), on Clarity's own grid element: appfx has no input for it. And the rows'
+    // selected state and place in the whole list (describeRows).
+    afterEveryRender({
+      write: () => {
+        const host = this.host.nativeElement;
+        const grid = host.querySelector('[role="grid"], [role="treegrid"]');
+        const label = this.ariaLabel() ?? null;
+        if (grid && grid.getAttribute('aria-label') !== label) {
+          if (label === null) grid.removeAttribute('aria-label');
+          else grid.setAttribute('aria-label', label);
+        }
+        const first = (this.currentPage() - 1) * this.currentPageSize() + 1;
+        describeRows(host, {
+          selectable: this.selection() !== 'none',
+          paged: this.virtualMode() ? null : { first, total: this.shownItems().length },
+        });
+      },
+    });
+    this.announceChanges();
     // The toolbar's two-line layout and fades (see clarity-dom.ts).
     effect(onCleanup => {
       const row = this.toolbarStart()?.nativeElement;
@@ -856,6 +914,8 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       destroyRef.onDestroy(this.catchRowMenuEvents());
       destroyRef.onDestroy(trackRowsScroll(this.host.nativeElement, top => this.onRowsScroll(top)));
       destroyRef.onDestroy(trackPointerFocus(this.host.nativeElement));
+      destroyRef.onDestroy(followGridPattern(this.host.nativeElement));
+      destroyRef.onDestroy(keepHeadersStillWhileResizing(this.host.nativeElement, dragDropRegistry));
       destroyRef.onDestroy(mirrorResizeLine(this.host.nativeElement, () => this.virtualMode()));
       destroyRef.onDestroy(
         maintainClarityHeaders(this.host.nativeElement, {
@@ -900,7 +960,62 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   save(): void {
     const change = this.settings.change(this.currentSettings(), this.defaultSettings());
     if (change !== undefined) this.settings.write(change);
+    if (this.unsavedChanges()) void this.announcer.announce('Settings saved');
     this.unsavedChanges.set(false);
+  }
+
+  /**
+   * Messages that appear with the change they report go through the CDK's live region, which is always in
+   * the page: a `role="status"` element added together with its text is often not read. Only changes, not
+   * what the grid shows when it opens.
+   */
+  /** "Rows 11 to 20 of 247", or "All 247 rows": what the page shows, said when it changes. */
+  private pageText(): string {
+    const total = this.shownItems().length;
+    const size = this.currentPageSize();
+    if (size >= ALL_ROWS || this.virtualScroll()) return `All ${total} rows`;
+    const first = Math.min((this.currentPage() - 1) * size + 1, total);
+    return `Rows ${first} to ${Math.min(first + size - 1, total)} of ${total}`;
+  }
+
+  private announceChanges(): void {
+    let lastEmpty: string | null | undefined;
+    effect(() => {
+      const empty = this.emptyState();
+      const messages = { 'no-matches': this.noMatchesLabel, 'no-rows': this.noRowsLabel };
+      const text = empty ? messages[empty]() : null;
+      if (lastEmpty !== undefined && text && text !== lastEmpty) void untracked(() => this.announcer.announce(text));
+      lastEmpty = text;
+    });
+    // WCAG 4.1.3 Status Messages: what changes without moving the focus is said too.
+    let wasLoading: boolean | undefined;
+    effect(() => {
+      const loading = this.loading();
+      if (wasLoading !== undefined && loading !== wasLoading) {
+        void untracked(() => this.announcer.announce(loading ? 'Loading' : 'Loaded'));
+      }
+      wasLoading = loading;
+    });
+    let lastPage: string | undefined;
+    effect(() => {
+      const page = `${this.currentPage()} ${this.currentPageSize()}`;
+      if (lastPage !== undefined && page !== lastPage) void untracked(() => this.announcer.announce(this.pageText()));
+      lastPage = page;
+    });
+    let lastSelected: number | undefined;
+    effect(() => {
+      const count = this.selected().length;
+      if (lastSelected !== undefined && count !== lastSelected) {
+        void untracked(() => this.announcer.announce(count ? `${count} selected` : 'No rows selected'));
+      }
+      lastSelected = count;
+    });
+    let wasUnsaved = false;
+    effect(() => {
+      const unsaved = this.unsavedChanges();
+      if (unsaved && !wasUnsaved) void untracked(() => this.announcer.announce('Unsaved changes'));
+      wasUnsaved = unsaved;
+    });
   }
 
   /**
@@ -1102,6 +1217,10 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     const list = (event.target as HTMLElement).closest('ul');
     this.columnList.move(index, target);
     this.saveState();
+    const columns = this.managedColumns();
+    void this.announcer.announce(
+      `${this.labelOf(columns[target])} moved to position ${target + 1} of ${columns.length}`,
+    );
     // The row moves in the DOM, which can drop focus: put it back on the same handle.
     afterNextRender(
       () => list?.querySelector<HTMLElement>(`[data-dg-handle="${CSS.escape(uid)}"]`)?.focus(),

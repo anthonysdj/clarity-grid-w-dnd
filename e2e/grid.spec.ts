@@ -453,6 +453,154 @@ test('Back to top appears once scrolled down and brings the first row back, in p
   }
 });
 
+test('Back to top leaves room under the last row, so it never covers it', async ({ page }) => {
+  await pageSize(page, '100');
+  const box = page.locator('.datagrid');
+  const backToTop = page.getByRole('button', { name: 'Back to top' });
+  await box.evaluate(el => (el.scrollTop = el.scrollHeight));
+  await expect(backToTop).toBeVisible();
+  // The room comes with the button: scroll to the new bottom.
+  await box.evaluate(el => (el.scrollTop = el.scrollHeight));
+  await settled(page);
+  const last = (await rows(page).last().boundingBox())!;
+  const button = (await backToTop.boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(button.y);
+});
+
+test('screen readers hear the rows a new page shows', async ({ page }) => {
+  await pageSize(page, '100');
+  await expect(page.locator('.cdk-live-announcer-element')).toHaveText(/^Rows 1 to 100 of \d+$/);
+});
+
+test('the grid has a name for screen readers', async ({ page }) => {
+  await expect(page.getByRole('grid', { name: 'Tasks' })).toHaveCount(1);
+});
+
+test('resizing a column leaves the other headers in place and the grid unscrolled', async ({ page }) => {
+  // Narrow, so the grid scrolls sideways: dragged as an item of appfx's header list, the handle used to scroll it.
+  await page.setViewportSize({ width: 900, height: 700 });
+  const headers = page.locator('.datagrid-header clr-dg-column');
+  const lefts = () => headers.evaluateAll(list => list.map(h => Math.round(h.getBoundingClientRect().left)));
+  const scrollLeft = () => page.locator('.datagrid').evaluate(el => el.scrollLeft);
+  const header = headers.nth(2);
+  const width = (await header.boundingBox())!.width;
+  const before = await lefts();
+  const at = (await header.locator('.datagrid-column-handle').boundingBox())!;
+  const y = at.y + at.height / 2;
+  const edge = (await page.locator('.datagrid').boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, y);
+  await page.mouse.down();
+  // Over the next headers, to the grid's right edge, and a little more there.
+  await page.mouse.move(edge.x + edge.width - 6, y, { steps: 20 });
+  await page.mouse.move(edge.x + edge.width - 3, y, { steps: 10 });
+  expect(await lefts()).toEqual(before);
+  expect(await scrollLeft()).toBe(0);
+  await expect(header).toBeVisible();
+  await page.mouse.up();
+  await settled(page);
+  expect((await header.boundingBox())!.width).toBeGreaterThan(width);
+});
+
+test.describe('keyboard (WAI-ARIA grid pattern)', () => {
+  /** Whether the focus is in the grid: its cells, or its scroll boxes (which wrap the grid's role element). */
+  const inGrid = (page: Page) =>
+    page.evaluate(() => !!document.activeElement?.closest('[role="grid"], .datagrid, .datagrid-content-virtual'));
+
+  test('the grid is one Tab stop: the arrows reach the checkbox and the pin, Tab leaves and comes back', async ({
+    page,
+  }) => {
+    await feature(page, 'Pin rows to the top', true);
+    const row = rows(page).first();
+    const checkbox = row.locator('input[type=checkbox]');
+    const pin = row.locator('.dg-pin-button');
+    const idCell = row.locator('.datagrid-scrolling-cells > clr-dg-cell').nth(1);
+    await idCell.click();
+    await page.keyboard.press('ArrowLeft');
+    await expect(pin).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(checkbox).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(idCell).toBeFocused();
+    // Out of the grid in one press, and back to the same cell.
+    await page.keyboard.press('Tab');
+    expect(await inGrid(page)).toBe(false);
+    await page.keyboard.press('Shift+Tab');
+    await expect(idCell).toBeFocused();
+    // Shift+Space selects the row.
+    await page.keyboard.press('Shift+Space');
+    await expect(rows(page).first()).toHaveClass(/datagrid-selected/);
+  });
+
+  for (const size of ['100', 'All']) {
+    test(`Tab from the grid's stop leaves the grid, not into its scroll box (${size})`, async ({ page }) => {
+      await pageSize(page, size);
+      // Into the grid from the control before it: its stop is the header's select-all checkbox.
+      await page.locator('.datagrid-header input[type=checkbox]').focus();
+      await page.keyboard.press('Shift+Tab');
+      expect(await inGrid(page)).toBe(false);
+      await page.keyboard.press('Tab');
+      await expect(page.locator('.datagrid-header input[type=checkbox]')).toBeFocused();
+      await page.keyboard.press('Tab');
+      expect(await inGrid(page)).toBe(false);
+    });
+  }
+
+  test('a cell with several links: Enter goes in, the arrows move between them, Escape comes out', async ({ page }) => {
+    const cells = page.locator('clr-dg-row .datagrid-scrolling-cells > clr-dg-cell');
+    const index = await cells.evaluateAll(list => list.findIndex(c => c.querySelectorAll('a[href]').length > 1));
+    expect(index).toBeGreaterThan(0);
+    const cell = cells.nth(index);
+    const links = cell.locator('a[href]');
+    await cells.nth(index - 1).click({ position: { x: 3, y: 3 } });
+    await page.keyboard.press('ArrowRight');
+    await expect(cell).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(links.nth(0)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(links.nth(1)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(cell).toBeFocused();
+  });
+
+  test('a header: Enter goes in, Enter on the title sorts', async ({ page }) => {
+    const id = page.locator('.datagrid-header clr-dg-column').filter({ hasText: 'ID' }).first();
+    await rows(page).first().locator('.datagrid-scrolling-cells > clr-dg-cell').first().click();
+    await page.keyboard.press('ArrowUp');
+    await expect(id).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(id.locator('button.datagrid-column-title')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(id).toHaveAttribute('aria-sort', 'ascending');
+  });
+});
+
+test('a link reached with the arrow keys shows where the focus is', async ({ page }) => {
+  const link = rows(page).first().locator('dg-content-cell a[href]').first();
+  const before = link.locator('xpath=ancestor::clr-dg-cell[1]/preceding-sibling::clr-dg-cell[1]');
+  await before.click({ position: { x: 3, y: 3 } });
+  await page.keyboard.press('ArrowRight');
+  await expect(link).toBeFocused();
+  const look = await link.evaluate(a => {
+    const style = getComputedStyle(a);
+    return { outline: style.outlineStyle, underline: style.textDecorationLine };
+  });
+  expect(look).toEqual({ outline: 'solid', underline: 'underline' });
+});
+
+test('the total, Refresh and the cog are evenly apart', async ({ page }) => {
+  // Without a search, the total shares the line with the buttons.
+  await feature(page, 'Search', false);
+  const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+  const totalText = await box('.dg-filter-total-text');
+  const refreshIcon = await box('.dg-refresh-button cds-icon');
+  const refreshLabel = await box('.dg-refresh-button .dg-refresh-label');
+  const cogIcon = await box('.dg-settings-trigger cds-icon');
+  const before = refreshIcon.x - (totalText.x + totalText.width);
+  const after = cogIcon.x - (refreshLabel.x + refreshLabel.width);
+  expect(Math.abs(before - after)).toBeLessThanOrEqual(2);
+});
+
 test('a click in a cell leaves no focus outline', async ({ page }) => {
   const cell = rows(page).nth(1).locator('.datagrid-scrolling-cells > clr-dg-cell').nth(2);
   const outline = () =>
@@ -582,6 +730,18 @@ test.describe('feature switches', () => {
     await expect(page.locator('clr-dg-row[data-dg-pinned]')).toHaveCount(1);
     const edges = await columnEdges(page);
     expect(edges.cells).toEqual(edges.headers);
+    // Pressed, the pin cell takes the row's colour, like Clarity's own checkbox cell.
+    const pressed = rows(page).nth(3);
+    await pressed.locator('.datagrid-scrolling-cells > clr-dg-cell').nth(2).hover();
+    await page.mouse.down();
+    const colours = await pressed.evaluate(row =>
+      [row.querySelector('clr-dg-cell:has(dg-pin-cell)'), row.querySelector('.datagrid-row-sticky')].map(el =>
+        el ? getComputedStyle(el).backgroundColor : null,
+      ),
+    );
+    await page.mouse.up();
+    expect(colours[0]).not.toBeNull();
+    expect(colours[0]).toBe(colours[1]);
     // Its header shows a pin (drawn by CSS: appfx headers hold only text).
     expect(await pinHeader.evaluate(h => getComputedStyle(h, '::after').maskImage)).toContain('data:image/svg+xml');
     // Solid while rows are pinned.
@@ -621,7 +781,8 @@ test.describe('feature switches', () => {
     expect((await column(page, 'ID'))[0]).toBe(id);
     await pageSize(page, 'All');
     expect((await column(page, 'ID'))[0]).toBe(id);
-    await page.getByRole('button', { name: /^Unpin/ }).first().click();
+    // One name pinned or not ("Pin to top: …"); pressed tells which.
+    await page.getByRole('button', { name: /^Pin to top/, pressed: true }).first().click();
     await settled(page);
     await expect(page.locator('clr-dg-row[data-dg-pinned]')).toHaveCount(0);
   });

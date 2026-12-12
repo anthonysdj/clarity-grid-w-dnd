@@ -36,6 +36,11 @@ export interface RowPaintConfig<T> {
   rowColor?: Signal<((item: T) => GridRowColor | null | undefined | false) | undefined>;
   /** The id of the column whose cells tint their rows: the actions column, or the first visible one. */
   rowPainter?: Signal<string | undefined>;
+  /**
+   * The name of a row's selection checkbox ("Select Ana Santos"), or null to leave Clarity's. Given to the
+   * pin and Actions cells: appfx names it after the first column's value, and with pins that's the pin column.
+   */
+  selectName?: Signal<(item: T) => string | null>;
 }
 
 /** Base for the renderers here: keeps `item`/`column`, re-renders when the grid swaps them, tints rows. */
@@ -47,7 +52,12 @@ abstract class CellBase<T> implements ColumnRenderer<T> {
   column?: ColumnDefinition<T>;
 
   constructor() {
-    afterEveryRender({ write: () => this.paintRow() });
+    afterEveryRender({
+      write: () => {
+        this.paintRow();
+        this.nameRowSelect();
+      },
+    });
   }
 
   onChange(item: T, column?: ColumnDefinition<T>): void {
@@ -63,6 +73,22 @@ abstract class CellBase<T> implements ColumnRenderer<T> {
    * their row, and OnPush can skip later checks. This way it also follows item edits, swapped items (rows
    * are reused), a new `rowColor` function and a new painter column (e.g. the first one was hidden).
    */
+  /**
+   * Names the row's selection checkbox (or radio) after the row (`selectName`): an `aria-label`, which wins over
+   * Clarity's hidden "Select" label. W3C's naming guidance asks for unique names for controls of one role.
+   */
+  private nameRowSelect(): void {
+    const config = this.column?.columnRendererConfig as RowPaintConfig<T> | undefined;
+    const name = config?.selectName && this.item !== undefined ? config.selectName()(this.item) : null;
+    if (!config?.selectName) return;
+    const row = this.host.nativeElement.closest('clr-dg-row');
+    const input = row?.querySelector(':scope > [role="row"] .datagrid-select input');
+    if (input && input.getAttribute('aria-label') !== name) {
+      if (name) input.setAttribute('aria-label', name);
+      else input.removeAttribute('aria-label');
+    }
+  }
+
   private paintRow(): void {
     const config = this.column?.columnRendererConfig as RowPaintConfig<T> | undefined;
     const rowColor = config?.rowColor?.();
@@ -215,7 +241,9 @@ export interface PinCellConfig<T> extends RowPaintConfig<T> {
   toggle: (item: T) => void;
   /** Names the row in the button's accessible name ("Pin to top: Ana Santos"). */
   rowLabel: Signal<((item: T) => string) | undefined>;
+  /** The button's name, pinned or not: `aria-pressed` tells which. */
   pinLabel: Signal<string>;
+  /** The tooltip on a pinned row's button. */
   unpinLabel: Signal<string>;
 }
 
@@ -273,14 +301,19 @@ export class PinCell<T> extends CellBase<T> {
     return this.item !== undefined && this.config.isPinned(this.item);
   }
 
-  /** What a click does: pin, or unpin. */
+  /** The tooltip: what a click does, pin or unpin. */
   protected get label(): string {
     return this.pinned ? this.config.unpinLabel() : this.config.pinLabel();
   }
 
+  /**
+   * The same name either way ("Pin to top: Ana Santos"), with `aria-pressed` for the state: a name that
+   * flipped too would read "Unpin, toggle button, pressed".
+   */
   protected get ariaLabel(): string {
     const rowLabel = this.config.rowLabel();
-    return rowLabel ? `${this.label}: ${rowLabel(this.item)}` : this.label;
+    const label = this.config.pinLabel();
+    return rowLabel ? `${label}: ${rowLabel(this.item)}` : label;
   }
 }
 

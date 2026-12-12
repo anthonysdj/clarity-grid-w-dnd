@@ -258,6 +258,46 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   pointerdown, cleared on keydown: `trackPointerFocus`, clarity-dom.ts). Not `:not(:focus-visible)`: Chromium counts
   Clarity's script focus after a click as visible (the e2e test caught it).
   Pinning from the keyboard puts focus back on the pin button after the row moves (`PinCell.toggle`, `detail` 0).
+- Accessibility pass (user's request, 2026-12-13, after a WCAG 2.1 AA audit, "fix all of it"): light
+  `--dg-accent` #1a60d0 (was #2d7ff9, 3.8:1: links, badge, calendar pick; now 4.5:1+ on every row background,
+  tints and selected-hover included). `ariaLabel` input → Clarity's `[role="grid"]` (afterEveryRender, guarded;
+  appfx has no input). CDK `LiveAnnouncer` for changes: pin/unpin ("X pinned to the top"), a cog-menu arrow-key
+  move ("Name moved to position 2 of 3"), the empty message (not on first render), "Unsaved changes", "Settings
+  saved"; `role="status"` removed from the empty message and the unsaved note (added with their text: often
+  not read; "Showing X of Y" keeps its own, always in the page). Pin button: one name (`pinLabel`) +
+  `aria-pressed`, the tooltip still flips. Pins at opacity 0.8 (3:1) on touch and while the keyboard is in the
+  rows (`:not(.dg-pointer-focus) .datagrid:focus-within`). Back to top: host `dg-scroll-top-shown` adds
+  `scroll-padding-bottom` + paged `.datagrid-table` bottom padding (48px). Search hint mentions Alt+Down only
+  with `datePicker`, plus `aria-keyshortcuts`. Clarity's column resize handle already takes ←/→. Demo: every
+  grid named, Delete announced (app's job: the grid doesn't know). README "Accessibility" section.
+- Keyboard = WAI-ARIA grid pattern (user's choice, 2026-12-13, after trying "Tab along each row": checkboxes
+  made tabbable; and before that our controls `tabindex="-1"` alone, which left multi-link cells unreachable).
+  `untabCellControls` (clarity-dom.ts, header pass): every control in a cell or header `tabindex="-1"` (Clarity
+  does it only for its own row controls; its sort/filter/resize buttons were Tab stops), resize handles get
+  Clarity's `drag-handle` class (its grid navigation then leaves ←/→ to the handle). Clarity's scroll boxes
+  (`.datagrid`, `.datagrid-content-virtual`, `.datagrid-header`) get `tabindex="-1"`: Chrome makes a scroller with
+  nothing tabbable inside a Tab stop, so the 2nd Tab landed on the rows' box, no ring, Space scrolled (user's report). `followGridPattern`: Tab
+  onto a one-control cell focuses the control; a multi-control cell keeps the focus (Clarity's arrows used to
+  focus its first control): Enter/F2 in, arrows/Tab between, Escape/F2 out, Tab past the ends leaves the grid;
+  the focused cell becomes the roving tab stop however it got focus; Shift+Space selects the row. Header:
+  Enter, then Enter on the title sorts. `describeRows` (afterEveryRender): `aria-selected` on rows (Clarity
+  sets none), and paged `aria-rowcount` (shown rows + header) / `aria-rowindex` (Clarity does both only in
+  virtual mode). Not done: Ctrl+A, aria-colcount (hidden columns are out of the grid).
+  Follow-up (user's "do it", 2026-12-13, after asking for the official basis of each finding): checkbox names
+  via `selectName` (row config of PinCell + RowActionsCell, `aria-label` on Clarity's input: appfx names it after
+  `item[first visible column.field]`, which with pins was the pin column's '' → "Select"; W3C APG naming
+  guidance, not a strict WCAG fail). Announced (WCAG 4.1.3): Loading/Loaded, page change (`pageText`), "N
+  selected". Not sort (APG's sortable table only moves `aria-sort`, which Clarity sets). No dev warning
+  without `ariaLabel` (user skipped it). Demo: unread tasks say "Unread ·" in the title's subtext (WCAG 1.4.1).
+  Cell links get a `:focus-visible` ring + underline. Column resize: Clarity's handle is a `cdkDrag` inside
+  appfx's header `cdkDrag`, so the CDK adds it to appfx's header drop list (appfx's drop math relies on that:
+  "index … start from 1": don't remove them). Dragged, it sorted the list and auto-scrolled the grid
+  sideways, the header sliding away (user: "that header disappears"). `keepHeadersStillWhileResizing`
+  (clarity-dom.ts) sets the list's `sortingDisabled` + `autoScrollDisabled` on pointerdown on a handle and
+  restores them on pointerup (the list copies both onto the drag at `beforeStarted`).
+- Toolbar spacing (user's report, 2026-12-13): one `--dg-toolbar-gap` (space-6) for the toolbar's parts and
+  the buttons in `.dg-toolbar-actions`; the parts had space-3, so "Showing X of Y" sat closer to Refresh than
+  Refresh to the cog. The cog's padding is cancelled by negative margins, so the gap is measured to its icon.
 - Missing values (user's real data has tasks without a status, 2026-12-05): column `empty` (text, and a grey pill with
   `tag`; ContentCell `emptyView`; search finds the text) and pill group `empty` (`string | GridPillOption`: a new
   value = own pill, last; an existing value = those rows count as it). Demo: ~1 in 37 tasks has no status, both set
@@ -299,7 +339,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   dates (cap 5000, then cleared). Header filter recount waits 150 ms of no typing only over 5000 rows
   (`BIG_TABLE`); Clarity filters the rows at once anyway.
 - **Pinning is left-only**, so the right column uses CSS sticky. This works because `.datagrid-table` is a flex item
-  with `min-width: auto` (rows are as wide as their content). Sticky cells need explicit hover and selected backgrounds.
+  with `min-width: auto` (rows are as wide as their content). Sticky cells need explicit backgrounds for every row state Clarity colours: hover, selected, pressed (`:active`), detail pane open (a white pin cell on a pressed row was a user report).
 - **Cell renderers** are created with `createComponent` inside appfx's `appfx-dg-cell-container`, so in CSS a
   renderer is a *descendant* of `clr-dg-cell`, never a child: `clr-dg-cell:has(dg-pin-cell)`, not `:has(> …)`
   (that never matched: the pin cells scrolled away while their header stuck, user's bug 2026-12-12). `item`/`column`
@@ -394,7 +434,8 @@ chip's × button); `GridRowColor` is `GridTagColor` exported under a second name
 `<dg-filter-pills [filters]>` takes `AnyPillFilter` (`GridPillFilter<Task>` isn't assignable to `<unknown>`).
 For the next release's notes (type-only breaks): `GridRowAction`/`GridBulkAction` default to `unknown` rows, not
 `any`; `DataGrid<T, Extra = unknown>`, so `extraState()` through `viewChild<DataGrid<T>>` is `unknown`.
-Browser tests never wait a fixed time: wait for a sign the action worked, then `settled(page)` (`e2e/settled.ts`).
+The code is *not* Prettier-formatted (`h =>` without parens, lines to ~120) although `.prettierrc` exists: never
+run `prettier --write` on whole files (it once reformatted two specs, ~170 lines of churn). Browser tests never wait a fixed time: wait for a sign the action worked, then `settled(page)` (`e2e/settled.ts`).
 Team member filter: `member-filter.spec.ts` + a browser test. fallow (unused code, duplication) was run once by
 hand, 94/100: not added (about half its "unused" findings were wrong). `asn1js`, `pkijs`, `@angular/animations`
 are peer dependencies of `@clr/addons`. `asn1js`/`pkijs` are *not* in package.json any more (2026-12-12):

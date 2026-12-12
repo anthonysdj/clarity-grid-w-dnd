@@ -83,6 +83,7 @@ type AnyRow = Record<string, unknown>;
         [placeholder]="keywords().length ? morePlaceholder() : placeholder()"
         [attr.aria-label]="label()"
         [attr.aria-describedby]="hintId"
+        [attr.aria-keyshortcuts]="datePicker() ? 'Alt+ArrowDown' : null"
         [value]="text()"
         (input)="onInput(field.value)"
         (keydown)="onKeydown($event)"
@@ -151,7 +152,7 @@ type AnyRow = Record<string, unknown>;
         </button>
       }
     </label>
-    <span class="dg-visually-hidden" [id]="hintId">{{ hint() }}</span>
+    <span class="dg-visually-hidden" [id]="hintId">{{ hintText() }}</span>
   `,
 })
 export class GridSearch implements OnInit {
@@ -172,8 +173,16 @@ export class GridSearch implements OnInit {
   readonly placeholder = input('Search');
   /** Once there are keywords. */
   readonly morePlaceholder = input('Add keyword');
-  readonly hint = input(
-    'Type to search. Press Enter to keep it as a keyword and add another. Alt+Down opens a calendar to add a date or a month.',
+  /**
+   * Read by screen readers after the box's name. By default it explains keywords, and Alt+Down while the
+   * calendar is on (`datePicker`).
+   */
+  readonly hint = input<string>();
+  protected readonly hintText = computed(
+    () =>
+      this.hint() ??
+      'Type to search. Press Enter to keep it as a keyword and add another.' +
+        (this.datePicker() ? ' Alt+Down opens a calendar to add a date or a month.' : ''),
   );
   /** How long typing waits before searching, in ms. */
   readonly debounce = input(150);
