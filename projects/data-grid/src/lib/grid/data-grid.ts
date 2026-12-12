@@ -14,6 +14,7 @@ import {
   inject,
   Injector,
   input,
+  isDevMode,
   linkedSignal,
   model,
   OnInit,
@@ -35,6 +36,7 @@ import { ClrCheckboxModule } from '@clr/angular/forms/checkbox';
 import { ClrDropdownModule } from '@clr/angular/popover/dropdown';
 import {
   angleIcon,
+  arrowIcon,
   checkIcon,
   ClarityIcons,
   ClrIcon,
@@ -43,10 +45,21 @@ import {
   ellipsisHorizontalIcon,
   filterIcon,
   floppyIcon,
+  pinIcon,
   refreshIcon,
   windowCloseIcon,
 } from '@clr/angular/icon';
-import { ContentCell, ContentCellConfig, contentLines, resolveIcon, RowActionsCell, RowActionsConfig } from './cells';
+import {
+  ContentCell,
+  ContentCellConfig,
+  contentLines,
+  PinCell,
+  PinCellConfig,
+  resolveIcon,
+  RowActionsCell,
+  RowActionsConfig,
+} from './cells';
+import { RowMenu } from './row-menu';
 import {
   ALL_ROWS,
   clarityPager,
@@ -57,6 +70,9 @@ import {
   mirrorResizeLine,
   refreshHeaderDropList,
   remeasureColumns,
+  rowScrollBoxes,
+  trackPointerFocus,
+  trackRowsScroll,
 } from './clarity-dom';
 import { ColumnList } from './column-list';
 import { DATA_GRID_STORAGE, DataGridStore, SavedGridState } from '../settings/grid-storage';
@@ -79,12 +95,14 @@ import {
 
 ClarityIcons.addIcons(
   angleIcon,
+  arrowIcon,
   checkIcon,
   cogIcon,
   dragHandleIcon,
   ellipsisHorizontalIcon,
   filterIcon,
   floppyIcon,
+  pinIcon,
   refreshIcon,
   windowCloseIcon,
 );
@@ -98,6 +116,25 @@ const BIG_TABLE = 5000;
 
 /** uid of the sticky right-hand column that holds each row's Actions menu. */
 const ACTIONS_ID = '__actions';
+/** The Back to top button shows once the rows are scrolled down this far (px). */
+const SCROLL_TOP_AFTER = 300;
+/** Farther than this (px), Back to top jumps instead of scrolling smoothly. */
+const SMOOTH_SCROLL_MAX = 4000;
+
+/** uid of the narrow first column that holds each row's pin button (`pinnable`). */
+const PIN_ID = '__pin';
+/**
+ * Clarity's pin, as a CSS image for the pin column's header (data-grid.scss masks it): appfx headers show
+ * only text, so an icon component can't go in.
+ */
+const pinShapes = pinIcon[1] as { outline: string; solid: string };
+const svgUrl = (paths: string) => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">${paths}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+};
+const PIN_ICON_URL = svgUrl(pinShapes.outline);
+/** The solid pin: the header's while rows are pinned. */
+const PIN_ICON_SOLID_URL = svgUrl(pinShapes.solid);
 
 let nextId = 0;
 
@@ -131,6 +168,7 @@ let nextId = 0;
     ClrCheckboxModule,
     ClrDropdownModule,
     ClrIcon,
+    RowMenu,
   ],
   templateUrl: './data-grid.html',
   styleUrl: './data-grid.scss',
@@ -153,6 +191,9 @@ let nextId = 0;
     '[class.dg-no-resize]': '!resizableColumns()',
     '[class.dg-no-vertical-borders]': '!verticalBorders()',
     '[style.--dg-virtual-lines]': 'virtualLines()',
+    '[style.--dg-pin-icon]': 'canPin() ? pinIconUrl : null',
+    '[style.--dg-pin-icon-solid]': 'canPin() ? pinIconSolidUrl : null',
+    '[class.dg-has-pins]': 'pinnedIds().size > 0',
   },
 })
 export class DataGrid<T, Extra = unknown> implements OnInit {
@@ -224,7 +265,16 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
    * actions column takes less width. `rowActionsLabel` stays its accessible name and tooltip.
    */
   readonly compactRowActions = input(false, { transform: booleanAttribute });
-  /** Names a row for screen readers, e.g. `e => e.name` reads "Actions for Ana Santos". */
+  /**
+   * Right-clicking a row (or the Menu key, or Shift+F10, in it) opens its Actions menu at the pointer. Needs
+   * `rowActions`. The browser's own menu stays for links, form fields, text selected in the row, and
+   * Shift+right-click.
+   */
+  readonly rowContextMenu = input(false, { transform: booleanAttribute });
+  /**
+   * Names a row for screen readers, e.g. `e => e.name` reads "Actions for Ana Santos". The right-click menu
+   * shows it as its title.
+   */
   readonly rowLabel = input<(item: T) => string>();
   /**
    * Tints rows from their data, e.g. `e => !e.isRead && 'blue'` for new items. Return a `GridRowColor`, or
@@ -234,6 +284,24 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   readonly rowColor = input<(item: T) => GridRowColor | null | undefined | false>();
   /** Fires when the user picks an entry from a row's menu. */
   readonly rowAction = output<GridRowActionEvent<T>>();
+
+  /**
+   * A pin button at the start of each row: pinned rows stay at the top (of the first page), in the current
+   * sort; filters still apply to them. Needs `trackBy` (pins are kept by id). Saved with `storageKey`.
+   */
+  readonly pinnable = input(false, { transform: booleanAttribute });
+  /** The pinned rows' ids (`trackBy`), in the order they were pinned. Bind it two-way: `[(pinned)]`. */
+  readonly pinned = model<(string | number)[]>([]);
+  /** The pin button's tooltip and accessible name (with `rowLabel`: "Pin to top: Ana Santos"). */
+  readonly pinLabel = input('Pin to top');
+  readonly unpinLabel = input('Unpin');
+
+  /**
+   * A **Back to top** button floats over the bottom of the rows once the user has scrolled down a little.
+   */
+  readonly scrollTopButton = input(true, { transform: booleanAttribute });
+  /** Its text. */
+  readonly scrollTopLabel = input('Back to top');
 
   /** `'single'` or `'multi'` adds a checkbox/radio column. */
   readonly selection = input<GridSelection>('none');
@@ -376,7 +444,12 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   protected readonly sortedItems = computed(() => {
     this.sortChanges();
     const cache = this.rowText();
-    return sortRows(this.shownItems(), this.gridColumns(), (item, field) => cache.text(item, field));
+    const sorted = sortRows(this.shownItems(), this.gridColumns(), (item, field) => cache.text(item, field));
+    // Pinned rows first, each part in the sort.
+    const pinned = this.pinnedIds();
+    if (!pinned.size) return sorted;
+    const isPinned = (item: T) => pinned.has(this.idOf(item));
+    return [...sorted.filter(isPinned), ...sorted.filter(item => !isPinned(item))];
   });
   /** appfx's `gridItems` in virtual mode: the rows go through `dataRange` there. One array, so no change. */
   protected readonly noRows: T[] = [];
@@ -412,7 +485,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   );
 
   /** The row menu's entries with icons resolved once (not per row). */
-  private readonly rowActionViews = computed(() =>
+  protected readonly rowActionViews = computed(() =>
     this.rowActions().map(action => ({ ...action, iconView: resolveIcon(action.icon) })),
   );
 
@@ -432,15 +505,121 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       compact: this.compactRowActions,
       rowColor: this.rowColor,
       rowPainter: this.rowPainter,
-      onAction: (action, item) => {
-        action.run?.(item);
-        this.rowAction.emit({ action: action.id ?? action.label, item });
-      },
+      rowItems: this.rowItems,
+      onAction: (action, item) => this.runRowAction(action, item),
     } satisfies RowActionsConfig<T>,
   }));
+  /** Which item each row element holds (the Actions cells keep it): how the right-click menu finds its item. */
+  protected readonly rowItems = new WeakMap<Element, T>();
+  /** The right-click menu, while `rowContextMenu` is on and there are row actions. */
+  protected readonly rowMenu = viewChild(RowMenu);
+  protected readonly showRowMenu = computed(() => this.rowContextMenu() && this.hasActionsColumn());
+
+  protected runRowAction(action: GridRowAction<T>, item: T): void {
+    action.run?.(item);
+    this.rowAction.emit({ action: action.id ?? action.label, item });
+  }
+
+  /**
+   * With the right-click menu on, a row's right-clicks and Menu key / Shift+F10 go to it (RowMenu decides:
+   * ours or the browser's). A right-click doesn't go on to appfx, whose own row handler always blocks the
+   * browser's menu and, with `selection`, replaces the selection with the clicked row: caught on the way
+   * down, before the row sees it. Off: appfx keeps doing that, as before.
+   */
+  private catchRowMenuEvents(): () => void {
+    const host = this.host.nativeElement;
+    const inRow = (event: Event) => event.target instanceof Element && !!event.target.closest('clr-dg-row');
+    const onContextMenu = (event: MouseEvent): void => {
+      const menu = this.rowMenu();
+      if (!menu || !inRow(event)) return;
+      event.stopPropagation();
+      menu.onContextMenu(event);
+    };
+    const onKeydown = (event: KeyboardEvent): void => {
+      if (inRow(event)) this.rowMenu()?.onKeydown(event);
+    };
+    host.addEventListener('contextmenu', onContextMenu, true);
+    host.addEventListener('keydown', onKeydown);
+    return () => {
+      host.removeEventListener('contextmenu', onContextMenu, true);
+      host.removeEventListener('keydown', onKeydown);
+    };
+  }
+
   private readonly actions: Signal<ColumnDefinition<T> | null> = computed(() =>
     this.hasActionsColumn() ? this.actionsColumn() : null,
   );
+
+  // ---- Back to top ---------------------------------------------------------------------------
+
+  /** Whether the rows are scrolled down past SCROLL_TOP_AFTER. */
+  private readonly scrolledDown = signal(false);
+  protected readonly showScrollTop = computed(() => this.scrollTopButton() && this.scrolledDown());
+  /** The button's distance from the bottom: above the footer and the sideways scrollbar. */
+  protected readonly scrollTopBottom = signal(0);
+
+  private onRowsScroll(top: number): void {
+    const down = top > SCROLL_TOP_AFTER;
+    if (down && !this.scrolledDown()) {
+      const host = this.host.nativeElement;
+      const footer = host.querySelector<HTMLElement>('.datagrid-footer')?.offsetHeight ?? 0;
+      const grid = host.querySelector<HTMLElement>('.datagrid');
+      const scrollbar = grid ? grid.offsetHeight - grid.clientHeight : 0;
+      this.scrollTopBottom.set(footer + scrollbar + 12);
+    }
+    this.scrolledDown.set(down);
+  }
+
+  /**
+   * Back to the first row: smoothly, unless that's far (thousands of rows drawn on the way, with virtual
+   * scrolling) or the user prefers less motion. From the keyboard, focus goes to the first row's first cell.
+   */
+  protected scrollToTop(event: MouseEvent): void {
+    const host = this.host.nativeElement;
+    const reduced = host.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    for (const box of rowScrollBoxes(host)) {
+      if (!box.scrollTop) continue;
+      box.scrollTo({ top: 0, behavior: reduced || box.scrollTop > SMOOTH_SCROLL_MAX ? 'auto' : 'smooth' });
+    }
+    this.scrolledDown.set(false);
+    if (event.detail === 0) host.querySelector<HTMLElement>('clr-dg-row [role="gridcell"]')?.focus({ preventScroll: true });
+  }
+
+  // ---- Pinned rows ---------------------------------------------------------------------------
+
+  /** Pins need ids to keep (and save) them by. */
+  protected readonly canPin = computed(() => this.pinnable() && !!this.trackBy());
+  protected readonly pinIconUrl = PIN_ICON_URL;
+  protected readonly pinIconSolidUrl = PIN_ICON_SOLID_URL;
+  protected readonly pinnedIds = computed(() => new Set<unknown>(this.canPin() ? this.pinned() : []));
+
+  private idOf(item: T): string | number {
+    return (item as Record<string, string | number>)[this.trackBy()!];
+  }
+
+  /** Pins a row (at the end of the pins), or unpins it. */
+  togglePin(item: T): void {
+    const id = this.idOf(item);
+    this.pinned.update(ids => (ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id]));
+  }
+
+  /** Built once, so the grid sees the same definition every time. */
+  private readonly pinColumn: ColumnDefinition<T> = {
+    uid: PIN_ID,
+    displayName: 'Pinned',
+    field: '',
+    hideable: false,
+    width: '36px',
+    columnRenderer: PinCell,
+    columnRendererConfig: {
+      isPinned: item => this.pinnedIds().has(this.idOf(item)),
+      toggle: item => this.togglePin(item),
+      rowLabel: this.rowLabel,
+      pinLabel: this.pinLabel,
+      unpinLabel: this.unpinLabel,
+    } satisfies PinCellConfig<T>,
+  };
+  private readonly pin: Signal<ColumnDefinition<T> | null> = computed(() => (this.canPin() ? this.pinColumn : null));
 
   private readonly storageOptions = inject(DATA_GRID_STORAGE, { optional: true });
   /** The grid's key with the app-wide prefix, or nothing when there's no `storageKey`. */
@@ -462,13 +641,20 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
    * current ones, so unsaved changes survive.
    */
   protected readonly gridColumns = linkedSignal<
-    { key: string | undefined; columns: GridColumn<T>[]; actions: ColumnDefinition<T> | null; rowColor: unknown },
+    {
+      key: string | undefined;
+      columns: GridColumn<T>[];
+      actions: ColumnDefinition<T> | null;
+      pin: ColumnDefinition<T> | null;
+      rowColor: unknown;
+    },
     ColumnDefinition<T>[]
   >({
     source: () => ({
       key: this.settingsKey(),
       columns: this.columns(),
       actions: this.actions(),
+      pin: this.pin(),
       rowColor: this.rowColor(),
     }),
     computation: (source, previous) =>
@@ -480,17 +666,21 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
         const keep = previous && previous.source.key === source.key && previous.source.columns.length > 0;
         const state = keep
           ? settingsOf(
-              previous.value.filter(c => c.uid !== ACTIONS_ID),
+              previous.value.filter(c => c.uid !== ACTIONS_ID && c.uid !== PIN_ID),
               this.defaultDefinitions(),
               NO_EXTRAS,
             )
           : this.settings.read();
         const columns = applySettings(this.defaultDefinitions(), state);
-        return source.actions ? [...columns, source.actions] : columns;
+        return [...(source.pin ? [source.pin] : []), ...columns, ...(source.actions ? [source.actions] : [])];
       }),
   });
   /** The only way the columns change (see ColumnList for Clarity's rules). */
-  private readonly columnList = new ColumnList<T>(this.gridColumns, () => this.actions());
+  private readonly columnList = new ColumnList<T>(
+    this.gridColumns,
+    () => this.actions(),
+    () => this.pin(),
+  );
   protected readonly managedColumns = this.columnList.managed;
   protected readonly visibleCount = computed(() => this.managedColumns().filter(c => !c.hidden).length);
   protected readonly allVisible = computed(() => this.managedColumns().every(c => !c.hidden));
@@ -614,6 +804,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     effect(() => {
       this.extraState();
       this.toolbarFilters.picks();
+      this.pinned();
       if (firstExtra) {
         firstExtra = false;
         return;
@@ -662,10 +853,14 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
           () => this.setPaging(ALL_ROWS, 1),
         ),
       );
+      destroyRef.onDestroy(this.catchRowMenuEvents());
+      destroyRef.onDestroy(trackRowsScroll(this.host.nativeElement, top => this.onRowsScroll(top)));
+      destroyRef.onDestroy(trackPointerFocus(this.host.nativeElement));
       destroyRef.onDestroy(mirrorResizeLine(this.host.nativeElement, () => this.virtualMode()));
       destroyRef.onDestroy(
         maintainClarityHeaders(this.host.nativeElement, {
           hasActionsColumn: () => this.hasActionsColumn(),
+          hasPinColumn: () => !!this.pin(),
           labelsByShortLabel: () => this.labelsByShortLabel(),
           allRowsLabel: () => (this.showAllOption() ? this.showAllLabel() : null),
           virtualGrid: () => (this.virtualMode() ? (this.datagrid() as DatagridComponent<unknown>) : undefined),
@@ -680,6 +875,10 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     const saved = this.savedFontSize(state);
     if (saved !== null) this.fontSize.set(saved);
     if (state?.extra !== undefined) this.extraState.set(state.extra as Extra);
+    if (state?.pinned) this.pinned.set(state.pinned);
+    if (this.pinnable() && !this.trackBy() && isDevMode()) {
+      console.error('dg-data-grid: pinnable needs trackBy (pins are kept by row id); no pin buttons for now.');
+    }
     // Before the toolbar filters' own ngOnInit (they're content, after the grid): they take their picks from here.
     this.toolbarFilters.restore(state?.toolbar);
   }
@@ -707,7 +906,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   /**
    * The cog menu's "Reset all": the columns (see resetColumns), the font size, the toolbar filters (search,
    * pills, team member), rows per page and the page all back to the defaults, and the saved settings
-   * forgotten. The app's own `extraState` is kept.
+   * forgotten. The app's own `extraState` and the pinned rows are kept.
    */
   reset(): void {
     this.applyState(null);
@@ -723,6 +922,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     const state = this.settings.read();
     this.applyState(state);
     if (state?.extra !== undefined) this.extraState.set(state.extra as Extra);
+    this.pinned.set(state?.pinned ?? []);
     this.saveState();
   }
 
@@ -797,7 +997,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
    * in place, outside any signal; the menu re-checks it whenever it renders.
    */
   protected canReset(): boolean {
-    const current = { ...this.currentSettings(), extra: undefined };
+    const current = { ...this.currentSettings(), extra: undefined, pinned: undefined };
     return (
       !sameSettings(current, this.defaultSettings()) ||
       this.currentPageSize() !== this.pageSize() ||
@@ -825,17 +1025,22 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
         fontSize: this.fontSize(),
         extra: this.extraState(),
         toolbar: this.toolbarFilters.picks(),
+        pinned: this.pinned(),
       }),
     );
   }
 
-  /** `state` less what the user can't change here: widths without `resizableColumns`, the font size without `fontSizeControl`. */
+  /**
+   * `state` less what the user can't change here: widths without `resizableColumns`, the font size without
+   * `fontSizeControl`, pins without `pinnable` (and `trackBy`).
+   */
   private usableSettings(state: SavedGridState): SavedGridState {
-    const { widths, fontSize, ...rest } = state;
+    const { widths, fontSize, pinned, ...rest } = state;
     return {
       ...rest,
       ...(widths && this.resizableColumns() ? { widths } : {}),
       ...(fontSize !== undefined && this.fontSizeControl() ? { fontSize } : {}),
+      ...(pinned && this.canPin() ? { pinned } : {}),
     };
   }
 

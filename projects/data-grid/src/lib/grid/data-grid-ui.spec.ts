@@ -32,6 +32,10 @@ interface Person {
       [saveMode]="saveMode()"
       [rowActions]="rowActions()"
       [rowLabel]="rowLabel"
+      [rowContextMenu]="rowContextMenu()"
+      [pinnable]="pinnable()"
+      [scrollTopButton]="scrollTopButton()"
+      [(pinned)]="pinned"
       [rowColor]="rowColor()"
       (rowAction)="rowEvents.push($event)"
       selection="multi"
@@ -58,6 +62,10 @@ class Host {
   readonly rowActions = signal<GridRowAction<Person>[]>([]);
   readonly rowColor = signal<((item: Person) => GridRowColor | false | undefined) | undefined>(undefined);
   readonly rowLabel = (item: Person) => item.name;
+  readonly rowContextMenu = signal(false);
+  readonly pinnable = signal(false);
+  readonly scrollTopButton = signal(true);
+  readonly pinned = signal<(string | number)[]>([]);
   readonly rowEvents: GridRowActionEvent<Person>[] = [];
   readonly selected = signal<Person[]>([]);
   readonly bulkActions = signal<GridBulkAction<Person>[]>([]);
@@ -236,6 +244,119 @@ describe('DataGrid on screen', () => {
     ]);
   });
 
+  describe('right-click menu', () => {
+    const edit = vi.fn();
+    const withMenu = (on = true) =>
+      setUp(h => {
+        h.rowContextMenu.set(on);
+        h.rowActions.set([{ label: 'Edit', id: 'edit', run: edit }, { label: 'Delete', separatorBefore: true }]);
+      });
+    const cellOf = (name: string) => rowElements().find(row => clean(row.querySelector('clr-dg-cell')!) === name)!.querySelector('clr-dg-cell')!;
+    const rowMenu = () => document.querySelector<HTMLElement>('.dg-row-menu');
+    const menuEntries = () => Array.from(rowMenu()?.querySelectorAll('[role="menuitem"]') ?? []).map(clean);
+    const highlighted = () => rowElements().filter(row => row.classList.contains('dg-context-row')).map(row => clean(row.querySelector('clr-dg-cell')!));
+    async function rightClick(target: Element, init: MouseEventInit = {}) {
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 50, ...init });
+      target.dispatchEvent(event);
+      await settle();
+      return event;
+    }
+    async function press(target: Element, key: string, init: KeyboardEventInit = {}) {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+      await settle();
+    }
+
+    beforeEach(() => edit.mockClear());
+    afterEach(() => document.getSelection()?.removeAllRanges());
+
+    it("opens a row's actions at the pointer, runs the pick on that row, and marks the row meanwhile", async () => {
+      await withMenu();
+      const event = await rightClick(cellOf('Ana'));
+      expect(event.defaultPrevented).toBe(true);
+      expect(rowMenu()!.getAttribute('aria-label')).toBe('Actions for Ana');
+      expect(clean(rowMenu()!.querySelector('.dg-row-menu-title')!)).toBe('Ana');
+      expect(menuEntries()).toEqual(['Edit', 'Delete']);
+      expect(rowMenu()!.querySelectorAll('[role="separator"]')).toHaveLength(1);
+      expect(document.activeElement).toBe(rowMenu()!.querySelector('[role="menuitem"]'));
+      expect(highlighted()).toEqual(['Ana']);
+      // Another row's right-click moves the menu there.
+      await rightClick(cellOf('Cy'));
+      expect(rowMenu()!.getAttribute('aria-label')).toBe('Actions for Cy');
+      expect(highlighted()).toEqual(['Cy']);
+      await click('Edit');
+      expect(edit).toHaveBeenCalledExactlyOnceWith(host.rows()[2]);
+      expect(host.rowEvents).toEqual([{ action: 'edit', item: host.rows()[2] }]);
+      expect(rowMenu()).toBeNull();
+      expect(highlighted()).toEqual([]);
+    });
+
+    it('is off unless asked for', async () => {
+      await withMenu(false);
+      await rightClick(cellOf('Ana'));
+      expect(rowMenu()).toBeNull();
+    });
+
+    it("keeps the selection: appfx's own right-click would replace it with the clicked row", async () => {
+      await withMenu();
+      host.selected.set([host.rows()[0]]);
+      await settle();
+      await rightClick(cellOf('Ana'));
+      expect(rowMenu()).not.toBeNull();
+      expect(host.selected()).toEqual([host.rows()[0]]);
+    });
+
+    it("leaves the browser's menu alone with Shift, on a link and on selected text", async () => {
+      await withMenu();
+      expect((await rightClick(cellOf('Ana'), { shiftKey: true })).defaultPrevented).toBe(false);
+      const link = cellOf('Ana').appendChild(document.createElement('a'));
+      link.href = 'https://example.com/';
+      expect((await rightClick(link)).defaultPrevented).toBe(false);
+      link.remove();
+      const range = document.createRange();
+      range.selectNodeContents(cellOf('Ana'));
+      document.getSelection()!.addRange(range);
+      expect((await rightClick(cellOf('Ana'))).defaultPrevented).toBe(false);
+      // Text selected in another row doesn't count.
+      expect((await rightClick(cellOf('Cy'))).defaultPrevented).toBe(true);
+      expect(rowMenu()).not.toBeNull();
+    });
+
+    it('opens from the keyboard, moves with the arrows, and Escape puts the focus back', async () => {
+      await withMenu();
+      const cell = cellOf('Ben') as HTMLElement;
+      cell.tabIndex = -1;
+      cell.focus();
+      await press(cell, 'F10', { shiftKey: true });
+      expect(rowMenu()!.getAttribute('aria-label')).toBe('Actions for Ben');
+      const items = Array.from(rowMenu()!.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+      expect(document.activeElement).toBe(items[0]);
+      await press(items[0], 'ArrowDown');
+      expect(document.activeElement).toBe(items[1]);
+      await press(items[1], 'ArrowDown');
+      expect(document.activeElement).toBe(items[0]);
+      await press(items[0], 'End');
+      expect(document.activeElement).toBe(items[1]);
+      await press(items[1], 'Escape');
+      expect(rowMenu()).toBeNull();
+      expect(document.activeElement).toBe(cell);
+      await press(cell, 'ContextMenu');
+      expect(rowMenu()).not.toBeNull();
+    });
+
+    it('closes when the rows scroll or on a click elsewhere', async () => {
+      await withMenu();
+      await rightClick(cellOf('Ana'));
+      element.querySelector('.datagrid')!.dispatchEvent(new Event('scroll'));
+      await settle();
+      expect(rowMenu()).toBeNull();
+      await rightClick(cellOf('Ana'));
+      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await settle();
+      expect(rowMenu()).toBeNull();
+      expect(highlighted()).toEqual([]);
+    });
+  });
+
   describe('bulk actions', () => {
     it('run on the selected rows, and Clear selection deselects them', async () => {
       const run = vi.fn();
@@ -337,6 +458,89 @@ describe('DataGrid on screen', () => {
     await settle();
     await click('Refresh');
     expect(host.refreshes).toBe(1);
+  });
+
+  describe('Back to top', () => {
+    /** Scrolls Clarity's rows box to `top` (jsdom has no layout: the position is set by hand). */
+    async function scrollRows(top: number) {
+      const box = element.querySelector<HTMLElement>('.datagrid')!;
+      Object.defineProperty(box, 'scrollTop', { value: top, configurable: true });
+      box.dispatchEvent(new Event('scroll'));
+      await settle();
+      return box;
+    }
+
+    it('shows once scrolled down, and scrolls back up', async () => {
+      await setUp();
+      await scrollRows(100);
+      expect(findButton('Back to top')).toBeUndefined();
+      const box = await scrollRows(500);
+      const scrollTo = vi.fn();
+      box.scrollTo = scrollTo;
+      await click('Back to top');
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: 'smooth' });
+      expect(findButton('Back to top')).toBeUndefined();
+    });
+
+    it('can be turned off', async () => {
+      await setUp(h => h.scrollTopButton.set(false));
+      await scrollRows(500);
+      expect(findButton('Back to top')).toBeUndefined();
+    });
+  });
+
+  describe('pinned rows', () => {
+    /** The text of each row's name cell (the second: the pin column comes first). */
+    const pinnedNames = () => rowElements().map(row => clean(row.querySelectorAll('clr-dg-cell')[1]));
+    const pinnedRows = () =>
+      rowElements()
+        .filter(row => row.hasAttribute('data-dg-pinned'))
+        .map(row => clean(row.querySelectorAll('clr-dg-cell')[1]));
+
+    it('pins rows to the top in the sort, saves them by id, and unpins', async () => {
+      await setUp(h => h.pinnable.set(true));
+      expect(pinnedNames()).toEqual(['Ben', 'Ana', 'Cy']);
+      await click('Pin to top: Cy');
+      // From the keyboard (a click without a pointer), the focus follows the button to the row's new place.
+      expect(document.activeElement).toBe(button('Unpin: Cy'));
+      await click('Pin to top: Ana');
+      // In the current order (none: the rows' own), not the order they were pinned in.
+      expect(pinnedNames()).toEqual(['Ana', 'Cy', 'Ben']);
+      expect(pinnedRows()).toEqual(['Ana', 'Cy']);
+      expect(button('Unpin: Ana').getAttribute('aria-pressed')).toBe('true');
+      expect(host.pinned()).toEqual([3, 2]);
+      expect(saved()?.pinned).toEqual([3, 2]);
+      // Name, descending (only sortable headers have a sort button).
+      await sortBy(0);
+      await sortBy(0);
+      expect(pinnedNames()).toEqual(['Cy', 'Ana', 'Ben']);
+      await click('Unpin: Cy');
+      expect(pinnedNames()).toEqual(['Ana', 'Cy', 'Ben']);
+      expect(pinnedRows()).toEqual(['Ana']);
+      expect(saved()?.pinned).toEqual([2]);
+    });
+
+    it('come back from the saved settings, stay through Reset to defaults, and leave the cog menu alone', async () => {
+      await setUp(h => h.pinnable.set(true), { version: 1, pinned: [3] });
+      expect(pinnedNames()).toEqual(['Cy', 'Ben', 'Ana']);
+      await sortBy(0);
+      expect(pinnedNames()).toEqual(['Cy', 'Ana', 'Ben']);
+      await click('Grid settings');
+      const labels = Array.from(document.querySelectorAll('.dg-column-menu label')).map(clean);
+      expect(labels).toEqual(['Name', 'Start year', 'No.']);
+      await click('Reset to defaults');
+      expect(pinnedNames()).toEqual(['Cy', 'Ben', 'Ana']);
+      expect(saved()?.pinned).toEqual([3]);
+    });
+
+    it('are off unless asked for, and then neither restored nor saved', async () => {
+      await setUp(undefined, { version: 1, pinned: [3] });
+      expect(findButton('Pin to top: Cy')).toBeUndefined();
+      expect(names()).toEqual(['Ben', 'Ana', 'Cy']);
+      host.pinned.set([2]);
+      await settle();
+      expect(names()).toEqual(['Ben', 'Ana', 'Cy']);
+    });
   });
 
   it('in manual mode, offers Save and Discard only once something changed', async () => {

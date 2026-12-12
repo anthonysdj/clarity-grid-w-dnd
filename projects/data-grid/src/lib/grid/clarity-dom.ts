@@ -11,6 +11,8 @@ import { ColumnDefinition, DatagridComponent } from '@clr/addons/datagrid';
 export interface HeaderFacts {
   /** Whether the last column is the actions column (sticky on the right). */
   hasActionsColumn: () => boolean;
+  /** Whether the first column is the pin column (`pinnable`). */
+  hasPinColumn: () => boolean;
   /** Full labels by short label: headers showing a short label get the full one as tooltip and name. */
   labelsByShortLabel: () => Map<string, string>;
   /** The text of the footer's "every row" page size (ALL_ROWS), or `null` when the grid doesn't offer it. */
@@ -178,10 +180,12 @@ export function maintainClarityHeaders(host: HTMLElement, facts: HeaderFacts): (
     const headers = headerCells(host);
     showFullLabels(headers, facts.labelsByShortLabel());
     tagActionsHeader(headers, facts.hasActionsColumn());
+    tagPinHeader(headers, facts.hasPinColumn());
     alignCells(host, headers);
     labelAllRowsOption(host, facts.allRowsLabel());
     fitVirtualRows(facts.virtualGrid(), host);
     fitScrollbarSpacer(host);
+    fitPinColumn(host, facts.hasPinColumn());
     // Header cells are re-created as columns change: watch the current ones, drop the ones that are gone.
     const current = new Set(headers);
     for (const cell of observed) if (!current.has(cell)) resizes.unobserve(cell);
@@ -284,6 +288,77 @@ function showFullLabels(headers: HTMLElement[], labels: Map<string, string>): vo
 function tagActionsHeader(headers: HTMLElement[], hasActionsColumn: boolean): void {
   const actionsHeader = hasActionsColumn ? headers[headers.length - 1] : undefined;
   for (const cell of headers) cell.classList.toggle('dg-actions-column', cell === actionsHeader);
+}
+
+/**
+ * Marks the host `dg-pointer-focus` from a press of the mouse (or a touch) until the next key. Clarity focuses
+ * a cell on every mousedown in it, from script, and Chromium counts that focus as `:focus-visible`, so the
+ * pseudo-class can't tell a click from the arrow keys: data-grid.scss hides the cell outline by this class.
+ */
+export function trackPointerFocus(host: HTMLElement): () => void {
+  const mark = (pointer: boolean) => (): void => {
+    if (host.classList.contains('dg-pointer-focus') !== pointer) host.classList.toggle('dg-pointer-focus', pointer);
+  };
+  const onPointer = mark(true);
+  const onKey = mark(false);
+  host.addEventListener('pointerdown', onPointer, true);
+  host.addEventListener('keydown', onKey, true);
+  return () => {
+    host.removeEventListener('pointerdown', onPointer, true);
+    host.removeEventListener('keydown', onKey, true);
+  };
+}
+
+/**
+ * Follows the rows' scrolling: marks the host `dg-scrolled-x` while they're scrolled sideways (the pin
+ * column's shadow), and reports how far down they are (the Back to top button). Scroll events don't bubble:
+ * caught on the way down, from Clarity's scroll boxes only (`.datagrid`; with virtual scrolling the rows scroll
+ * in `.datagrid-content-virtual`), not the toolbar's filter row.
+ */
+export function trackRowsScroll(host: HTMLElement, onScrollTop: (top: number) => void): () => void {
+  const onScroll = (event: Event): void => {
+    const box = event.target;
+    if (!(box instanceof HTMLElement) || !box.matches(ROW_SCROLL_BOXES)) return;
+    const scrolled = box.scrollLeft > 0;
+    if (host.classList.contains('dg-scrolled-x') !== scrolled) host.classList.toggle('dg-scrolled-x', scrolled);
+    onScrollTop(Math.max(...rowScrollBoxes(host).map(el => el.scrollTop)));
+  };
+  host.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  return () => host.removeEventListener('scroll', onScroll, { capture: true });
+}
+
+const ROW_SCROLL_BOXES = '.datagrid, .datagrid-content-virtual';
+
+/** The boxes the rows scroll in. */
+export function rowScrollBoxes(host: HTMLElement): HTMLElement[] {
+  return Array.from(host.querySelectorAll<HTMLElement>(ROW_SCROLL_BOXES));
+}
+
+/**
+ * The pin column sticks to the left edge when the grid scrolls sideways, just after Clarity's own sticky
+ * cells (the selection checkbox). Clarity measures those for its pinned columns only, so the grid does:
+ * `--dg-row-controls-width` on the host (data-grid.scss reads it).
+ */
+function fitPinColumn(host: HTMLElement, hasPinColumn: boolean): void {
+  if (!hasPinColumn) return;
+  const controls = ':scope > .datagrid-row-sticky:not(.datagrid-row-sticky-scroll)';
+  // Both are a .datagrid-row-master: the header's, and the rows' (in clr-dg-row).
+  const header = host.querySelector('.datagrid-header .datagrid-row-master')?.querySelector(controls);
+  const row = host.querySelector('clr-dg-row .datagrid-row-master')?.querySelector(controls);
+  setWidthVariable(host, '--dg-header-controls-width', header ?? row);
+  setWidthVariable(host, '--dg-row-controls-width', row ?? header);
+}
+
+/** Sets `name` on the host to the element's width (0 without one), only on a change: a style write runs the checks again. */
+function setWidthVariable(host: HTMLElement, name: string, element: Element | null | undefined): void {
+  const width = `${element?.getBoundingClientRect().width ?? 0}px`;
+  if (host.style.getPropertyValue(name) !== width) host.style.setProperty(name, width);
+}
+
+/** The pin column's header (first): its label is for screen readers only (data-grid.scss). Headers are reused. */
+function tagPinHeader(headers: HTMLElement[], hasPinColumn: boolean): void {
+  const pinHeader = hasPinColumn ? headers[0] : undefined;
+  for (const cell of headers) cell.classList.toggle('dg-pin-column', cell === pinHeader);
 }
 
 /** What the grid uses of Clarity's pager (ClrDatagridPagination and its Page service), private in appfx. */
