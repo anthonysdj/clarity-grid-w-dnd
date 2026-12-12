@@ -1,10 +1,12 @@
 import {
   afterEveryRender,
+  afterNextRender,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   ElementRef,
   inject,
+  Injector,
   OnInit,
   Signal,
 } from '@angular/core';
@@ -87,6 +89,8 @@ export interface RowActionsConfig<T> extends RowPaintConfig<T> {
   buttonLabel: Signal<string>;
   /** An icon-only ⋯ button instead of the text button: a narrower actions column. */
   compact: Signal<boolean>;
+  /** Which item each row element holds, for the right-click menu (`rowContextMenu`, see RowMenu). */
+  rowItems?: WeakMap<Element, T>;
 }
 
 /** The sticky actions column: one icon button opening the row's menu. */
@@ -177,6 +181,17 @@ export interface RowActionsConfig<T> extends RowPaintConfig<T> {
   `,
 })
 export class RowActionsCell<T> extends CellBase<T> {
+  constructor() {
+    super();
+    // Every row has one of these cells, so they say which item their row holds now: Clarity reuses rows.
+    afterEveryRender({
+      read: () => {
+        const row = this.host.nativeElement.closest('clr-dg-row');
+        if (row && this.item !== undefined) this.config.rowItems?.set(row, this.item);
+      },
+    });
+  }
+
   protected get config(): RowActionsConfig<T> {
     return this.column!.columnRendererConfig as RowActionsConfig<T>;
   }
@@ -191,6 +206,81 @@ export class RowActionsCell<T> extends CellBase<T> {
     // Starts with the visible text, so voice control ("click Actions") still finds it.
     const label = this.config.buttonLabel();
     return rowLabel ? `${label} for ${rowLabel(this.item)}` : label;
+  }
+}
+
+export interface PinCellConfig<T> extends RowPaintConfig<T> {
+  /** Whether the row is pinned (reads a signal, so the button follows). */
+  isPinned: (item: T) => boolean;
+  toggle: (item: T) => void;
+  /** Names the row in the button's accessible name ("Pin to top: Ana Santos"). */
+  rowLabel: Signal<((item: T) => string) | undefined>;
+  pinLabel: Signal<string>;
+  unpinLabel: Signal<string>;
+}
+
+/**
+ * The pin column (`pinnable`): a pin button per row, faint until the row is hovered or focused, solid on
+ * pinned rows. It marks its row `data-dg-pinned` for the styles (the line under the last pinned row).
+ */
+@Component({
+  selector: 'dg-pin-cell',
+  imports: [ClrIcon],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <button
+      type="button"
+      class="dg-pin-button"
+      [class.dg-pinned]="pinned"
+      [attr.aria-pressed]="pinned"
+      [attr.aria-label]="ariaLabel"
+      [title]="label"
+      (click)="toggle($event)"
+    >
+      <cds-icon shape="pin" [solid]="pinned" size="14" aria-hidden="true"></cds-icon>
+    </button>
+  `,
+})
+export class PinCell<T> extends CellBase<T> {
+  constructor() {
+    super();
+    afterEveryRender({
+      write: () => {
+        const row = this.host.nativeElement.closest('clr-dg-row');
+        if (row && row.hasAttribute('data-dg-pinned') !== this.pinned) row.toggleAttribute('data-dg-pinned', this.pinned);
+      },
+    });
+  }
+
+  private readonly injector = inject(Injector);
+
+  protected get config(): PinCellConfig<T> {
+    return this.column!.columnRendererConfig as PinCellConfig<T>;
+  }
+
+  /**
+   * Pins or unpins. The row then moves, which takes the focus off the button: from the keyboard (no
+   * pointer: `detail` 0), it goes back to the button, now in the row's new place.
+   */
+  protected toggle(event: MouseEvent): void {
+    const button = event.currentTarget as HTMLElement;
+    this.config.toggle(this.item);
+    if (event.detail !== 0) return;
+    afterNextRender(() => button.isConnected && button.focus({ preventScroll: false }), { injector: this.injector });
+  }
+
+  protected get pinned(): boolean {
+    return this.item !== undefined && this.config.isPinned(this.item);
+  }
+
+  /** What a click does: pin, or unpin. */
+  protected get label(): string {
+    return this.pinned ? this.config.unpinLabel() : this.config.pinLabel();
+  }
+
+  protected get ariaLabel(): string {
+    const rowLabel = this.config.rowLabel();
+    return rowLabel ? `${this.label}: ${rowLabel(this.item)}` : this.label;
   }
 }
 

@@ -286,6 +286,17 @@
   no rows at all, or none the filters let through, with a way out.
 -->
 <div class="dg-body">
+<!-- rowContextMenu: a row's Actions menu at the pointer (right-click, Menu key, Shift+F10). -->
+@if (showRowMenu()) {
+  <dg-row-menu
+    [actions]="rowActionViews()"
+    [rowItems]="rowItems"
+    [rowLabel]="rowLabel()"
+    [buttonLabel]="rowActionsLabel()"
+    [theme]="effectiveTheme()"
+    (picked)="runRowAction($event.action, $event.item)"
+  />
+}
 @if (emptyState(); as empty) {
   <div class="dg-empty-message" role="status">
     @if (empty === 'no-matches') {
@@ -325,4 +336,11 @@
   [totalItems]="virtualMode() ? virtualRange().total : shownItems().length"
 >
 </appfx-datagrid>
+<!-- Back to top (scrollTopButton): over the bottom of the rows, once scrolled down. -->
+@if (showScrollTop()) {
+  <button type="button" class="dg-scroll-top" [style.bottom.px]="scrollTopBottom()" (click)="scrollToTop($event)">
+    <cds-icon shape="arrow" direction="up" size="14" aria-hidden="true"></cds-icon>
+    {{ scrollTopLabel() }}
+  </button>
+}
 </div>

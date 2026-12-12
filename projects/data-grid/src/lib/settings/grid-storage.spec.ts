@@ -41,6 +41,10 @@ describe('parseSavedState', () => {
     expect(state).toEqual({ version: 1, order: ['a'], widths: { a: '240px' } });
   });
 
+  it('keeps pinned row ids that are strings or numbers', () => {
+    expect(parseSavedState({ pinned: ['a', 2, null, { id: 3 }] })).toEqual({ version: 1, pinned: ['a', 2] });
+  });
+
   it('ignores paging, which is not saved', () => {
     expect(parseSavedState({ version: 1, pageSize: 50, page: 3 })).toEqual({ version: 1 });
   });

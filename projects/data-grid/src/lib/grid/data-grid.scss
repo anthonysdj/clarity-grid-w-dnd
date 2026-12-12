@@ -7,6 +7,7 @@
  *   --dg-base-font-size     cell text size the grid starts at (the slider resets to it); 13px
  *   --dg-column-max-width   widest a data column gets (longer text wraps); default 20rem
  *   --dg-actions-shadow     shadow on the sticky actions column
+ *   --dg-pin-shadow         shadow on the sticky pin column, while the grid is scrolled sideways
  *   --dg-fade-strength      how much the toolbar's filter row fades at a cut-off edge (0–1)
  *   --dg-background, -line, -header-background, -hover, -selected, -accent, -text, -muted   colours
  *   --dg-row-<colour>, --dg-tag-<colour>   row tints and pill colours
@@ -108,6 +109,7 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
 .dg-data-grid {
   --dg-column-max-width: 20rem;
   --dg-actions-shadow: -4px 0 5px -2px rgb(0 0 0 / 8%);
+  --dg-pin-shadow: 4px 0 5px -2px rgb(0 0 0 / 12%);
   /* Space on each side of the toolbar's dividers. */
   --dg-divider-space: var(--cds-global-space-5);
   /* How much of the toolbar's filter row fades away at a cut-off edge (0–1). */
@@ -250,6 +252,35 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
    * stays one line of text, cut off with "…". appfx gives these cells a 16px height (fixed-cell-height): undone.
    */
   /* The header box spans the rows' scrollbar too: the Actions header sticks in by its width (fitScrollbarSpacer). */
+  &.dg-has-pins clr-dg-column.dg-pin-column::after {
+    background-color: var(--dg-accent);
+    mask-image: var(--dg-pin-icon-solid);
+  }
+
+  /*
+   * Scrolled sideways (dg-scrolled-x, see trackSideScroll): the pin column casts a soft shadow to its right,
+   * so the cells read as sliding under it instead of being cut off at its edge. None at rest.
+   */
+  clr-dg-column.dg-pin-column,
+  clr-dg-cell:has(dg-pin-cell) {
+    transition: box-shadow 150ms;
+  }
+
+  &.dg-scrolled-x {
+    clr-dg-column.dg-pin-column,
+    clr-dg-cell:has(dg-pin-cell) {
+      box-shadow: var(--dg-pin-shadow);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    clr-dg-column.dg-pin-column,
+    clr-dg-cell:has(dg-pin-cell),
+    clr-dg-column.dg-pin-column::after {
+      transition: none;
+    }
+  }
+
   &.dg-virtual clr-dg-column.dg-actions-column {
     right: var(--dg-virtual-scrollbar, 0px);
   }
@@ -343,21 +374,18 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   }
 
   /*
-   * verticalBorders off: no lines between columns, in the rows or the header. Transparent rather than removed,
-   * so no cell changes width and the rows stay in line with the header. The resize handles still work.
+   * verticalBorders off: no lines between the columns in the rows. The header keeps its lines: they show
+   * where each column starts and ends, for dragging to reorder and for resizing. Transparent rather than
+   * removed, so no cell changes width and the rows stay in line with the header.
    */
   &.dg-no-vertical-borders {
     .datagrid .datagrid-row .datagrid-cell,
-    clr-dg-cell:has(dg-row-actions),
-    clr-dg-column.dg-actions-column {
+    clr-dg-cell:has(dg-row-actions) {
       border-left-color: transparent;
       border-right-color: transparent;
     }
 
-    /* Clarity's own path to the header line (.datagrid-table … ::after), or its rule outweighs this one. */
-    .datagrid-table .datagrid-row-scrollable .datagrid-column .datagrid-column-separator::after,
-    .datagrid-table .datagrid-column .datagrid-column-separator::after,
-    .datagrid-row-sticky-scroll > div.datagrid-column::before,
+    /* Clarity's line after a sticky body cell (selection checkbox). Header columns aren't .datagrid-cell. */
     .datagrid-row-sticky .datagrid-cell::after {
       background-color: transparent;
     }
@@ -369,21 +397,21 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   }
 
   /* Sticky cells need an opaque background that follows the row's hover/selected state. */
-  clr-dg-cell:has(dg-row-actions) {
+  clr-dg-cell:has(dg-row-actions, dg-pin-cell) {
     background-color: var(--clr-table-bgcolor);
     justify-content: center;
     align-items: center;
   }
 
-  .datagrid-row:hover clr-dg-cell:has(dg-row-actions) {
+  .datagrid-row:hover clr-dg-cell:has(dg-row-actions, dg-pin-cell) {
     background-color: var(--clr-datagrid-row-hover-color);
   }
 
-  .datagrid-row.datagrid-selected clr-dg-cell:has(dg-row-actions) {
+  .datagrid-row.datagrid-selected clr-dg-cell:has(dg-row-actions, dg-pin-cell) {
     background-color: var(--clr-datagrid-row-selected-background-color);
   }
 
-  .datagrid-row.datagrid-selected:hover clr-dg-cell:has(dg-row-actions) {
+  .datagrid-row.datagrid-selected:hover clr-dg-cell:has(dg-row-actions, dg-pin-cell) {
     background-color: var(--clr-datagrid-row-selected-hover-background-color);
   }
 
@@ -401,14 +429,162 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   clr-dg-row[data-dg-row-color]:not(.datagrid-selected) {
     .datagrid-scrolling-cells,
     .datagrid-cell,
-    clr-dg-cell:has(dg-row-actions) {
+    clr-dg-cell:has(dg-row-actions, dg-pin-cell) {
       background-color: var(--dg-row-tint);
     }
 
     &:hover .datagrid-scrolling-cells,
     &:hover .datagrid-cell,
-    &:hover clr-dg-cell:has(dg-row-actions) {
+    &:hover clr-dg-cell:has(dg-row-actions, dg-pin-cell) {
       background-color: color-mix(in srgb, var(--dg-row-tint), var(--dg-tint-hover));
+    }
+  }
+
+  /*
+   * Pinned rows (pinnable): a narrow first column of pin buttons, faint until the row is hovered or the
+   * button focused, solid in the accent colour on pinned rows. Its header label is for screen readers only.
+   */
+  clr-dg-column.dg-pin-column .datagrid-column-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  clr-dg-cell:has(dg-pin-cell) {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  /*
+   * It stays in view when the grid scrolls sideways, like the Actions column on the right: sticky, just after
+   * Clarity's own sticky cells (the selection checkbox; fitPinColumn measures them), opaque (the colours
+   * follow hover, selection and tints with the Actions cell's, below).
+   */
+  clr-dg-column.dg-pin-column,
+  clr-dg-cell:has(dg-pin-cell) {
+    position: sticky;
+    left: var(--dg-row-controls-width, 0px);
+    z-index: 2;
+    flex: 0 0 auto;
+  }
+
+  /* The header's checkbox cell can be a little wider than the rows' (Clarity measures them apart too). */
+  clr-dg-column.dg-pin-column {
+    left: var(--dg-header-controls-width, var(--dg-row-controls-width, 0px));
+  }
+
+  /* Its header: a pin, centred, in place of the label (kept for screen readers). */
+  clr-dg-column.dg-pin-column {
+    background-color: var(--clr-thead-bgcolor);
+    padding: 0;
+
+    /*
+     * Centred on the whole header cell (Clarity's inner boxes don't span it). Outline while nothing is
+     * pinned; solid, in the accent colour, while rows are pinned (the host's dg-has-pins).
+     */
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 14px;
+      height: 14px;
+      background-color: var(--dg-muted);
+      mask: var(--dg-pin-icon) center / contain no-repeat;
+      pointer-events: none;
+      transition: background-color 150ms;
+    }
+
+    /* Nothing to resize. */
+    clr-dg-column-separator {
+      display: none;
+    }
+  }
+
+  dg-pin-cell {
+    display: flex;
+    justify-content: center;
+  }
+
+  .dg-pin-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--dg-muted);
+    cursor: pointer;
+    opacity: 0;
+
+    &:hover {
+      background: color-mix(in srgb, transparent, var(--dg-tint-hover));
+      color: var(--dg-text);
+    }
+
+    &:focus-visible {
+      opacity: 1;
+      outline: 2px solid var(--dg-accent);
+      outline-offset: -2px;
+    }
+
+    &.dg-pinned {
+      opacity: 1;
+      color: var(--dg-accent);
+    }
+  }
+
+  clr-dg-row:hover .dg-pin-button {
+    opacity: 1;
+  }
+
+  /* Touch screens have no hover: the pins show, faintly. */
+  @media (hover: none) {
+    .dg-pin-button:not(.dg-pinned) {
+      opacity: 0.5;
+    }
+  }
+
+  /*
+   * A firmer line between the pinned rows and the rest. A shadow, not a border: every row keeps its height
+   * (virtual scrolling needs them equal).
+   */
+  clr-dg-row[data-dg-pinned] + clr-dg-row:not([data-dg-pinned]) {
+    .datagrid-cell,
+    clr-dg-cell {
+      box-shadow: inset 0 1px 0 var(--dg-header-line), inset 0 2px 0 var(--dg-header-line);
+    }
+  }
+
+  /*
+   * The row whose right-click menu is open (rowContextMenu, see row-menu.ts): it keeps the hover colour (or
+   * its darker tint) while the pointer is on the menu, and an accent outline says which row the menu is for.
+   */
+  clr-dg-row.dg-context-row {
+    outline: 1px solid var(--dg-accent);
+    outline-offset: -1px;
+
+    &:not(.datagrid-selected) {
+      &,
+      .datagrid-row-sticky,
+      .datagrid-pinned-cells,
+      clr-dg-cell:has(dg-row-actions, dg-pin-cell) {
+        background-color: var(--clr-datagrid-row-hover-color);
+      }
+    }
+
+    &[data-dg-row-color]:not(.datagrid-selected) {
+      .datagrid-scrolling-cells,
+      .datagrid-cell,
+      clr-dg-cell:has(dg-row-actions, dg-pin-cell) {
+        background-color: color-mix(in srgb, var(--dg-row-tint), var(--dg-tint-hover));
+      }
     }
   }
 
@@ -924,6 +1100,52 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     min-height: 0;
   }
 
+  /*
+   * Clarity focuses a cell on every click in it, and outlines it: after a mouse click that's a stray box (most
+   * visibly after pinning, when the row moves away). The outline stays for keyboard focus. Not `:focus-visible`:
+   * Chromium counts Clarity's focus from script as visible; `dg-pointer-focus` is set by trackPointerFocus.
+   */
+  &.dg-pointer-focus .datagrid .datagrid-cell:focus {
+    outline: none;
+  }
+
+  /* Back to top: a pill over the bottom of the rows, centred, clear of the Actions column. */
+  .dg-scroll-top {
+    position: absolute;
+    z-index: 4;
+    left: 50%;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--cds-global-space-3);
+    height: 28px;
+    padding: 0 12px 0 10px;
+    border: 1px solid var(--dg-header-line);
+    border-radius: 999px;
+    background: var(--dg-surface);
+    color: var(--dg-text);
+    font: inherit;
+    font-size: var(--dg-menu-small-size);
+    font-weight: 500;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 12%);
+    cursor: pointer;
+    animation: dg-scroll-top-in 0.2s ease-out;
+
+    &:hover {
+      background: color-mix(in srgb, var(--dg-surface), var(--dg-tint-hover));
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--dg-accent);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+
   .dg-empty-message {
     position: absolute;
     z-index: 3;
@@ -1242,6 +1464,7 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   --dg-row-gray: #30343b;
   --dg-tint-hover: #fff 5%;
   --dg-actions-shadow: -4px 0 5px -2px rgb(0 0 0 / 35%);
+  --dg-pin-shadow: 4px 0 5px -2px rgb(0 0 0 / 40%);
 
   /*
    * Clarity's buttons inside the grid (row Actions, footer Refresh / Deselect all): light-on-charcoal,
@@ -1519,6 +1742,65 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   display: flex;
   align-items: center;
   gap: var(--cds-global-space-4);
+}
+
+/*
+ * The right-click row menu (rowContextMenu): the cog menu's panel (colours, border, shadow, via
+ * .dg-column-menu), narrower, with plain menu entries.
+ */
+.dg-column-menu.dg-row-menu {
+  min-width: 10rem;
+  max-width: 20rem;
+  padding: 4px 0;
+  font-size: var(--dg-menu-size);
+
+  .dg-row-menu-title {
+    padding: 4px 12px 6px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--menu-divider);
+    color: var(--dg-muted);
+    font-size: var(--dg-menu-small-size);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dg-row-menu-divider {
+    margin: 4px 0;
+    border-top: 1px solid var(--menu-divider);
+  }
+
+  .dg-row-menu-item {
+    display: flex;
+    align-items: center;
+    gap: var(--cds-global-space-4);
+    width: 100%;
+    padding: 6px 12px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--dg-hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--dg-accent);
+      outline-offset: -2px;
+    }
+  }
+}
+
+/* Back to top: rises a little as it fades in. */
+@keyframes dg-scroll-top-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
 }
 
 @keyframes dg-fade-in {

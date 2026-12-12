@@ -50,6 +50,9 @@ const FEATURES = [
   { key: 'manualSave', label: 'Manual save (Save / Discard)', group: 'Grid', needs: 'savedSettings' },
   { key: 'rowActions', label: 'Row actions', group: 'Rows' },
   { key: 'compactRowActions', label: 'Compact row actions (⋯)', group: 'Rows', needs: 'rowActions' },
+  { key: 'rowContextMenu', label: 'Right-click row menu', group: 'Rows', needs: 'rowActions' },
+  { key: 'pinnable', label: 'Pin rows to the top', group: 'Rows' },
+  { key: 'scrollTopButton', label: 'Back to top button', group: 'Rows' },
   { key: 'rowColor', label: 'Row tints (unread tasks)', group: 'Rows' },
   { key: 'selection', label: 'Row selection', group: 'Rows' },
   { key: 'bulkActions', label: 'Bulk actions', group: 'Rows', needs: 'selection' },
@@ -68,7 +71,8 @@ type DemoFeatures = Record<FeatureKey, boolean>;
 
 const FEATURES_KEY = 'demo-tasks-features';
 /** Off by default: only virtual scrolling (the Virtual scrolling tab shows it). */
-const DEFAULT_OFF: readonly FeatureKey[] = ['virtualScroll'];
+// Pinning adds a first column: off, so the browser tests' cell positions hold.
+const DEFAULT_OFF: readonly FeatureKey[] = ['virtualScroll', 'pinnable'];
 const DEFAULT_FEATURES = Object.fromEntries(FEATURES.map(f => [f.key, !DEFAULT_OFF.includes(f.key)])) as DemoFeatures;
 const FEATURE_GROUPS = ['Grid', 'Rows', 'Toolbar'].map(name => ({
   name,

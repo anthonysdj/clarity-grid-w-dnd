@@ -72,12 +72,16 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `columnMenu` | `true` | Show the settings cog (top right) to show, hide and reorder columns |
 | `resizableColumns` | `true` | Let the user resize columns by dragging a header's edge; off, widths aren't saved either |
 | `fontSizeControl` | `true` | The font size slider in the cog menu; off, the user's font size isn't saved either |
-| `verticalBorders` | `true` | Lines between the columns; `false` keeps only the lines between rows |
+| `verticalBorders` | `true` | Lines between the columns in the rows; `false` keeps only the lines between rows. The header always keeps its column lines, for reordering and resizing |
 | `rowActions` | `[]` | `GridRowAction<T>[]` for each row's **Actions** menu (no menu without any): `{ label, run?, icon?, id?, separatorBefore? }`. `run(item)` is called with the row; `icon` is a Clarity icon (`pencilIcon`) or a registered name. The **Actions** column only exists when there are row actions |
 | `rowActionsLabel` | `'Actions'` | Text of that menu's button |
 | `compactRowActions` | `false` | A small ⋯ icon button instead of the "Actions ▾" text button: a narrower actions column (`rowActionsLabel` stays its accessible name) |
-| `rowLabel` | | `item => string` naming a row for screen readers ("Actions for Ana Santos") |
+| `rowContextMenu` | `false` | Right-clicking a row opens its **Actions** menu at the pointer (needs `rowActions`). The keyboard: the Menu key or <kbd>Shift</kbd>+<kbd>F10</kbd> in a row. The browser's own menu stays for links, form fields, text selected in the row, and <kbd>Shift</kbd>+right-click. A right-click doesn't change the selection |
+| `rowLabel` | | `item => string` naming a row for screen readers ("Actions for Ana Santos"); also the right-click menu's title |
 | `rowColor` | | `item => GridRowColor \| null` tints a row from its data, e.g. `e => !e.isRead && 'blue'`. Colours: `blue` `cyan` `teal` `green` `yellow` `orange` `red` `pink` `purple` `gray` (override with `--dg-row-<name>`). Selected rows keep the selection colour |
+| `pinnable` | `false` | A pin button at the start of each row (faint until the row is hovered; solid on pinned rows). Pinned rows stay at the top of the first page, in the current sort; filters still apply to them. Needs `trackBy`. Saved with `storageKey`; **Reset to defaults** keeps them |
+| `[(pinned)]` | `[]` | The pinned rows' ids (`trackBy` values), in the order they were pinned |
+| `pinLabel` / `unpinLabel` | `'Pin to top'` / `'Unpin'` | The pin button's tooltip and accessible name (with `rowLabel`: "Pin to top: Ana Santos") |
 | `(rowAction)` | | `{ action, item }` when a menu entry is picked (`action` is its `id`, or its label). An alternative to `run` |
 | `selection` | `'none'` | `'single'` or `'multi'` |
 | `[(selected)]` | `[]` | The selected rows |
@@ -87,6 +91,8 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `(bulkAction)` | | `{ action, items }` when a bulk entry is picked. An alternative to `run` |
 | `noMatchesLabel` | `'No rows match these filters.'` | The message over the rows when the filters let none through (with a **Clear filters** button) |
 | `noRowsLabel` | `'Nothing to show yet.'` | The message over the rows when there are none at all, once loaded, e.g. `'No tasks yet.'` |
+| `scrollTopButton` | `true` | A **Back to top** button floats over the bottom of the rows once the user has scrolled down a little (smooth, unless far or reduced motion) |
+| `scrollTopLabel` | `'Back to top'` | Its text |
 | `pageSize` / `pageSizeOptions` | `25` / `[10, 25, 50, 100]` | |
 | `showAllOption` | `false` | Adds **All** to "items per page": every row in one list, scrolled virtually (as with `virtualScroll`: quick at any size, every row as tall as the tallest). Picking a page size goes back to pages |
 | `virtualScroll` | `false` | One long list instead of pages, drawing only the rows on screen: big tables (10,000+ rows) scroll and filter quickly. Set it once. Every row is as tall as the tallest row's content (subtext, `each` lines, link lists; up to 10 lines), and long text ends in "…" instead of wrapping |

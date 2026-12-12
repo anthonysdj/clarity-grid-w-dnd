@@ -343,6 +343,131 @@ test.describe('filters', () => {
   });
 });
 
+test.describe('right-click menu', () => {
+  const menu = (page: Page) => page.locator('.dg-row-menu');
+  const highlighted = (page: Page) => page.locator('clr-dg-row.dg-context-row');
+  /** The row's ID cell: where the tests right-click. */
+  const idCell = (page: Page, index: number) => rows(page).nth(index).locator('.datagrid-scrolling-cells > clr-dg-cell').first();
+
+  test("opens at the pointer with the row's actions, and Delete removes that row", async ({ page }) => {
+    const cell = idCell(page, 2);
+    const id = (await cell.innerText()).trim();
+    const box = (await cell.boundingBox())!;
+    const at = { x: box.x + 20, y: box.y + box.height / 2 };
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await expect(menu(page)).toBeVisible();
+    await expect(menu(page)).toBeVisible();
+    expect(await menu(page).getAttribute('aria-label')).toContain(`Actions for ${id} `);
+    await expect(menu(page).getByRole('menuitem')).toHaveText(['View', 'Edit', 'Delete']);
+    await expect(highlighted(page)).toHaveCount(1);
+    const panel = (await menu(page).boundingBox())!;
+    expect(Math.abs(panel.x - at.x)).toBeLessThan(2);
+    expect(Math.abs(panel.y - at.y)).toBeLessThan(2);
+    await menu(page).getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(menu(page)).toBeHidden();
+    await expect(highlighted(page)).toHaveCount(0);
+    await expect(total(page)).toHaveText('Showing 999 of 999');
+    expect(await column(page, 'ID')).not.toContain(id);
+  });
+
+  test('stays on screen near the bottom right corner', async ({ page }) => {
+    const viewport = page.viewportSize()!;
+    // The bottom right corner of the last row's Actions cell: the right edge of the grid.
+    const actions = rows(page).last().locator('clr-dg-cell:has(dg-row-actions)');
+    await actions.scrollIntoViewIfNeeded();
+    const box = (await actions.boundingBox())!;
+    const at = { x: box.x + box.width - 3, y: box.y + box.height - 3 };
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await expect(menu(page)).toBeVisible();
+    const panel = (await menu(page).boundingBox())!;
+    expect(panel.x + panel.width).toBeLessThanOrEqual(viewport.width);
+    expect(panel.y + panel.height).toBeLessThanOrEqual(viewport.height);
+    // No room on the right: it opens to the left of the pointer.
+    expect(panel.x + panel.width).toBeLessThanOrEqual(at.x + 2);
+  });
+
+  test('the keyboard opens it, moves through it and closes it', async ({ page }) => {
+    const cell = idCell(page, 0);
+    await cell.evaluate(el => {
+      (el as HTMLElement).tabIndex = -1;
+      (el as HTMLElement).focus();
+    });
+    await page.keyboard.press('Shift+F10');
+    await expect(menu(page).getByRole('menuitem', { name: 'View' })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(menu(page).getByRole('menuitem', { name: 'Delete' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toBeHidden();
+    await expect(cell).toBeFocused();
+  });
+
+  test('in All, finds the right row after scrolling, and scrolling closes it', async ({ page }) => {
+    await pageSize(page, 'All');
+    const box = page.locator('.datagrid-content-virtual');
+    await box.evaluate(el => (el.scrollTop = el.scrollHeight / 2));
+    await settled(page);
+    const cell = idCell(page, 3);
+    const id = (await cell.innerText()).trim();
+    await cell.click({ button: 'right' });
+    await expect(menu(page)).toBeVisible();
+    expect(await menu(page).getAttribute('aria-label')).toContain(`Actions for ${id} `);
+    await box.evaluate(el => (el.scrollTop += 100));
+    await expect(menu(page)).toBeHidden();
+    await expect(highlighted(page)).toHaveCount(0);
+  });
+
+  test("Shift+right-click and links keep the browser's menu, and the selection stays", async ({ page }) => {
+    await rows(page).nth(0).locator('input[type=checkbox]').check({ force: true });
+    const selectedRows = page.locator('clr-dg-row.datagrid-selected');
+    await expect(selectedRows).toHaveCount(1);
+    const prevented = (target: ReturnType<typeof idCell>, shiftKey: boolean) =>
+      target.evaluate((el, shift) => {
+        const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, shiftKey: shift });
+        el.dispatchEvent(event);
+        return event.defaultPrevented;
+      }, shiftKey);
+    expect(await prevented(idCell(page, 1), true)).toBe(false);
+    expect(await prevented(rows(page).nth(1).locator('a[href^="mailto:"]').first(), false)).toBe(false);
+    await expect(menu(page)).toBeHidden();
+    expect(await prevented(idCell(page, 1), false)).toBe(true);
+    await expect(menu(page)).toBeVisible();
+    await expect(selectedRows).toHaveCount(1);
+  });
+});
+
+test('Back to top appears once scrolled down and brings the first row back, in pages and in All', async ({ page }) => {
+  const backToTop = page.getByRole('button', { name: 'Back to top' });
+  for (const size of ['100', 'All']) {
+    await pageSize(page, size);
+    await expect(backToTop).toBeHidden();
+    const box = page.locator(size === 'All' ? '.datagrid-content-virtual' : '.datagrid');
+    await box.evaluate(el => (el.scrollTop = 1500));
+    await expect(backToTop).toBeVisible();
+    // Above the footer.
+    const button = (await backToTop.boundingBox())!;
+    const footer = (await page.locator('.datagrid-footer').boundingBox())!;
+    expect(button.y + button.height).toBeLessThan(footer.y);
+    await backToTop.click();
+    await expect.poll(() => box.evaluate(el => el.scrollTop)).toBe(0);
+    await expect(backToTop).toBeHidden();
+  }
+});
+
+test('a click in a cell leaves no focus outline', async ({ page }) => {
+  const cell = rows(page).nth(1).locator('.datagrid-scrolling-cells > clr-dg-cell').nth(2);
+  const outline = () =>
+    page.evaluate(() => {
+      const focused = document.activeElement?.closest('.datagrid-cell');
+      return focused ? getComputedStyle(focused).outlineStyle : null;
+    });
+  await cell.click();
+  expect(await outline()).toBe('none');
+  // The arrow keys move the focus with the outline back.
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(outline).not.toBe('none');
+  expect(await outline()).not.toBeNull();
+});
+
 test.describe('saving', () => {
   test('a saved sort comes back after a reload', async ({ page }) => {
     await sortBy(page, 'Est. (h)', 2);
@@ -435,7 +560,75 @@ test.describe('feature switches', () => {
     await expect(handles.first()).toBeVisible();
   });
 
-  test('without vertical borders the lines between columns go, and the columns stay in line', async ({ page }) => {
+  test('pinned rows go to the top, line up with the header, and stay pinned after a reload and in All', async ({
+    page,
+  }) => {
+    // Narrow enough for the columns to scroll sideways.
+    await page.setViewportSize({ width: 900, height: 700 });
+    await feature(page, 'Pin rows to the top', true);
+    const pinHeader = page.locator('.datagrid-header clr-dg-column.dg-pin-column');
+    await expect(pinHeader).toHaveCount(1);
+    expect((await pinHeader.boundingBox())!.width).toBeLessThan(48);
+    const pins = page.locator('.dg-pin-button');
+    // Faint until the row is hovered.
+    await expect(pins.nth(2)).toHaveCSS('opacity', '0');
+    await rows(page).nth(2).hover();
+    await expect(pins.nth(2)).toHaveCSS('opacity', '1');
+    const id = (await column(page, 'ID'))[2];
+    await pins.nth(2).click();
+    await settled(page);
+    expect((await column(page, 'ID'))[0]).toBe(id);
+    await expect(rows(page).first()).toHaveAttribute('data-dg-pinned', '');
+    await expect(page.locator('clr-dg-row[data-dg-pinned]')).toHaveCount(1);
+    const edges = await columnEdges(page);
+    expect(edges.cells).toEqual(edges.headers);
+    // Its header shows a pin (drawn by CSS: appfx headers hold only text).
+    expect(await pinHeader.evaluate(h => getComputedStyle(h, '::after').maskImage)).toContain('data:image/svg+xml');
+    // Solid while rows are pinned.
+    await expect(grid(page)).toHaveClass(/dg-has-pins/);
+    // Scrolled sideways, the pins stay in view, just after the selection checkboxes, header and rows alike.
+    const pinLeft = async () => ({
+      header: Math.round((await pinHeader.boundingBox())!.x),
+      cell: Math.round((await rows(page).first().locator('clr-dg-cell:has(dg-pin-cell)').boundingBox())!.x),
+      checkbox: Math.round(
+        await rows(page)
+          .first()
+          .locator('.datagrid-row-sticky')
+          .first()
+          .evaluate(el => el.getBoundingClientRect().right),
+      ),
+    });
+    const before = await pinLeft();
+    await page.locator('.datagrid').evaluate(el => (el.scrollLeft = 400));
+    await settled(page);
+    expect(await page.locator('.datagrid').evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+    const after = await pinLeft();
+    expect(after).toEqual(before);
+    // A shadow to its right while scrolled, so the cells slide under it.
+    await expect(grid(page)).toHaveClass(/dg-scrolled-x/);
+    expect(await pinHeader.evaluate(h => getComputedStyle(h).boxShadow)).not.toBe('none');
+    expect(Math.abs(after.cell - after.checkbox)).toBeLessThanOrEqual(1);
+    await expect(pins.first()).toBeVisible();
+    await page.locator('.datagrid').evaluate(el => (el.scrollLeft = 0));
+    await expect(grid(page)).not.toHaveClass(/dg-scrolled-x/);
+    // Sorting keeps it on top.
+    await sortBy(page, 'ID', 2);
+    expect((await column(page, 'ID'))[0]).toBe(id);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.reload();
+    await expect(rows(page).first()).toBeVisible();
+    await settled(page);
+    expect((await column(page, 'ID'))[0]).toBe(id);
+    await pageSize(page, 'All');
+    expect((await column(page, 'ID'))[0]).toBe(id);
+    await page.getByRole('button', { name: /^Unpin/ }).first().click();
+    await settled(page);
+    await expect(page.locator('clr-dg-row[data-dg-pinned]')).toHaveCount(0);
+  });
+
+  test('without vertical borders the lines between cells go, the header keeps its lines, and the columns stay in line', async ({
+    page,
+  }) => {
     const cell = rows(page).first().locator('.datagrid-scrolling-cells > clr-dg-cell').nth(1);
     const separator = page.locator('.datagrid-header clr-dg-column').nth(1).locator('.datagrid-column-separator');
     const lines = async () => ({
@@ -446,11 +639,13 @@ test.describe('feature switches', () => {
     await openFeatures(page);
     const shown = await lines();
     expect(shown.cell).not.toBe(transparent);
+    expect(shown.header).not.toBe(transparent);
     const before = await columnEdges(page);
 
     await feature(page, 'Vertical cell borders', false);
     await expect(grid(page)).toHaveClass(/dg-no-vertical-borders/);
-    expect(await lines()).toEqual({ cell: transparent, header: transparent });
+    // The header keeps its lines: they guide reordering and resizing.
+    expect(await lines()).toEqual({ cell: transparent, header: shown.header });
     // Transparent, not removed: nothing moves.
     const after = await columnEdges(page);
     expect(after).toEqual(before);

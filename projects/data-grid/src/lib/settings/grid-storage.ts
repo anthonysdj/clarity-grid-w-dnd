@@ -56,6 +56,8 @@ export interface SavedGridState {
   fontSize?: number;
   /** The app's own value saved with the grid (`[(extraState)]`). */
   extra?: unknown;
+  /** Ids (`trackBy`) of the rows the user pinned to the top (`pinnable`), in the order they were pinned. */
+  pinned?: (string | number)[];
   /**
    * What the toolbar filters picked, by filter: `<dg-filter-pills>` under `pills` (values by field),
    * `<dg-member-filter>` under `members` (member ids), `<dg-search>` under `search` (`{ keywords, text }`).
@@ -96,6 +98,9 @@ export function parseSavedState(raw: unknown): SavedGridState | null {
   if (isRecord(filters)) state.filters = filters;
   if (typeof fontSize === 'number' && Number.isFinite(fontSize)) state.fontSize = fontSize;
   if (raw['extra'] !== undefined) state.extra = raw['extra'];
+  if (Array.isArray(raw['pinned'])) {
+    state.pinned = (raw['pinned'] as unknown[]).filter(id => isString(id) || typeof id === 'number');
+  }
   // Each filter checks its own part when it reads it.
   if (isRecord(raw['toolbar'])) state.toolbar = raw['toolbar'];
   return state;

@@ -20,6 +20,19 @@ describe('ColumnList', () => {
     expect(ids(columns())).toEqual(['b', 'a', 'c', '__actions']);
   });
 
+  it('keeps the pin column first, and out of the managed columns', () => {
+    const pin = def('__pin');
+    const actions = def('__actions');
+    const [a, b] = [def('a'), def('b')];
+    const columns = signal([pin, a, b, actions]);
+    const list = new ColumnList(columns, () => actions, () => pin);
+    expect(ids(list.managed())).toEqual(['a', 'b']);
+    list.adoptOrder([a, pin, b, actions]);
+    expect(ids(columns())).toEqual(['__pin', 'a', 'b', '__actions']);
+    list.move(1, 0);
+    expect(ids(columns())).toEqual(['__pin', 'b', 'a', '__actions']);
+  });
+
   it("keeps the grid's own array when the order is already right", () => {
     const { list, columns, actions, a, b, c } = setUp();
     const fromGrid = [c, a, b, actions];

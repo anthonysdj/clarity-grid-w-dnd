@@ -201,8 +201,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - Feature toggles (user's request, 2026-12-12): `resizableColumns` (host `dg-no-resize` hides Clarity's
   `.datagrid-column-handle`) and `fontSizeControl` (hides the cog's slider), both default on; when off, that part
   (`widths` / `fontSize`) is neither restored nor saved (`usableSettings`, passed to `SavedSettings` as `usable`).
-  `verticalBorders` (default on; host `dg-no-vertical-borders`): lines between columns made transparent, not
-  removed (cell borders + Clarity's separator `::after` lines), so widths and row alignment don't change.
+  `verticalBorders` (default on; host `dg-no-vertical-borders`): lines between body cells made transparent, not
+  removed, so widths and row alignment don't change. The header always keeps its lines (user's choice: they
+  guide reordering and resizing).
   Column `filterable` (user's request, split from `sortable`): appfx shows the header filter whenever
   `sortAndFilterByField` is set, so `toDefinition` sets it only for both; sort alone = `sortComparator`
   (KEEP_ORDER; `sortRows` falls back to `column.field`), filter alone = `stringFilter`. `applySettings` restores
@@ -215,6 +216,48 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   it), so the column order panel reads the grid through `viewChild`.
   Type and Status pills are separate switches (`pillFilters` computed). FilterPills only filters by groups
   in `filters` now: a group taken out keeps its picks (back when re-added) but doesn't filter unseen.
+- Right-click row menu (user's request, 2026-12-12): `rowContextMenu` (default off, needs `rowActions`; demo
+  Features checkbox, on). `grid/row-menu.ts` (`RowMenu`, `<dg-row-menu>` inside `.dg-body`): the same entries
+  as the row's Actions menu in a CDK overlay anchored at the pointer (a `{x, y}` origin; flips at screen edges),
+  title + `aria-label` from `rowLabel`, row gets `dg-context-row` (hover colour + accent outline) while open.
+  Item lookup: `RowActionsCell` writes `rowItems` (WeakMap row element → item) after every render (rows are
+  reused). Keyboard: Menu key / Shift+F10 in a row (keydown handled; a contextmenu event within 500 ms after is
+  ignored), arrows/Home/End, Escape/Tab close and refocus the cell. Closes on any scroll (document, capture).
+  Browser menu kept for links, form fields, text selected in the row, Shift+right-click (Firefox's convention;
+  Ctrl would break Mac ctrl-click). appfx's own row `(contextmenu)` (`onContextMenu`) always prevents the browser
+  menu and, with `selection`, *replaces the selection* with the clicked row: with the menu on, the grid catches
+  row right-clicks in capture phase on the host (`catchRowMenuEvents`) and stops them; off, appfx is untouched.
+- Pinned rows (user's request, 2026-12-12; trigger picked from a list: a pin icon on the row, not a menu entry,
+  bulk action or a pin following the cursor): `pinnable` + `[(pinned)]` (ids, needs `trackBy`; dev error
+  without), `pinLabel`/`unpinLabel`. A normal first column (`PIN_ID`, 36px, `PinCell` in cells.ts), not
+  appfx's left pinning (our alignment fixes were never tried with its pinned container): `ColumnList` keeps it
+  first like actions last, out of `managed` (cog menu, saved order). Sticky left (user's bug: it scrolled
+  away sideways) at `--dg-row-controls-width`, measured by `fitPinColumn` (clarity-dom.ts) from Clarity's
+  sticky checkbox cells, header (`--dg-header-controls-width`) and rows apart, like Clarity (which sets its own
+  `--clr-datagrid-row-controls-width` only with appfx-pinned columns; the header is a `.datagrid-row-master`
+  too, so rows are found as `clr-dg-row .datagrid-row-master`); opaque backgrounds shared with the Actions cell rules. Header (`tagPinHeader`, `dg-pin-column`):
+  label visually hidden, a pin icon drawn by CSS (the header's own `::after`, absolutely centred: Clarity's
+  inner flex box isn't full width, user's report; masked with `--dg-pin-icon`, data URLs built from Clarity's
+  `pinIcon` in data-grid.ts; solid accent `--dg-pin-icon-solid` while host `dg-has-pins`). Scrolled sideways,
+  host `dg-scrolled-x` (`trackRowsScroll`, capture-phase scroll on `.datagrid` / `.datagrid-content-virtual`)
+  gives the pin column `--dg-pin-shadow` so cells slide under it instead of looking cut (user asked for
+  something better than the hard edge): appfx headers hold only text, and `cds-icon` is an
+  Angular component, so it can't be added through the DOM. Button opacity 0 until row hover/focus, solid accent when pinned, 0.5 on
+  touch. `PinCell` sets `data-dg-pinned` on its row; a doubled inset shadow (not a border: equal row heights)
+  marks the first unpinned row. `sortedItems` puts pinned rows first, each part in the sort (page 1 only;
+  filters still apply). Saved as `pinned` in the entry (`GridExtras.pinned`), dropped by `usableSettings`
+  when off; Reset all keeps them (not in `canReset`), Discard restores them. Demo: Features "Pin rows to the
+  top", off by default because the e2e tests read some cells by position.
+- Back to top (user's request, 2026-12-12): `scrollTopButton` (default on; demo Features checkbox) +
+  `scrollTopLabel`. A pill centred over the bottom of the rows (`.dg-scroll-top` in `.dg-body`), placed above
+  the footer and sideways scrollbar (measured when it appears), shown past 300px. `trackRowsScroll`
+  (clarity-dom.ts, capture-phase scroll on `.datagrid` / `.datagrid-content-virtual`) reports it and also sets
+  `dg-scrolled-x`. Smooth unless over 4000px or reduced motion; from the keyboard, focus goes to the first cell.
+- Cell focus outline (user's report: a blue box after clicking the pin): Clarity focuses a cell on every
+  mousedown in it and outlines `.datagrid-cell:focus`; the grid hides it while host `dg-pointer-focus` (set on
+  pointerdown, cleared on keydown: `trackPointerFocus`, clarity-dom.ts). Not `:not(:focus-visible)`: Chromium counts
+  Clarity's script focus after a click as visible (the e2e test caught it).
+  Pinning from the keyboard puts focus back on the pin button after the row moves (`PinCell.toggle`, `detail` 0).
 - Missing values (user's real data has tasks without a status, 2026-12-05): column `empty` (text, and a grey pill with
   `tag`; ContentCell `emptyView`; search finds the text) and pill group `empty` (`string | GridPillOption`: a new
   value = own pill, last; an existing value = those rows count as it). Demo: ~1 in 37 tasks has no status, both set
@@ -257,7 +300,10 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   (`BIG_TABLE`); Clarity filters the rows at once anyway.
 - **Pinning is left-only**, so the right column uses CSS sticky. This works because `.datagrid-table` is a flex item
   with `min-width: auto` (rows are as wide as their content). Sticky cells need explicit hover and selected backgrounds.
-- **Cell renderers** are created with `createComponent`, and `item`/`column` are assigned as plain properties (not signal
+- **Cell renderers** are created with `createComponent` inside appfx's `appfx-dg-cell-container`, so in CSS a
+  renderer is a *descendant* of `clr-dg-cell`, never a child: `clr-dg-cell:has(dg-pin-cell)`, not `:has(> …)`
+  (that never matched: the pin cells scrolled away while their header stuck, user's bug 2026-12-12). `item`/`column`
+  are assigned as plain properties (not signal
   inputs). `onChange()` only fires on later changes. Pass callbacks through `columnRendererConfig`.
 - **Widths:** Clarity measures the header's `scrollWidth` and sets an inline `width` on the header and cells but keeps
   `flex: 1 1 auto`, so columns shrink unless you add `flex-shrink: 0`. Header titles must be `nowrap`, or they get

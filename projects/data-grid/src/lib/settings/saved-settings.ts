@@ -6,6 +6,8 @@ export interface GridExtras {
   fontSize: number | null;
   extra: unknown;
   toolbar: Record<string, unknown>;
+  /** Ids of the rows pinned to the top. */
+  pinned: (string | number)[];
 }
 
 /**
@@ -113,11 +115,12 @@ export function settingsOf<T>(
   if (extras.fontSize !== null) state.fontSize = extras.fontSize;
   if (extras.extra !== undefined) state.extra = extras.extra;
   if (Object.keys(extras.toolbar).length) state.toolbar = extras.toolbar;
+  if (extras.pinned.length) state.pinned = extras.pinned;
   return state;
 }
 
-/** No font size, extra or toolbar picks: what an untouched grid has besides its columns. */
-export const NO_EXTRAS: GridExtras = { fontSize: null, extra: undefined, toolbar: {} };
+/** No font size, extra, toolbar picks or pins: what an untouched grid has besides its columns. */
+export const NO_EXTRAS: GridExtras = { fontSize: null, extra: undefined, toolbar: {}, pinned: [] };
 
 /**
  * Applies saved settings to fresh default definitions (changed in place) and returns them in the saved
