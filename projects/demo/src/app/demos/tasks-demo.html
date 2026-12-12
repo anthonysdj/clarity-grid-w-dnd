@@ -69,7 +69,7 @@
     <dg-data-grid
       ariaLabel="Tasks"
       class="grid"
-      [items]="tasks()"
+      [items]="shownTasks()"
       [columns]="columns()"
       trackBy="id"
       [storageKey]="isOn('savedSettings') ? 'tasks-grid' : undefined"

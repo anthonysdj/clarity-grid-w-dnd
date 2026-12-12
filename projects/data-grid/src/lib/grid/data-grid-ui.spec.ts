@@ -59,16 +59,10 @@ class Host {
     { id: 2, name: 'Ana', startYear: null },
     { id: 3, name: 'Cy', startYear: 2019 },
   ]);
-  readonly columns = signal<GridColumn<Person>[]>([
-    { field: 'name' },
-    { field: 'startYear' },
-    { field: 'id', label: 'No.' },
-  ]);
+  readonly columns = signal<GridColumn<Person>[]>([{ field: 'name' }, { field: 'startYear' }, { field: 'id', label: 'No.' }]);
   readonly saveMode = signal<'auto' | 'manual'>('auto');
   readonly rowActions = signal<GridRowAction<Person>[]>([]);
-  readonly rowColor = signal<((item: Person) => GridRowColor | false | undefined) | undefined>(
-    undefined,
-  );
+  readonly rowColor = signal<((item: Person) => GridRowColor | false | undefined) | undefined>(undefined);
   readonly rowLabel = (item: Person) => item.name;
   readonly rowContextMenu = signal(false);
   readonly pinnable = signal(false);
@@ -94,11 +88,11 @@ describe('DataGrid on screen', () => {
   async function setUp(set: (host: Host) => void = () => {}, settings?: SavedGridState) {
     data = new Map(settings ? [['people', JSON.stringify(settings)]] : []);
     const storage: DataGridStore = {
-      getItem: (key) => data.get(key) ?? null,
+      getItem: key => data.get(key) ?? null,
       setItem: (key, value) => {
         data.set(key, value);
       },
-      removeItem: (key) => {
+      removeItem: key => {
         data.delete(key);
       },
     };
@@ -115,16 +109,14 @@ describe('DataGrid on screen', () => {
   async function settle() {
     fixture.detectChanges();
     await fixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise(resolve => setTimeout(resolve, 20));
     fixture.detectChanges();
   }
 
   const clean = (e: Element) => e.textContent.replace(/\s+/g, ' ').trim();
   /** The button with this accessible name or text, in the grid or a menu. */
   const findButton = (name: string) =>
-    Array.from(document.querySelectorAll('button')).find(
-      (b) => (b.getAttribute('aria-label') ?? clean(b)) === name,
-    );
+    Array.from(document.querySelectorAll('button')).find(b => (b.getAttribute('aria-label') ?? clean(b)) === name);
   function button(name: string): HTMLButtonElement {
     const found = findButton(name);
     if (!found) throw new Error(`No button "${name}"`);
@@ -136,25 +128,18 @@ describe('DataGrid on screen', () => {
   }
 
   const saved = () => JSON.parse(data.get('people') ?? 'null') as SavedGridState | null;
-  const headers = () =>
-    Array.from(element.querySelectorAll('clr-dg-column .datagrid-column-title')).map(clean);
+  const headers = () => Array.from(element.querySelectorAll('clr-dg-column .datagrid-column-title')).map(clean);
   const sortBy = (index: number) =>
-    click(
-      element.querySelectorAll<HTMLElement>('clr-dg-column button.datagrid-column-title')[index],
-    );
+    click(element.querySelectorAll<HTMLElement>('clr-dg-column button.datagrid-column-title')[index]);
   const rowElements = () => Array.from(element.querySelectorAll<HTMLElement>('clr-dg-row'));
   /** The text of each row's first cell. */
-  const names = () => rowElements().map((row) => clean(row.querySelector('clr-dg-cell')!));
+  const names = () => rowElements().map(row => clean(row.querySelector('clr-dg-cell')!));
   const message = () => element.querySelector('.dg-empty-message');
 
   describe('cog menu', () => {
     const checkbox = (label: string) => {
-      const labels = Array.from(
-        document.querySelectorAll<HTMLLabelElement>('.dg-column-menu label'),
-      );
-      return document.getElementById(
-        labels.find((l) => clean(l) === label)!.htmlFor,
-      ) as HTMLInputElement;
+      const labels = Array.from(document.querySelectorAll<HTMLLabelElement>('.dg-column-menu label'));
+      return document.getElementById(labels.find(l => clean(l) === label)!.htmlFor) as HTMLInputElement;
     };
 
     it('hides and shows columns, but never the last one', async () => {
@@ -176,9 +161,7 @@ describe('DataGrid on screen', () => {
       const press = async (name: string, key: string) => {
         const handle = button(`Move ${name}, use the arrow keys`);
         handle.focus();
-        handle.dispatchEvent(
-          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
-        );
+        handle.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
         await settle();
       };
       await press('Name', 'ArrowDown');
@@ -194,10 +177,7 @@ describe('DataGrid on screen', () => {
       await setUp();
       await click('Grid settings');
       const slider = document.querySelector<HTMLInputElement>('input[type=range]')!;
-      const size = () =>
-        element
-          .querySelector<HTMLElement>('dg-data-grid')!
-          .style.getPropertyValue('--dg-font-size');
+      const size = () => element.querySelector<HTMLElement>('dg-data-grid')!.style.getPropertyValue('--dg-font-size');
       slider.value = '18';
       slider.dispatchEvent(new Event('input'));
       await settle();
@@ -212,14 +192,10 @@ describe('DataGrid on screen', () => {
     });
 
     it('without fontSizeControl, has no slider and neither restores nor saves a font size', async () => {
-      await setUp((h) => h.fontSizeControl.set(false), { version: 1, fontSize: 18 });
+      await setUp(h => h.fontSizeControl.set(false), { version: 1, fontSize: 18 });
       await click('Grid settings');
       expect(document.querySelector('input[type=range]')).toBeNull();
-      expect(
-        element
-          .querySelector<HTMLElement>('dg-data-grid')!
-          .style.getPropertyValue('--dg-font-size'),
-      ).toBe('');
+      expect(element.querySelector<HTMLElement>('dg-data-grid')!.style.getPropertyValue('--dg-font-size')).toBe('');
       await click(checkbox('Name'));
       expect(saved()?.hidden).toEqual(['name']);
       expect(saved()?.fontSize).toBeUndefined();
@@ -238,7 +214,7 @@ describe('DataGrid on screen', () => {
   });
 
   it('without resizableColumns, has no resize handles and neither restores nor saves widths', async () => {
-    await setUp((h) => h.resizable.set(false), { version: 1, widths: { name: '200px' } });
+    await setUp(h => h.resizable.set(false), { version: 1, widths: { name: '200px' } });
     const grid = element.querySelector('dg-data-grid')!;
     expect(grid.classList).toContain('dg-no-resize');
     expect(grid.querySelector<HTMLElement>('clr-dg-column')!.style.width).not.toBe('200px');
@@ -248,7 +224,7 @@ describe('DataGrid on screen', () => {
   });
 
   it('drops the lines between columns without verticalBorders, and brings them back', async () => {
-    await setUp((h) => h.verticalBorders.set(false));
+    await setUp(h => h.verticalBorders.set(false));
     const grid = element.querySelector('dg-data-grid')!;
     expect(grid.classList).toContain('dg-no-vertical-borders');
     host.verticalBorders.set(true);
@@ -258,12 +234,7 @@ describe('DataGrid on screen', () => {
 
   it('runs a row action on its row and reports it, by id or else label', async () => {
     const run = vi.fn();
-    await setUp((h) =>
-      h.rowActions.set([
-        { label: 'Edit', id: 'edit', run },
-        { label: 'Delete', separatorBefore: true },
-      ]),
-    );
+    await setUp(h => h.rowActions.set([{ label: 'Edit', id: 'edit', run }, { label: 'Delete', separatorBefore: true }]));
     await click('Actions for Ana');
     await click('Edit');
     expect(run).toHaveBeenCalledExactlyOnceWith(host.rows()[1]);
@@ -278,41 +249,22 @@ describe('DataGrid on screen', () => {
   describe('right-click menu', () => {
     const edit = vi.fn();
     const withMenu = (on = true) =>
-      setUp((h) => {
+      setUp(h => {
         h.rowContextMenu.set(on);
-        h.rowActions.set([
-          { label: 'Edit', id: 'edit', run: edit },
-          { label: 'Delete', separatorBefore: true },
-        ]);
+        h.rowActions.set([{ label: 'Edit', id: 'edit', run: edit }, { label: 'Delete', separatorBefore: true }]);
       });
-    const cellOf = (name: string) =>
-      rowElements()
-        .find((row) => clean(row.querySelector('clr-dg-cell')!) === name)!
-        .querySelector('clr-dg-cell')!;
+    const cellOf = (name: string) => rowElements().find(row => clean(row.querySelector('clr-dg-cell')!) === name)!.querySelector('clr-dg-cell')!;
     const rowMenu = () => document.querySelector<HTMLElement>('.dg-row-menu');
-    const menuEntries = () =>
-      Array.from(rowMenu()?.querySelectorAll('[role="menuitem"]') ?? []).map(clean);
-    const highlighted = () =>
-      rowElements()
-        .filter((row) => row.classList.contains('dg-context-row'))
-        .map((row) => clean(row.querySelector('clr-dg-cell')!));
+    const menuEntries = () => Array.from(rowMenu()?.querySelectorAll('[role="menuitem"]') ?? []).map(clean);
+    const highlighted = () => rowElements().filter(row => row.classList.contains('dg-context-row')).map(row => clean(row.querySelector('clr-dg-cell')!));
     async function rightClick(target: Element, init: MouseEventInit = {}) {
-      const event = new MouseEvent('contextmenu', {
-        bubbles: true,
-        cancelable: true,
-        button: 2,
-        clientX: 40,
-        clientY: 50,
-        ...init,
-      });
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 50, ...init });
       target.dispatchEvent(event);
       await settle();
       return event;
     }
     async function press(target: Element, key: string, init: KeyboardEventInit = {}) {
-      target.dispatchEvent(
-        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
-      );
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
       await settle();
     }
 
@@ -410,10 +362,9 @@ describe('DataGrid on screen', () => {
   describe('bulk actions', () => {
     it('run on the selected rows, and Clear selection deselects them', async () => {
       const run = vi.fn();
-      await setUp((h) => h.bulkActions.set([{ label: 'Archive', id: 'archive', run }]));
+      await setUp(h => h.bulkActions.set([{ label: 'Archive', id: 'archive', run }]));
       expect(button('Bulk actions').disabled).toBe(true);
-      for (const row of rowElements().slice(0, 2))
-        await click(row.querySelector<HTMLElement>('input[type=checkbox]')!);
+      for (const row of rowElements().slice(0, 2)) await click(row.querySelector<HTMLElement>('input[type=checkbox]')!);
       const picked = host.rows().slice(0, 2);
       expect(host.selected()).toEqual(picked);
       await click('Bulk actions, 2 selected');
@@ -428,10 +379,8 @@ describe('DataGrid on screen', () => {
 
     it("don't run while disabled for these rows", async () => {
       const run = vi.fn();
-      await setUp((h) => {
-        h.bulkActions.set([
-          { label: 'Mark as read', run, disabled: (items) => items.every((i) => !i.isNew) },
-        ]);
+      await setUp(h => {
+        h.bulkActions.set([{ label: 'Mark as read', run, disabled: items => items.every(i => !i.isNew) }]);
         h.selected.set([h.rows()[1]]);
       });
       await click('Bulk actions, 1 selected');
@@ -452,12 +401,7 @@ describe('DataGrid on screen', () => {
 
   it('sorts and filters each column only where allowed, and ignores a saved sort or filter it no longer has', async () => {
     await setUp(
-      (h) =>
-        h.columns.set([
-          { field: 'name', sortable: false },
-          { field: 'startYear', filterable: false },
-          { field: 'id' },
-        ]),
+      h => h.columns.set([{ field: 'name', sortable: false }, { field: 'startYear', filterable: false }, { field: 'id' }]),
       { version: 1, sort: { column: 'name', order: -1 }, filters: { startYear: '2019' } },
     );
     const header = (i: number) => element.querySelectorAll('clr-dg-column')[i];
@@ -490,11 +434,7 @@ describe('DataGrid on screen', () => {
   });
 
   it('says so when no row matches, with a way out', async () => {
-    await setUp(undefined, {
-      version: 1,
-      order: ['name', 'startYear', 'id'],
-      filters: { name: 'zzz' },
-    });
+    await setUp(undefined, { version: 1, order: ['name', 'startYear', 'id'], filters: { name: 'zzz' } });
     expect(clean(message()!)).toContain('No rows match these filters.');
     await click(message()!.querySelector('button')!);
     expect(message()).toBeNull();
@@ -502,7 +442,7 @@ describe('DataGrid on screen', () => {
   });
 
   it('says so when there are no rows, but not while they load', async () => {
-    await setUp((h) => {
+    await setUp(h => {
       h.rows.set([]);
       h.loading.set(true);
     });
@@ -545,7 +485,7 @@ describe('DataGrid on screen', () => {
     });
 
     it('can be turned off', async () => {
-      await setUp((h) => h.scrollTopButton.set(false));
+      await setUp(h => h.scrollTopButton.set(false));
       await scrollRows(500);
       expect(findButton('Back to top')).toBeUndefined();
     });
@@ -553,15 +493,14 @@ describe('DataGrid on screen', () => {
 
   describe('pinned rows', () => {
     /** The text of each row's name cell (the second: the pin column comes first). */
-    const pinnedNames = () =>
-      rowElements().map((row) => clean(row.querySelectorAll('clr-dg-cell')[1]));
+    const pinnedNames = () => rowElements().map(row => clean(row.querySelectorAll('clr-dg-cell')[1]));
     const pinnedRows = () =>
       rowElements()
-        .filter((row) => row.hasAttribute('data-dg-pinned'))
-        .map((row) => clean(row.querySelectorAll('clr-dg-cell')[1]));
+        .filter(row => row.hasAttribute('data-dg-pinned'))
+        .map(row => clean(row.querySelectorAll('clr-dg-cell')[1]));
 
     it('pins rows to the top in the sort, saves them by id, and unpins', async () => {
-      await setUp((h) => h.pinnable.set(true));
+      await setUp(h => h.pinnable.set(true));
       expect(pinnedNames()).toEqual(['Ben', 'Ana', 'Cy']);
       await click('Pin to top: Cy');
       // From the keyboard (a click without a pointer), the focus follows the button to the row's new place.
@@ -588,7 +527,7 @@ describe('DataGrid on screen', () => {
     });
 
     it('come back from the saved settings, stay through Reset to defaults, and leave the cog menu alone', async () => {
-      await setUp((h) => h.pinnable.set(true), { version: 1, pinned: [3] });
+      await setUp(h => h.pinnable.set(true), { version: 1, pinned: [3] });
       expect(pinnedNames()).toEqual(['Cy', 'Ben', 'Ana']);
       await sortBy(0);
       expect(pinnedNames()).toEqual(['Cy', 'Ana', 'Ben']);
@@ -610,20 +549,64 @@ describe('DataGrid on screen', () => {
     });
   });
 
-  it("lets Tab reach each row's checkbox, then its pin and Actions button", async () => {
-    await setUp((h) => {
-      h.pinnable.set(true);
-      h.rowActions.set([{ label: 'Edit' }]);
+  describe('keyboard (WAI-ARIA grid pattern)', () => {
+    const press = (target: Element, key: string, init: KeyboardEventInit = {}) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+    const header = (label: string) =>
+      Array.from(element.querySelectorAll<HTMLElement>('[role="columnheader"]')).find(h => clean(h).startsWith(label))!;
+
+    it('is one Tab stop: no control in a cell or a header is a Tab stop of its own', async () => {
+      await setUp(h => {
+        h.pinnable.set(true);
+        h.rowActions.set([{ label: 'Edit' }]);
+      });
+      const controls = Array.from(
+        element.querySelectorAll<HTMLElement>(':is([role="gridcell"], [role="columnheader"]) :is(a[href], button, input)'),
+      );
+      expect(controls.length).toBeGreaterThan(0);
+      expect(controls.filter(control => control.tabIndex !== -1).map(control => control.className)).toEqual([]);
+      // Nor the rows' scroll box: Chrome makes one with nothing tabbable inside a Tab stop of its own.
+      expect(element.querySelector('.datagrid')?.getAttribute('tabindex')).toBe('-1');
     });
-    // In DOM order, as Tab goes (Clarity makes its checkboxes tabindex -1; the grid puts them back).
-    const stops = Array.from(
-      rowElements()[0].querySelectorAll<HTMLElement>('input, button, a[href]'),
-    ).filter((control) => control.tabIndex >= 0);
-    expect(
-      stops.map((control) =>
-        control instanceof HTMLInputElement ? control.type : control.className.split(' ')[0],
-      ),
-    ).toEqual(['checkbox', 'dg-pin-button', 'btn']);
+
+    it('puts the focus on the control of a one-control cell', async () => {
+      await setUp();
+      const select = rowElements()[0].querySelector<HTMLElement>('.datagrid-select')!;
+      select.focus();
+      expect(document.activeElement).toBe(select.querySelector('input'));
+    });
+
+    it('goes into a cell with several controls with Enter, moves with the arrows, and comes out with Escape', async () => {
+      await setUp();
+      const name = header('Name');
+      name.focus();
+      expect(document.activeElement).toBe(name);
+      press(name, 'Enter');
+      const sort = name.querySelector('button.datagrid-column-title');
+      expect(document.activeElement).toBe(sort);
+      press(sort!, 'ArrowRight');
+      expect(document.activeElement).not.toBe(sort);
+      expect(name.contains(document.activeElement)).toBe(true);
+      press(document.activeElement!, 'Escape');
+      expect(document.activeElement).toBe(name);
+    });
+
+    it('selects a row with Shift+Space, and tells screen readers which rows are selected', async () => {
+      await setUp();
+      const ariaRow = (index: number) => rowElements()[index].querySelector(':scope > [role="row"]')!;
+      expect(ariaRow(0).getAttribute('aria-selected')).toBe('false');
+      press(rowElements()[0].querySelector('clr-dg-cell')!, ' ', { shiftKey: true });
+      await settle();
+      expect(host.selected().map(p => p.name)).toEqual(['Ben']);
+      expect(ariaRow(0).getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('gives the rows their place in the whole list, header row first', async () => {
+      await setUp();
+      expect(element.querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('4');
+      const indexes = rowElements().map(row => row.querySelector(':scope > [role="row"]')?.getAttribute('aria-rowindex'));
+      expect(indexes).toEqual(['2', '3', '4']);
+    });
   });
 
   describe('for screen readers', () => {
@@ -631,7 +614,7 @@ describe('DataGrid on screen', () => {
     async function setUpAnnouncer(set?: (host: Host) => void, settings?: SavedGridState) {
       await setUp(set, settings);
       messages = [];
-      vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockImplementation((message) => {
+      vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockImplementation(message => {
         messages.push(message as string);
         return Promise.resolve();
       });
@@ -644,7 +627,7 @@ describe('DataGrid on screen', () => {
     });
 
     it('says when a row is pinned or unpinned', async () => {
-      await setUpAnnouncer((h) => h.pinnable.set(true));
+      await setUpAnnouncer(h => h.pinnable.set(true));
       await click('Pin to top: Cy');
       await click('Pin to top: Cy');
       expect(said()).toEqual(['Cy pinned to the top', 'Cy unpinned']);
@@ -661,11 +644,7 @@ describe('DataGrid on screen', () => {
     });
 
     it('says when no row matches, but not what shows on opening', async () => {
-      await setUpAnnouncer(undefined, {
-        version: 1,
-        order: ['name', 'startYear', 'id'],
-        filters: { name: 'zzz' },
-      });
+      await setUpAnnouncer(undefined, { version: 1, order: ['name', 'startYear', 'id'], filters: { name: 'zzz' } });
       expect(said()).toEqual([]);
       await click(message()!.querySelector('button')!);
       host.rows.set([]);
@@ -673,8 +652,25 @@ describe('DataGrid on screen', () => {
       expect(said()).toEqual(['Nothing to show yet.']);
     });
 
+    it('names each row checkbox after its row, also with the pin column first', async () => {
+      await setUp(h => h.pinnable.set(true));
+      const names = rowElements().map(row => row.querySelector('.datagrid-select input')?.getAttribute('aria-label'));
+      expect(names).toEqual(['Select Ben', 'Select Ana', 'Select Cy']);
+    });
+
+    it('says when loading starts and ends, and how many rows are selected', async () => {
+      await setUpAnnouncer();
+      host.loading.set(true);
+      await settle();
+      host.loading.set(false);
+      await settle();
+      const box = (index: number) => rowElements()[index].querySelector<HTMLElement>('input[type=checkbox]')!;
+      for (const index of [0, 1, 0, 1]) await click(box(index));
+      expect(said()).toEqual(['Loading', 'Loaded', '1 selected', '2 selected', '1 selected', 'No rows selected']);
+    });
+
     it('says when there are unsaved changes, and when they are saved', async () => {
-      await setUpAnnouncer((h) => h.saveMode.set('manual'));
+      await setUpAnnouncer(h => h.saveMode.set('manual'));
       await sortBy(0);
       expect(said()).toEqual(['Unsaved changes']);
       await click('Save');
@@ -683,7 +679,7 @@ describe('DataGrid on screen', () => {
   });
 
   it('in manual mode, offers Save and Discard only once something changed', async () => {
-    await setUp((h) => h.saveMode.set('manual'));
+    await setUp(h => h.saveMode.set('manual'));
     expect(button('Saved').disabled).toBe(true);
     expect(findButton('Discard')).toBeUndefined();
     await sortBy(0);
@@ -696,10 +692,9 @@ describe('DataGrid on screen', () => {
   });
 
   it('tints rows by their data, following changed rows and a hidden first column', async () => {
-    await setUp((h) => h.rowColor.set((person) => person.isNew && 'blue'));
-    const colors = () => rowElements().map((row) => row.getAttribute('data-dg-row-color'));
-    const onlyNew = (id: number) =>
-      host.rows.update((rows) => rows.map((row) => ({ ...row, isNew: row.id === id })));
+    await setUp(h => h.rowColor.set(person => person.isNew && 'blue'));
+    const colors = () => rowElements().map(row => row.getAttribute('data-dg-row-color'));
+    const onlyNew = (id: number) => host.rows.update(rows => rows.map(row => ({ ...row, isNew: row.id === id })));
     expect(colors()).toEqual(['blue', null, null]);
     onlyNew(3);
     await settle();
@@ -714,14 +709,9 @@ describe('DataGrid on screen', () => {
   });
 
   it('shows cell content: links, labelled icons, pills and extra lines', async () => {
-    await setUp((h) =>
+    await setUp(h =>
       h.columns.set([
-        {
-          field: 'name',
-          link: () => 'https://example.com/',
-          icon: { shape: 'user', label: 'Person' },
-          subtext: () => 'Editor',
-        },
+        { field: 'name', link: () => 'https://example.com/', icon: { shape: 'user', label: 'Person' }, subtext: () => 'Editor' },
         { field: 'startYear', tag: () => 'green', empty: 'Unknown' },
       ]),
     );
@@ -730,18 +720,14 @@ describe('DataGrid on screen', () => {
     expect(link.textContent).toBe('Ben');
     // A new tab can't reach back into the app.
     expect([link.target, link.rel]).toEqual(['_blank', 'noopener noreferrer']);
-    expect(first.querySelector('.content-cell-icon [role=img]')!.getAttribute('aria-label')).toBe(
-      'Person',
-    );
+    expect(first.querySelector('.content-cell-icon [role=img]')!.getAttribute('aria-label')).toBe('Person');
     expect(clean(first.querySelector('.content-cell-subtext')!)).toBe('Editor');
     expect(clean(first.querySelector('.content-cell-tag')!)).toBe('2020');
     expect(clean(second.querySelector('.content-cell-tag')!)).toBe('Unknown');
   });
 
   it('gives a short header its full label for screen readers and in the cog menu', async () => {
-    await setUp((h) =>
-      h.columns.set([{ field: 'startYear', label: 'Employment start year', shortLabel: 'Start…' }]),
-    );
+    await setUp(h => h.columns.set([{ field: 'startYear', label: 'Employment start year', shortLabel: 'Start…' }]));
     expect(headers()).toEqual(['Start…']);
     const title = element.querySelector('clr-dg-column .datagrid-column-title')!;
     expect(title.getAttribute('aria-label')).toBe('Employment start year');

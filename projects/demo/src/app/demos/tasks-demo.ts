@@ -49,6 +49,8 @@ const FEATURES = [
   { key: 'refreshButton', label: 'Refresh button', group: 'Grid' },
   { key: 'savedSettings', label: 'Saved settings', group: 'Grid' },
   { key: 'manualSave', label: 'Manual save (Save / Discard)', group: 'Grid', needs: 'savedSettings' },
+  // Off: no rows at all, to see the grid's empty state ("Nothing to show yet.").
+  { key: 'data', label: 'Data (off: no rows)', group: 'Rows' },
   { key: 'rowActions', label: 'Row actions', group: 'Rows' },
   { key: 'compactRowActions', label: 'Compact row actions (⋯)', group: 'Rows', needs: 'rowActions' },
   { key: 'rowContextMenu', label: 'Right-click row menu', group: 'Rows', needs: 'rowActions' },
@@ -98,8 +100,9 @@ const updated = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyl
 
 const COLUMNS: GridColumn<Task>[] = [
   { field: 'key', label: 'ID', width: '100px' },
-  // Icon, plus a second line with the subject and estimate.
-  { field: 'title', icon: tasksIcon, subtext: (_, t) => `${t.subject} · ${t.estimate} h` },
+  // Icon, plus a second line with the subject and estimate. Unread tasks say so there in words: their green
+  // tint alone would tell only by colour (WCAG 1.4.1).
+  { field: 'title', icon: tasksIcon, subtext: (_, t) => `${t.isRead ? '' : 'Unread · '}${t.subject} · ${t.estimate} h` },
   { field: 'type', tag: type => TYPE_COLORS[type] },
   // The same text in the cell for tasks with no status: a grey pill.
   { field: 'status', tag: status => STATUS_COLORS[status], empty: 'No status' },
@@ -135,6 +138,8 @@ const COLUMNS: GridColumn<Task>[] = [
 })
 export class TasksDemo {
   protected readonly tasks = signal(generateTasks(1000));
+  /** The grid's rows: none while the Data feature is off. */
+  protected readonly shownTasks = computed(() => (this.isOn('data') ? this.tasks() : []));
   protected readonly selected = signal<Task[]>([]);
   protected readonly loading = signal(false);
 

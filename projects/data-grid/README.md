@@ -454,12 +454,20 @@ backgrounds (white, hover, selected, tints); the default light value is `#1a60d0
 
 ## Accessibility
 
-- Name each grid with `ariaLabel`, and each row with `rowLabel` (the Actions, pin and right-click menus use it).
-- Screen readers hear the changes the eye sees: a row pinned or unpinned, a column moved with the arrow keys
-  in the cog menu, "no rows match", "Unsaved changes" and "Settings saved" (through the CDK `LiveAnnouncer`).
+- Name each grid with `ariaLabel`, and each row with `rowLabel` (the Actions, pin and right-click menus and the
+  selection checkbox use it: "Select Ana Santos"; without it, the checkbox takes the first column's value).
+- Screen readers hear the changes the eye sees: loading and loaded, the rows a new page shows ("Rows 11 to 20
+  of 247"), how many rows are selected, a row pinned or unpinned, a column moved with the arrow keys in the
+  cog menu, "no rows match", "Unsaved changes" and "Settings saved" (through the CDK `LiveAnnouncer`).
+- `rowColor` is colour only: if a tint means something (unread), show it in words or an icon too (WCAG 1.4.1).
   What your own actions do (a row deleted), say with `LiveAnnouncer` in your handler.
-- Everything works from the keyboard. <kbd>Tab</kbd> goes along each row: its checkbox, pin, links and
-  Actions button, then the next row; the arrow keys move between cells (text cells included). Also column widths with the arrow keys on a
+- The keyboard follows the [WAI-ARIA grid pattern](https://www.w3.org/WAI/ARIA/apg/patterns/grid/): the grid is
+  one <kbd>Tab</kbd> stop, and comes back to the cell you left. Inside, the arrow keys move between cells
+  (<kbd>Home</kbd>/<kbd>End</kbd>: the row's ends; <kbd>Ctrl</kbd>+<kbd>Home</kbd>/<kbd>End</kbd>: the grid's;
+  <kbd>Page Up</kbd>/<kbd>Down</kbd>). A cell with one control (checkbox, pin, link, Actions) focuses it; a cell
+  with several (a list of links, a header's sort, filter and resize) takes <kbd>Enter</kbd> or <kbd>F2</kbd> to go
+  in, the arrows or <kbd>Tab</kbd> to move, <kbd>Escape</kbd> to come out. <kbd>Shift</kbd>+<kbd>Space</kbd> selects
+  the row. Also column widths with the arrow keys on a
   header's resize handle, the right-click menu with the Menu key or <kbd>Shift</kbd>+<kbd>F10</kbd>, the search's
   calendar with <kbd>Alt</kbd>+<kbd>↓</kbd>.
 

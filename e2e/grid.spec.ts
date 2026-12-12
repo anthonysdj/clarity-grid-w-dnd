@@ -15,11 +15,9 @@ const rows = (page: Page) => page.locator('.datagrid-rows clr-dg-row:not(.datagr
 /** Header labels, left to right (the first line of each header: the rest is Clarity's screen-reader hint). */
 async function headerLabels(page: Page): Promise<string[]> {
   const texts = await page
-    .locator(
-      '.datagrid-header .datagrid-row-scrollable > clr-dg-column:not(.cdk-drag-preview, .cdk-drag-placeholder)',
-    )
+    .locator('.datagrid-header .datagrid-row-scrollable > clr-dg-column:not(.cdk-drag-preview, .cdk-drag-placeholder)')
     .allInnerTexts();
-  return texts.map((t) => t.split('\n')[0].trim());
+  return texts.map(t => t.split('\n')[0].trim());
 }
 
 /** The text of one column in the drawn rows, top to bottom (first line of each cell). */
@@ -28,9 +26,8 @@ async function column(page: Page, label: string): Promise<string[]> {
   expect(index, `column ${label}`).toBeGreaterThanOrEqual(0);
   return rows(page).evaluateAll(
     (list, i) =>
-      list.map((row) => {
-        const cell = row.querySelectorAll(':scope .datagrid-scrolling-cells > clr-dg-cell')[i] as
-          HTMLElement | undefined;
+      list.map(row => {
+        const cell = row.querySelectorAll(':scope .datagrid-scrolling-cells > clr-dg-cell')[i] as HTMLElement | undefined;
         return (cell?.innerText ?? '').split('\n')[0].trim();
       }),
     index,
@@ -66,11 +63,9 @@ async function lastPage(page: Page): Promise<void> {
 async function scrollToBottom(page: Page): Promise<void> {
   const box = page.locator('.datagrid-content-virtual');
   await expect(async () => {
-    await box.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await box.evaluate(el => (el.scrollTop = el.scrollHeight));
     await settled(page);
-    expect(
-      await box.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop),
-    ).toBeLessThan(1);
+    expect(await box.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(1);
   }).toPass();
 }
 
@@ -97,9 +92,7 @@ test.beforeEach(async ({ page, request }) => {
 });
 
 test.describe('sorting', () => {
-  test('sorts every row, not just the page: page 1 has the smallest, the last page the largest', async ({
-    page,
-  }) => {
+  test('sorts every row, not just the page: page 1 has the smallest, the last page the largest', async ({ page }) => {
     await sortBy(page, 'Est. (h)');
     const first = numbers(await column(page, 'Est. (h)'));
     expect(ascending(first)).toBe(true);
@@ -157,24 +150,19 @@ test.describe('All (virtual scrolling)', () => {
     expect(ascending(numbers(await column(page, 'Est. (h)')))).toBe(true);
   });
 
-  test('draws only the rows on screen, all equally tall, without gaps or overlap', async ({
-    page,
-  }) => {
+  test('draws only the rows on screen, all equally tall, without gaps or overlap', async ({ page }) => {
     await pageSize(page, 'All');
     expect(await rows(page).count()).toBeLessThan(200);
     for (const where of ['top', 'bottom']) {
       if (where === 'bottom') await scrollToBottom(page);
-      const boxes = await rows(page).evaluateAll((list) =>
-        list.map((r) => r.getBoundingClientRect()).map((b) => ({ top: b.top, height: b.height })),
+      const boxes = await rows(page).evaluateAll(list =>
+        list.map(r => r.getBoundingClientRect()).map(b => ({ top: b.top, height: b.height })),
       );
       // Every row but the first has a 1px top border: they're 1px taller, and all alike.
-      const heights = new Set(boxes.slice(1).map((b) => Math.round(b.height)));
+      const heights = new Set(boxes.slice(1).map(b => Math.round(b.height)));
       expect(heights.size, `${where}: row heights ${[...heights].join(', ')}`).toBe(1);
       for (let i = 1; i < boxes.length; i++) {
-        expect(
-          Math.abs(boxes[i].top - (boxes[i - 1].top + boxes[i - 1].height)),
-          `${where}: row ${i}`,
-        ).toBeLessThan(2);
+        expect(Math.abs(boxes[i].top - (boxes[i - 1].top + boxes[i - 1].height)), `${where}: row ${i}`).toBeLessThan(2);
       }
     }
   });
@@ -188,21 +176,13 @@ test.describe('All (virtual scrolling)', () => {
     if (lines > 1) await expect(labels.locator('.content-cell-link').nth(lines - 1)).toBeVisible();
   });
 
-  test('the scroll area fits every row, and the last one is fully visible at the bottom', async ({
-    page,
-  }) => {
+  test('the scroll area fits every row, and the last one is fully visible at the bottom', async ({ page }) => {
     await pageSize(page, 'All');
-    const rowHeight = await rows(page)
-      .nth(1)
-      .evaluate((r) => r.getBoundingClientRect().height);
-    const spacer = await page
-      .locator('.datagrid-content-virtual-spacer')
-      .evaluate((s) => s.getBoundingClientRect().height);
+    const rowHeight = await rows(page).nth(1).evaluate(r => r.getBoundingClientRect().height);
+    const spacer = await page.locator('.datagrid-content-virtual-spacer').evaluate(s => s.getBoundingClientRect().height);
     expect(spacer).toBeGreaterThanOrEqual(1000 * Math.round(rowHeight) - 1);
     await scrollToBottom(page);
-    await expect(
-      rows(page).last().locator('.datagrid-scrolling-cells > clr-dg-cell').first(),
-    ).toBeVisible();
+    await expect(rows(page).last().locator('.datagrid-scrolling-cells > clr-dg-cell').first()).toBeVisible();
     const box = await page.locator('.datagrid-content-virtual').boundingBox();
     const last = await rows(page).last().boundingBox();
     expect(last!.y + last!.height).toBeLessThanOrEqual(box!.y + box!.height + 1);
@@ -210,9 +190,7 @@ test.describe('All (virtual scrolling)', () => {
 
   test('the Actions header sits over its cells', async ({ page }) => {
     await pageSize(page, 'All');
-    const header = await page
-      .locator('.datagrid-header clr-dg-column.dg-actions-column')
-      .boundingBox();
+    const header = await page.locator('.datagrid-header clr-dg-column.dg-actions-column').boundingBox();
     const cell = await rows(page).first().locator('clr-dg-cell:has(dg-row-actions)').boundingBox();
     expect(Math.abs(header!.x - cell!.x)).toBeLessThan(2);
     expect(Math.abs(header!.width - cell!.width)).toBeLessThan(2);
@@ -222,23 +200,18 @@ test.describe('All (virtual scrolling)', () => {
     await pageSize(page, 'All');
     const headers = await page
       .locator('.datagrid-header .datagrid-row-scrollable > clr-dg-column')
-      .evaluateAll((list) => list.map((h) => Math.round(h.getBoundingClientRect().left)));
+      .evaluateAll(list => list.map(h => Math.round(h.getBoundingClientRect().left)));
     const cells = await rows(page)
       .first()
       .locator('.datagrid-scrolling-cells > clr-dg-cell')
-      .evaluateAll((list) => list.map((c) => Math.round(c.getBoundingClientRect().left)));
+      .evaluateAll(list => list.map(c => Math.round(c.getBoundingClientRect().left)));
     expect(cells).toHaveLength(headers.length);
     cells.forEach((left, i) => expect(Math.abs(left - headers[i]), `column ${i}`).toBeLessThan(2));
   });
 
-  test('resizing a column shows the dotted line over the rows, and hides it after', async ({
-    page,
-  }) => {
+  test('resizing a column shows the dotted line over the rows, and hides it after', async ({ page }) => {
     await pageSize(page, 'All');
-    const handle = page
-      .locator('.datagrid-header clr-dg-column')
-      .nth(2)
-      .locator('.datagrid-column-handle');
+    const handle = page.locator('.datagrid-header clr-dg-column').nth(2).locator('.datagrid-column-handle');
     const at = (await handle.boundingBox())!;
     await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
     await page.mouse.down();
@@ -277,9 +250,7 @@ async function dragSecondHeader(page: Page): Promise<void> {
   await page.mouse.move(to.x + to.width - 10, y, { steps: 10 });
   await expect(page.locator('.datagrid-header .cdk-drag-placeholder')).toHaveCount(1);
   await page.mouse.up();
-  await expect(
-    page.locator('.cdk-drag-preview, .cdk-drag-placeholder, body > clr-dg-column'),
-  ).toHaveCount(0);
+  await expect(page.locator('.cdk-drag-preview, .cdk-drag-placeholder, body > clr-dg-column')).toHaveCount(0);
   await settled(page);
   const after = await headerLabels(page);
   expect(after).not.toEqual(before);
@@ -290,8 +261,8 @@ test.describe('dragging headers after a switch between All and pages', () => {
   let errors: string[];
   test.beforeEach(({ page }) => {
     errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    page.on('console', (message) => {
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
       if (message.type() === 'error') errors.push(message.text());
     });
   });
@@ -332,9 +303,7 @@ test.describe('filters', () => {
     });
   }
 
-  test('picking a team member shows their rows, and removing the chip brings the rest back', async ({
-    page,
-  }) => {
+  test('picking a team member shows their rows, and removing the chip brings the rest back', async ({ page }) => {
     await page.getByRole('button', { name: 'Team member', exact: true }).click();
     const list = page.getByRole('dialog', { name: 'Team member' });
     await list.getByRole('searchbox').fill('Gabriel Kim');
@@ -347,9 +316,7 @@ test.describe('filters', () => {
     await expect(total(page)).toHaveText('Showing 1000 of 1000');
   });
 
-  test('a click on the search icon or a keyword goes to the input, and keeps the keywords', async ({
-    page,
-  }) => {
+  test('a click on the search icon or a keyword goes to the input, and keeps the keywords', async ({ page }) => {
     const input = page.getByRole('searchbox', { name: 'Search rows' });
     const keywords = page.locator('.dg-search-keyword');
     for (const word of ['task', 'a']) {
@@ -372,7 +339,7 @@ test.describe('filters', () => {
     // Every row shown mentions him: as author, or among the people assigned (a cell lists them one a line).
     const texts = await rows(page).allInnerTexts();
     expect(texts.length).toBeGreaterThan(0);
-    expect(texts.every((t) => t.includes('Gabriel Kim'))).toBe(true);
+    expect(texts.every(t => t.includes('Gabriel Kim'))).toBe(true);
   });
 });
 
@@ -380,12 +347,9 @@ test.describe('right-click menu', () => {
   const menu = (page: Page) => page.locator('.dg-row-menu');
   const highlighted = (page: Page) => page.locator('clr-dg-row.dg-context-row');
   /** The row's ID cell: where the tests right-click. */
-  const idCell = (page: Page, index: number) =>
-    rows(page).nth(index).locator('.datagrid-scrolling-cells > clr-dg-cell').first();
+  const idCell = (page: Page, index: number) => rows(page).nth(index).locator('.datagrid-scrolling-cells > clr-dg-cell').first();
 
-  test("opens at the pointer with the row's actions, and Delete removes that row", async ({
-    page,
-  }) => {
+  test("opens at the pointer with the row's actions, and Delete removes that row", async ({ page }) => {
     const cell = idCell(page, 2);
     const id = (await cell.innerText()).trim();
     const box = (await cell.boundingBox())!;
@@ -424,7 +388,7 @@ test.describe('right-click menu', () => {
 
   test('the keyboard opens it, moves through it and closes it', async ({ page }) => {
     const cell = idCell(page, 0);
-    await cell.evaluate((el) => {
+    await cell.evaluate(el => {
       (el as HTMLElement).tabIndex = -1;
       (el as HTMLElement).focus();
     });
@@ -440,39 +404,30 @@ test.describe('right-click menu', () => {
   test('in All, finds the right row after scrolling, and scrolling closes it', async ({ page }) => {
     await pageSize(page, 'All');
     const box = page.locator('.datagrid-content-virtual');
-    await box.evaluate((el) => (el.scrollTop = el.scrollHeight / 2));
+    await box.evaluate(el => (el.scrollTop = el.scrollHeight / 2));
     await settled(page);
     const cell = idCell(page, 3);
     const id = (await cell.innerText()).trim();
     await cell.click({ button: 'right' });
     await expect(menu(page)).toBeVisible();
     expect(await menu(page).getAttribute('aria-label')).toContain(`Actions for ${id} `);
-    await box.evaluate((el) => (el.scrollTop += 100));
+    await box.evaluate(el => (el.scrollTop += 100));
     await expect(menu(page)).toBeHidden();
     await expect(highlighted(page)).toHaveCount(0);
   });
 
-  test("Shift+right-click and links keep the browser's menu, and the selection stays", async ({
-    page,
-  }) => {
+  test("Shift+right-click and links keep the browser's menu, and the selection stays", async ({ page }) => {
     await rows(page).nth(0).locator('input[type=checkbox]').check({ force: true });
     const selectedRows = page.locator('clr-dg-row.datagrid-selected');
     await expect(selectedRows).toHaveCount(1);
     const prevented = (target: ReturnType<typeof idCell>, shiftKey: boolean) =>
       target.evaluate((el, shift) => {
-        const event = new MouseEvent('contextmenu', {
-          bubbles: true,
-          cancelable: true,
-          button: 2,
-          shiftKey: shift,
-        });
+        const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, shiftKey: shift });
         el.dispatchEvent(event);
         return event.defaultPrevented;
       }, shiftKey);
     expect(await prevented(idCell(page, 1), true)).toBe(false);
-    expect(await prevented(rows(page).nth(1).locator('a[href^="mailto:"]').first(), false)).toBe(
-      false,
-    );
+    expect(await prevented(rows(page).nth(1).locator('a[href^="mailto:"]').first(), false)).toBe(false);
     await expect(menu(page)).toBeHidden();
     expect(await prevented(idCell(page, 1), false)).toBe(true);
     await expect(menu(page)).toBeVisible();
@@ -480,22 +435,20 @@ test.describe('right-click menu', () => {
   });
 });
 
-test('Back to top appears once scrolled down and brings the first row back, in pages and in All', async ({
-  page,
-}) => {
+test('Back to top appears once scrolled down and brings the first row back, in pages and in All', async ({ page }) => {
   const backToTop = page.getByRole('button', { name: 'Back to top' });
   for (const size of ['100', 'All']) {
     await pageSize(page, size);
     await expect(backToTop).toBeHidden();
     const box = page.locator(size === 'All' ? '.datagrid-content-virtual' : '.datagrid');
-    await box.evaluate((el) => (el.scrollTop = 1500));
+    await box.evaluate(el => (el.scrollTop = 1500));
     await expect(backToTop).toBeVisible();
     // Above the footer.
     const button = (await backToTop.boundingBox())!;
     const footer = (await page.locator('.datagrid-footer').boundingBox())!;
     expect(button.y + button.height).toBeLessThan(footer.y);
     await backToTop.click();
-    await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBe(0);
+    await expect.poll(() => box.evaluate(el => el.scrollTop)).toBe(0);
     await expect(backToTop).toBeHidden();
   }
 });
@@ -504,29 +457,31 @@ test('Back to top leaves room under the last row, so it never covers it', async 
   await pageSize(page, '100');
   const box = page.locator('.datagrid');
   const backToTop = page.getByRole('button', { name: 'Back to top' });
-  await box.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await box.evaluate(el => (el.scrollTop = el.scrollHeight));
   await expect(backToTop).toBeVisible();
   // The room comes with the button: scroll to the new bottom.
-  await box.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await box.evaluate(el => (el.scrollTop = el.scrollHeight));
   await settled(page);
   const last = (await rows(page).last().boundingBox())!;
   const button = (await backToTop.boundingBox())!;
   expect(last.y + last.height).toBeLessThanOrEqual(button.y);
 });
 
+test('screen readers hear the rows a new page shows', async ({ page }) => {
+  await pageSize(page, '100');
+  await expect(page.locator('.cdk-live-announcer-element')).toHaveText(/^Rows 1 to 100 of \d+$/);
+});
+
 test('the grid has a name for screen readers', async ({ page }) => {
   await expect(page.getByRole('grid', { name: 'Tasks' })).toHaveCount(1);
 });
 
-test('resizing a column leaves the other headers in place and the grid unscrolled', async ({
-  page,
-}) => {
+test('resizing a column leaves the other headers in place and the grid unscrolled', async ({ page }) => {
   // Narrow, so the grid scrolls sideways: dragged as an item of appfx's header list, the handle used to scroll it.
   await page.setViewportSize({ width: 900, height: 700 });
   const headers = page.locator('.datagrid-header clr-dg-column');
-  const lefts = () =>
-    headers.evaluateAll((list) => list.map((h) => Math.round(h.getBoundingClientRect().left)));
-  const scrollLeft = () => page.locator('.datagrid').evaluate((el) => el.scrollLeft);
+  const lefts = () => headers.evaluateAll(list => list.map(h => Math.round(h.getBoundingClientRect().left)));
+  const scrollLeft = () => page.locator('.datagrid').evaluate(el => el.scrollLeft);
   const header = headers.nth(2);
   const width = (await header.boundingBox())!.width;
   const before = await lefts();
@@ -546,20 +501,78 @@ test('resizing a column leaves the other headers in place and the grid unscrolle
   expect((await header.boundingBox())!.width).toBeGreaterThan(width);
 });
 
-test('Tab goes along each row: checkbox, pin, links, Actions, then the next row', async ({
-  page,
-}) => {
-  await feature(page, 'Pin rows to the top', true);
-  const [first, second] = [rows(page).nth(0), rows(page).nth(1)];
-  const checkbox = first.locator('input[type=checkbox]');
-  await checkbox.focus();
-  await page.keyboard.press('Tab');
-  await expect(first.locator('.dg-pin-button')).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  await expect(checkbox).toBeFocused();
-  await first.locator('.row-actions-trigger').focus();
-  await page.keyboard.press('Tab');
-  await expect(second.locator('input[type=checkbox]')).toBeFocused();
+test.describe('keyboard (WAI-ARIA grid pattern)', () => {
+  /** Whether the focus is in the grid: its cells, or its scroll boxes (which wrap the grid's role element). */
+  const inGrid = (page: Page) =>
+    page.evaluate(() => !!document.activeElement?.closest('[role="grid"], .datagrid, .datagrid-content-virtual'));
+
+  test('the grid is one Tab stop: the arrows reach the checkbox and the pin, Tab leaves and comes back', async ({
+    page,
+  }) => {
+    await feature(page, 'Pin rows to the top', true);
+    const row = rows(page).first();
+    const checkbox = row.locator('input[type=checkbox]');
+    const pin = row.locator('.dg-pin-button');
+    const idCell = row.locator('.datagrid-scrolling-cells > clr-dg-cell').nth(1);
+    await idCell.click();
+    await page.keyboard.press('ArrowLeft');
+    await expect(pin).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(checkbox).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(idCell).toBeFocused();
+    // Out of the grid in one press, and back to the same cell.
+    await page.keyboard.press('Tab');
+    expect(await inGrid(page)).toBe(false);
+    await page.keyboard.press('Shift+Tab');
+    await expect(idCell).toBeFocused();
+    // Shift+Space selects the row.
+    await page.keyboard.press('Shift+Space');
+    await expect(rows(page).first()).toHaveClass(/datagrid-selected/);
+  });
+
+  for (const size of ['100', 'All']) {
+    test(`Tab from the grid's stop leaves the grid, not into its scroll box (${size})`, async ({ page }) => {
+      await pageSize(page, size);
+      // Into the grid from the control before it: its stop is the header's select-all checkbox.
+      await page.locator('.datagrid-header input[type=checkbox]').focus();
+      await page.keyboard.press('Shift+Tab');
+      expect(await inGrid(page)).toBe(false);
+      await page.keyboard.press('Tab');
+      await expect(page.locator('.datagrid-header input[type=checkbox]')).toBeFocused();
+      await page.keyboard.press('Tab');
+      expect(await inGrid(page)).toBe(false);
+    });
+  }
+
+  test('a cell with several links: Enter goes in, the arrows move between them, Escape comes out', async ({ page }) => {
+    const cells = page.locator('clr-dg-row .datagrid-scrolling-cells > clr-dg-cell');
+    const index = await cells.evaluateAll(list => list.findIndex(c => c.querySelectorAll('a[href]').length > 1));
+    expect(index).toBeGreaterThan(0);
+    const cell = cells.nth(index);
+    const links = cell.locator('a[href]');
+    await cells.nth(index - 1).click({ position: { x: 3, y: 3 } });
+    await page.keyboard.press('ArrowRight');
+    await expect(cell).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(links.nth(0)).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(links.nth(1)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(cell).toBeFocused();
+  });
+
+  test('a header: Enter goes in, Enter on the title sorts', async ({ page }) => {
+    const id = page.locator('.datagrid-header clr-dg-column').filter({ hasText: 'ID' }).first();
+    await rows(page).first().locator('.datagrid-scrolling-cells > clr-dg-cell').first().click();
+    await page.keyboard.press('ArrowUp');
+    await expect(id).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(id.locator('button.datagrid-column-title')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(id).toHaveAttribute('aria-sort', 'ascending');
+  });
 });
 
 test('a link reached with the arrow keys shows where the focus is', async ({ page }) => {
@@ -568,7 +581,7 @@ test('a link reached with the arrow keys shows where the focus is', async ({ pag
   await before.click({ position: { x: 3, y: 3 } });
   await page.keyboard.press('ArrowRight');
   await expect(link).toBeFocused();
-  const look = await link.evaluate((a) => {
+  const look = await link.evaluate(a => {
     const style = getComputedStyle(a);
     return { outline: style.outlineStyle, underline: style.textDecorationLine };
   });
@@ -623,7 +636,7 @@ test('a narrow window keeps the footer on screen', async ({ page }) => {
 
 /** Where the header's loading bar (its ::after) really is: a stand-in with the same position, laid out in its place. */
 async function loadingBarBottom(page: Page): Promise<{ bar: number; header: number }> {
-  return page.locator('.datagrid-header').evaluate((header) => {
+  return page.locator('.datagrid-header').evaluate(header => {
     const after = getComputedStyle(header, '::after');
     const probe = document.createElement('div');
     probe.style.cssText = `position: ${after.position}; inset: ${after.inset}; height: ${after.height}`;
@@ -653,8 +666,7 @@ test.describe('Refresh', () => {
  */
 async function openFeatures(page: Page): Promise<void> {
   const panel = page.locator('details.features');
-  if (!(await panel.evaluate((d) => (d as HTMLDetailsElement).open)))
-    await panel.locator('summary').click();
+  if (!(await panel.evaluate(d => (d as HTMLDetailsElement).open))) await panel.locator('summary').click();
   await settled(page);
 }
 
@@ -670,21 +682,17 @@ async function feature(page: Page, label: string, on: boolean): Promise<void> {
 /** The left edge of each header, and of each cell in the first row. */
 async function columnEdges(page: Page): Promise<{ headers: number[]; cells: number[] }> {
   const headers = await page
-    .locator(
-      '.datagrid-header .datagrid-row-scrollable > clr-dg-column:not(.cdk-drag-preview, .cdk-drag-placeholder)',
-    )
-    .evaluateAll((list) => list.map((h) => Math.round(h.getBoundingClientRect().left)));
+    .locator('.datagrid-header .datagrid-row-scrollable > clr-dg-column:not(.cdk-drag-preview, .cdk-drag-placeholder)')
+    .evaluateAll(list => list.map(h => Math.round(h.getBoundingClientRect().left)));
   const cells = await rows(page)
     .first()
     .locator('.datagrid-scrolling-cells > clr-dg-cell')
-    .evaluateAll((list) => list.map((c) => Math.round(c.getBoundingClientRect().left)));
+    .evaluateAll(list => list.map(c => Math.round(c.getBoundingClientRect().left)));
   return { headers, cells };
 }
 
 test.describe('feature switches', () => {
-  test('without column resizing there are no handles to drag or tab to, and they come back', async ({
-    page,
-  }) => {
+  test('without column resizing there are no handles to drag or tab to, and they come back', async ({ page }) => {
     const handles = page.locator('.datagrid-header clr-dg-column .datagrid-column-handle');
     await openFeatures(page);
     expect(await handles.count()).toBeGreaterThan(0);
@@ -726,47 +734,42 @@ test.describe('feature switches', () => {
     const pressed = rows(page).nth(3);
     await pressed.locator('.datagrid-scrolling-cells > clr-dg-cell').nth(2).hover();
     await page.mouse.down();
-    const colours = await pressed.evaluate((row) =>
-      [
-        row.querySelector('clr-dg-cell:has(dg-pin-cell)'),
-        row.querySelector('.datagrid-row-sticky'),
-      ].map((el) => (el ? getComputedStyle(el).backgroundColor : null)),
+    const colours = await pressed.evaluate(row =>
+      [row.querySelector('clr-dg-cell:has(dg-pin-cell)'), row.querySelector('.datagrid-row-sticky')].map(el =>
+        el ? getComputedStyle(el).backgroundColor : null,
+      ),
     );
     await page.mouse.up();
     expect(colours[0]).not.toBeNull();
     expect(colours[0]).toBe(colours[1]);
     // Its header shows a pin (drawn by CSS: appfx headers hold only text).
-    expect(await pinHeader.evaluate((h) => getComputedStyle(h, '::after').maskImage)).toContain(
-      'data:image/svg+xml',
-    );
+    expect(await pinHeader.evaluate(h => getComputedStyle(h, '::after').maskImage)).toContain('data:image/svg+xml');
     // Solid while rows are pinned.
     await expect(grid(page)).toHaveClass(/dg-has-pins/);
     // Scrolled sideways, the pins stay in view, just after the selection checkboxes, header and rows alike.
     const pinLeft = async () => ({
       header: Math.round((await pinHeader.boundingBox())!.x),
-      cell: Math.round(
-        (await rows(page).first().locator('clr-dg-cell:has(dg-pin-cell)').boundingBox())!.x,
-      ),
+      cell: Math.round((await rows(page).first().locator('clr-dg-cell:has(dg-pin-cell)').boundingBox())!.x),
       checkbox: Math.round(
         await rows(page)
           .first()
           .locator('.datagrid-row-sticky')
           .first()
-          .evaluate((el) => el.getBoundingClientRect().right),
+          .evaluate(el => el.getBoundingClientRect().right),
       ),
     });
     const before = await pinLeft();
-    await page.locator('.datagrid').evaluate((el) => (el.scrollLeft = 400));
+    await page.locator('.datagrid').evaluate(el => (el.scrollLeft = 400));
     await settled(page);
-    expect(await page.locator('.datagrid').evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    expect(await page.locator('.datagrid').evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
     const after = await pinLeft();
     expect(after).toEqual(before);
     // A shadow to its right while scrolled, so the cells slide under it.
     await expect(grid(page)).toHaveClass(/dg-scrolled-x/);
-    expect(await pinHeader.evaluate((h) => getComputedStyle(h).boxShadow)).not.toBe('none');
+    expect(await pinHeader.evaluate(h => getComputedStyle(h).boxShadow)).not.toBe('none');
     expect(Math.abs(after.cell - after.checkbox)).toBeLessThanOrEqual(1);
     await expect(pins.first()).toBeVisible();
-    await page.locator('.datagrid').evaluate((el) => (el.scrollLeft = 0));
+    await page.locator('.datagrid').evaluate(el => (el.scrollLeft = 0));
     await expect(grid(page)).not.toHaveClass(/dg-scrolled-x/);
     // Sorting keeps it on top.
     await sortBy(page, 'ID', 2);
@@ -779,10 +782,7 @@ test.describe('feature switches', () => {
     await pageSize(page, 'All');
     expect((await column(page, 'ID'))[0]).toBe(id);
     // One name pinned or not ("Pin to top: …"); pressed tells which.
-    await page
-      .getByRole('button', { name: /^Pin to top/, pressed: true })
-      .first()
-      .click();
+    await page.getByRole('button', { name: /^Pin to top/, pressed: true }).first().click();
     await settled(page);
     await expect(page.locator('clr-dg-row[data-dg-pinned]')).toHaveCount(0);
   });
@@ -791,13 +791,10 @@ test.describe('feature switches', () => {
     page,
   }) => {
     const cell = rows(page).first().locator('.datagrid-scrolling-cells > clr-dg-cell').nth(1);
-    const separator = page
-      .locator('.datagrid-header clr-dg-column')
-      .nth(1)
-      .locator('.datagrid-column-separator');
+    const separator = page.locator('.datagrid-header clr-dg-column').nth(1).locator('.datagrid-column-separator');
     const lines = async () => ({
-      cell: await cell.evaluate((c) => getComputedStyle(c).borderRightColor),
-      header: await separator.evaluate((s) => getComputedStyle(s, '::after').backgroundColor),
+      cell: await cell.evaluate(c => getComputedStyle(c).borderRightColor),
+      header: await separator.evaluate(s => getComputedStyle(s, '::after').backgroundColor),
     });
     const transparent = 'rgba(0, 0, 0, 0)';
     await openFeatures(page);
@@ -813,9 +810,7 @@ test.describe('feature switches', () => {
     // Transparent, not removed: nothing moves.
     const after = await columnEdges(page);
     expect(after).toEqual(before);
-    after.cells.forEach((left, i) =>
-      expect(Math.abs(left - after.headers[i]), `column ${i}`).toBeLessThan(2),
-    );
+    after.cells.forEach((left, i) => expect(Math.abs(left - after.headers[i]), `column ${i}`).toBeLessThan(2));
 
     await feature(page, 'Vertical cell borders', true);
     expect(await lines()).toEqual(shown);

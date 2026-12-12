@@ -64,6 +64,8 @@ import { RowMenu } from './row-menu';
 import {
   ALL_ROWS,
   clarityPager,
+  describeRows,
+  followGridPattern,
   interceptAllRowsPick,
   keepHeadersStillWhileResizing,
   maintainClarityHeaders,
@@ -80,6 +82,7 @@ import { ColumnList } from './column-list';
 import { DATA_GRID_STORAGE, DataGridStore, SavedGridState } from '../settings/grid-storage';
 import { applySettings, NO_EXTRAS, SavedSettings, sameSettings, settingsOf } from '../settings/saved-settings';
 import { fieldText, RowTextCache, textMatches } from '../shared/row-text';
+import { valueAt } from '../shared/paths';
 import { KEEP_ORDER, sortRows } from '../shared/sort-rows';
 import { DataGridToolbar } from '../toolbar/toolbar';
 import { ToolbarFilters } from '../toolbar/toolbar-filters';
@@ -498,6 +501,21 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       : this.columnList.managed().find(c => !c.hidden && c.columnRenderer === ContentCell)?.uid,
   );
 
+  /**
+   * The name of each row's selection checkbox: "Select" and the row's `rowLabel`, else its value in the first
+   * column, as appfx does (with pins, appfx's first column is the pin column, and every box was "Select").
+   */
+  private readonly selectName: Signal<(item: T) => string | null> = computed(() => {
+    const label = this.rowLabel();
+    const field = this.columnList.managed().find(c => !c.hidden)?.field;
+    return (item: T) => {
+      let value: unknown = null;
+      if (label) value = label(item);
+      else if (field) value = valueAt(item, field);
+      return typeof value === 'string' || typeof value === 'number' ? `Select ${value}` : null;
+    };
+  });
+
   /** The row menu's entries with icons resolved once (not per row). */
   protected readonly rowActionViews = computed(() =>
     this.rowActions().map(action => ({ ...action, iconView: resolveIcon(action.icon) })),
@@ -520,6 +538,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       rowColor: this.rowColor,
       rowPainter: this.rowPainter,
       rowItems: this.rowItems,
+      selectName: this.selectName,
       onAction: (action, item) => this.runRowAction(action, item),
     } satisfies RowActionsConfig<T>,
   }));
@@ -633,6 +652,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       isPinned: item => this.pinnedIds().has(this.idOf(item)),
       toggle: item => this.togglePin(item),
       rowLabel: this.rowLabel,
+      selectName: this.selectName,
       pinLabel: this.pinLabel,
       unpinLabel: this.unpinLabel,
     } satisfies PinCellConfig<T>,
@@ -809,15 +829,22 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   private readonly announcer = inject(LiveAnnouncer);
 
   constructor() {
-    // The grid's name (ariaLabel), on Clarity's own grid element: appfx has no input for it.
+    // The grid's name (ariaLabel), on Clarity's own grid element: appfx has no input for it. And the rows'
+    // selected state and place in the whole list (describeRows).
     afterEveryRender({
       write: () => {
-        const grid = this.host.nativeElement.querySelector('[role="grid"], [role="treegrid"]');
+        const host = this.host.nativeElement;
+        const grid = host.querySelector('[role="grid"], [role="treegrid"]');
         const label = this.ariaLabel() ?? null;
         if (grid && grid.getAttribute('aria-label') !== label) {
           if (label === null) grid.removeAttribute('aria-label');
           else grid.setAttribute('aria-label', label);
         }
+        const first = (this.currentPage() - 1) * this.currentPageSize() + 1;
+        describeRows(host, {
+          selectable: this.selection() !== 'none',
+          paged: this.virtualMode() ? null : { first, total: this.shownItems().length },
+        });
       },
     });
     this.announceChanges();
@@ -887,6 +914,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       destroyRef.onDestroy(this.catchRowMenuEvents());
       destroyRef.onDestroy(trackRowsScroll(this.host.nativeElement, top => this.onRowsScroll(top)));
       destroyRef.onDestroy(trackPointerFocus(this.host.nativeElement));
+      destroyRef.onDestroy(followGridPattern(this.host.nativeElement));
       destroyRef.onDestroy(keepHeadersStillWhileResizing(this.host.nativeElement, dragDropRegistry));
       destroyRef.onDestroy(mirrorResizeLine(this.host.nativeElement, () => this.virtualMode()));
       destroyRef.onDestroy(
@@ -941,6 +969,15 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
    * the page: a `role="status"` element added together with its text is often not read. Only changes, not
    * what the grid shows when it opens.
    */
+  /** "Rows 11 to 20 of 247", or "All 247 rows": what the page shows, said when it changes. */
+  private pageText(): string {
+    const total = this.shownItems().length;
+    const size = this.currentPageSize();
+    if (size >= ALL_ROWS || this.virtualScroll()) return `All ${total} rows`;
+    const first = Math.min((this.currentPage() - 1) * size + 1, total);
+    return `Rows ${first} to ${Math.min(first + size - 1, total)} of ${total}`;
+  }
+
   private announceChanges(): void {
     let lastEmpty: string | null | undefined;
     effect(() => {
@@ -949,6 +986,29 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       const text = empty ? messages[empty]() : null;
       if (lastEmpty !== undefined && text && text !== lastEmpty) void untracked(() => this.announcer.announce(text));
       lastEmpty = text;
+    });
+    // WCAG 4.1.3 Status Messages: what changes without moving the focus is said too.
+    let wasLoading: boolean | undefined;
+    effect(() => {
+      const loading = this.loading();
+      if (wasLoading !== undefined && loading !== wasLoading) {
+        void untracked(() => this.announcer.announce(loading ? 'Loading' : 'Loaded'));
+      }
+      wasLoading = loading;
+    });
+    let lastPage: string | undefined;
+    effect(() => {
+      const page = `${this.currentPage()} ${this.currentPageSize()}`;
+      if (lastPage !== undefined && page !== lastPage) void untracked(() => this.announcer.announce(this.pageText()));
+      lastPage = page;
+    });
+    let lastSelected: number | undefined;
+    effect(() => {
+      const count = this.selected().length;
+      if (lastSelected !== undefined && count !== lastSelected) {
+        void untracked(() => this.announcer.announce(count ? `${count} selected` : 'No rows selected'));
+      }
+      lastSelected = count;
     });
     let wasUnsaved = false;
     effect(() => {

@@ -270,11 +270,25 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `scroll-padding-bottom` + paged `.datagrid-table` bottom padding (48px). Search hint mentions Alt+Down only
   with `datePicker`, plus `aria-keyshortcuts`. Clarity's column resize handle already takes ←/→. Demo: every
   grid named, Delete announced (app's job: the grid doesn't know). README "Accessibility" section.
-- Keyboard and resize (user's reports, 2026-12-13): Tab stopped on every pin/link/Actions button but never
-  on Clarity's row checkbox (static `tabindex="-1"` in Clarity's template, for its arrow-key navigation).
-  `tabbableSelection` (clarity-dom.ts, header pass) sets `.datagrid-select input` back to 0: Tab goes checkbox,
-  pin, links, Actions, next row. Tried first: our controls `tabindex="-1"` too (grid = one Tab stop, arrows
-  inside, the WAI-ARIA way); user rejected it (Tab from a checkbox left the grid). Arrows still work.
+- Keyboard = WAI-ARIA grid pattern (user's choice, 2026-12-13, after trying "Tab along each row": checkboxes
+  made tabbable; and before that our controls `tabindex="-1"` alone, which left multi-link cells unreachable).
+  `untabCellControls` (clarity-dom.ts, header pass): every control in a cell or header `tabindex="-1"` (Clarity
+  does it only for its own row controls; its sort/filter/resize buttons were Tab stops), resize handles get
+  Clarity's `drag-handle` class (its grid navigation then leaves ←/→ to the handle). Clarity's scroll boxes
+  (`.datagrid`, `.datagrid-content-virtual`, `.datagrid-header`) get `tabindex="-1"`: Chrome makes a scroller with
+  nothing tabbable inside a Tab stop, so the 2nd Tab landed on the rows' box, no ring, Space scrolled (user's report). `followGridPattern`: Tab
+  onto a one-control cell focuses the control; a multi-control cell keeps the focus (Clarity's arrows used to
+  focus its first control): Enter/F2 in, arrows/Tab between, Escape/F2 out, Tab past the ends leaves the grid;
+  the focused cell becomes the roving tab stop however it got focus; Shift+Space selects the row. Header:
+  Enter, then Enter on the title sorts. `describeRows` (afterEveryRender): `aria-selected` on rows (Clarity
+  sets none), and paged `aria-rowcount` (shown rows + header) / `aria-rowindex` (Clarity does both only in
+  virtual mode). Not done: Ctrl+A, aria-colcount (hidden columns are out of the grid).
+  Follow-up (user's "do it", 2026-12-13, after asking for the official basis of each finding): checkbox names
+  via `selectName` (row config of PinCell + RowActionsCell, `aria-label` on Clarity's input: appfx names it after
+  `item[first visible column.field]`, which with pins was the pin column's '' → "Select"; W3C APG naming
+  guidance, not a strict WCAG fail). Announced (WCAG 4.1.3): Loading/Loaded, page change (`pageText`), "N
+  selected". Not sort (APG's sortable table only moves `aria-sort`, which Clarity sets). No dev warning
+  without `ariaLabel` (user skipped it). Demo: unread tasks say "Unread ·" in the title's subtext (WCAG 1.4.1).
   Cell links get a `:focus-visible` ring + underline. Column resize: Clarity's handle is a `cdkDrag` inside
   appfx's header `cdkDrag`, so the CDK adds it to appfx's header drop list (appfx's drop math relies on that:
   "index … start from 1": don't remove them). Dragged, it sorted the list and auto-scrolled the grid
@@ -420,7 +434,8 @@ chip's × button); `GridRowColor` is `GridTagColor` exported under a second name
 `<dg-filter-pills [filters]>` takes `AnyPillFilter` (`GridPillFilter<Task>` isn't assignable to `<unknown>`).
 For the next release's notes (type-only breaks): `GridRowAction`/`GridBulkAction` default to `unknown` rows, not
 `any`; `DataGrid<T, Extra = unknown>`, so `extraState()` through `viewChild<DataGrid<T>>` is `unknown`.
-Browser tests never wait a fixed time: wait for a sign the action worked, then `settled(page)` (`e2e/settled.ts`).
+The code is *not* Prettier-formatted (`h =>` without parens, lines to ~120) although `.prettierrc` exists: never
+run `prettier --write` on whole files (it once reformatted two specs, ~170 lines of churn). Browser tests never wait a fixed time: wait for a sign the action worked, then `settled(page)` (`e2e/settled.ts`).
 Team member filter: `member-filter.spec.ts` + a browser test. fallow (unused code, duplication) was run once by
 hand, 94/100: not added (about half its "unused" findings were wrong). `asn1js`, `pkijs`, `@angular/animations`
 are peer dependencies of `@clr/addons`. `asn1js`/`pkijs` are *not* in package.json any more (2026-12-12):
