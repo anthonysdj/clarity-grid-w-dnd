@@ -50,7 +50,7 @@
     "globals": "^17.15.0",
     "jsdom": "^31.0.0",
     "prettier": "^3.10.2",
-    "typescript": "~6.0.2",
+    "typescript": "~7.0.2",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.0.0"
   }
