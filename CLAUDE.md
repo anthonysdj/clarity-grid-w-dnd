@@ -191,6 +191,23 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   picked-move-to-top confusing). Fields can
   be strings, `{name,email}` objects, arrays, dotted paths. Demo: `assignees` on Tasks, with Type + Status pills.
 - Column options for content: `format`, `link`, `icon`, `subtext`, `each` (array → one line per entry), `tag` (pills), `empty`.
+- Feature toggles (user's request, 2026-12-12): `resizableColumns` (host `dg-no-resize` hides Clarity's
+  `.datagrid-column-handle`) and `fontSizeControl` (hides the cog's slider), both default on; when off, that part
+  (`widths` / `fontSize`) is neither restored nor saved (`usableSettings`, passed to `SavedSettings` as `usable`).
+  `verticalBorders` (default on; host `dg-no-vertical-borders`): lines between columns made transparent, not
+  removed (cell borders + Clarity's separator `::after` lines), so widths and row alignment don't change.
+  Column `filterable` (user's request, split from `sortable`): appfx shows the header filter whenever
+  `sortAndFilterByField` is set, so `toDefinition` sets it only for both; sort alone = `sortComparator`
+  (KEEP_ORDER; `sortRows` falls back to `column.field`), filter alone = `stringFilter`. `applySettings` restores
+  a saved sort/filter only on a column that still has one.
+  `<dg-search [datePicker]>` already existed (now takes `datePicker="false"` too). Demo Tasks (user's request:
+  "all toggleable features"): a folded **Features** panel above the grid, every on/off feature as a checkbox in
+  groups Grid / Rows / Toolbar (`FEATURES` in tasks-demo.ts, `needs` = greyed out while its parent is off), saved in
+  localStorage `demo-tasks-features` (demo only, not the package; default all on except virtual scrolling, i.e. the
+  old Tasks setup, which the e2e tests rely on). Virtual scrolling re-creates the grid (one-entry `@for` keyed on
+  it), so the column order panel reads the grid through `viewChild`.
+  Type and Status pills are separate switches (`pillFilters` computed). FilterPills only filters by groups
+  in `filters` now: a group taken out keeps its picks (back when re-added) but doesn't filter unseen.
 - Missing values (user's real data has tasks without a status, 2026-12-05): column `empty` (text, and a grey pill with
   `tag`; ContentCell `emptyView`; search finds the text) and pill group `empty` (`string | GridPillOption`: a new
   value = own pill, last; an existing value = those rows count as it). Demo: ~1 in 37 tasks has no status, both set

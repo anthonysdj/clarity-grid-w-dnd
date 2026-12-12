@@ -360,3 +360,131 @@ test('a narrow window keeps the footer on screen', async ({ page }) => {
   const footer = await page.locator('clr-dg-footer').boundingBox();
   expect(footer!.y + footer!.height).toBeLessThanOrEqual(700);
 });
+
+/** Where the header's loading bar (its ::after) really is: a stand-in with the same position, laid out in its place. */
+async function loadingBarBottom(page: Page): Promise<{ bar: number; header: number }> {
+  return page.locator('.datagrid-header').evaluate(header => {
+    const after = getComputedStyle(header, '::after');
+    const probe = document.createElement('div');
+    probe.style.cssText = `position: ${after.position}; inset: ${after.inset}; height: ${after.height}`;
+    header.appendChild(probe);
+    const bar = probe.getBoundingClientRect().bottom;
+    probe.remove();
+    return { bar, header: header.getBoundingClientRect().bottom };
+  });
+}
+
+test.describe('Refresh', () => {
+  for (const size of ['25', 'All']) {
+    test(`the loading bar runs along the bottom of the header (${size})`, async ({ page }) => {
+      await pageSize(page, size);
+      await page.getByRole('button', { name: 'Refresh' }).click();
+      await expect(grid(page)).toHaveClass(/dg-loading/);
+      const { bar, header } = await loadingBarBottom(page);
+      expect(Math.abs(bar - header)).toBeLessThan(1);
+      await expect(grid(page)).not.toHaveClass(/dg-loading/);
+    });
+  }
+});
+
+/**
+ * Opens the demo's Features panel. It pushes the grid down (and can add a page scrollbar, narrowing the grid):
+ * open it before measuring anything that's compared after a switch.
+ */
+async function openFeatures(page: Page): Promise<void> {
+  const panel = page.locator('details.features');
+  if (!(await panel.evaluate(d => (d as HTMLDetailsElement).open))) await panel.locator('summary').click();
+  await settled(page);
+}
+
+/** Switches a feature in the demo's Features panel (kept in the browser's localStorage). */
+async function feature(page: Page, label: string, on: boolean): Promise<void> {
+  await openFeatures(page);
+  const box = page.locator('details.features').getByLabel(label, { exact: true });
+  if (on) await box.check();
+  else await box.uncheck();
+  await settled(page);
+}
+
+/** The left edge of each header, and of each cell in the first row. */
+async function columnEdges(page: Page): Promise<{ headers: number[]; cells: number[] }> {
+  const headers = await page
+    .locator('.datagrid-header .datagrid-row-scrollable > clr-dg-column:not(.cdk-drag-preview, .cdk-drag-placeholder)')
+    .evaluateAll(list => list.map(h => Math.round(h.getBoundingClientRect().left)));
+  const cells = await rows(page)
+    .first()
+    .locator('.datagrid-scrolling-cells > clr-dg-cell')
+    .evaluateAll(list => list.map(c => Math.round(c.getBoundingClientRect().left)));
+  return { headers, cells };
+}
+
+test.describe('feature switches', () => {
+  test('without column resizing there are no handles to drag or tab to, and they come back', async ({ page }) => {
+    const handles = page.locator('.datagrid-header clr-dg-column .datagrid-column-handle');
+    await openFeatures(page);
+    expect(await handles.count()).toBeGreaterThan(0);
+    await expect(handles.first()).toBeVisible();
+
+    await feature(page, 'Column resizing', false);
+    await expect(grid(page)).toHaveClass(/dg-no-resize/);
+    // Hidden (display: none), so neither the pointer nor Tab reaches them. Not a drag on the header edge:
+    // without a handle, that's a drag of the header itself, which reorders the columns.
+    await expect(page.locator('.datagrid-header .datagrid-column-handle:visible')).toHaveCount(0);
+
+    await feature(page, 'Column resizing', true);
+    await expect(handles.first()).toBeVisible();
+  });
+
+  test('without vertical borders the lines between columns go, and the columns stay in line', async ({ page }) => {
+    const cell = rows(page).first().locator('.datagrid-scrolling-cells > clr-dg-cell').nth(1);
+    const separator = page.locator('.datagrid-header clr-dg-column').nth(1).locator('.datagrid-column-separator');
+    const lines = async () => ({
+      cell: await cell.evaluate(c => getComputedStyle(c).borderRightColor),
+      header: await separator.evaluate(s => getComputedStyle(s, '::after').backgroundColor),
+    });
+    const transparent = 'rgba(0, 0, 0, 0)';
+    await openFeatures(page);
+    const shown = await lines();
+    expect(shown.cell).not.toBe(transparent);
+    const before = await columnEdges(page);
+
+    await feature(page, 'Vertical cell borders', false);
+    await expect(grid(page)).toHaveClass(/dg-no-vertical-borders/);
+    expect(await lines()).toEqual({ cell: transparent, header: transparent });
+    // Transparent, not removed: nothing moves.
+    const after = await columnEdges(page);
+    expect(after).toEqual(before);
+    after.cells.forEach((left, i) => expect(Math.abs(left - after.headers[i]), `column ${i}`).toBeLessThan(2));
+
+    await feature(page, 'Vertical cell borders', true);
+    expect(await lines()).toEqual(shown);
+  });
+
+  test('virtual scrolling builds the grid again with the saved sort and picks, and stays on after a reload', async ({
+    page,
+  }) => {
+    await sortBy(page, 'Est. (h)', 2);
+    await page.locator('.dg-pill').filter({ hasText: 'No status' }).click();
+    await expect(total(page)).toHaveText('Showing 27 of 1000');
+    // The demo saves by hand: building the grid again brings back what's saved.
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+
+    await feature(page, 'Virtual scrolling (no pages)', true);
+    await expect(grid(page)).toHaveClass(/dg-virtual/);
+    await expect(page.locator('select.clr-page-size-select')).toHaveCount(0);
+    await expect(total(page)).toHaveText('Showing 27 of 1000');
+    await expect(rows(page)).toHaveCount(27);
+    expect(descending(numbers(await column(page, 'Est. (h)')))).toBe(true);
+
+    await page.reload();
+    await expect(rows(page).first()).toBeVisible();
+    await expect(grid(page)).toHaveClass(/dg-virtual/);
+    await expect(rows(page)).toHaveCount(27);
+
+    await feature(page, 'Virtual scrolling (no pages)', false);
+    await expect(grid(page)).not.toHaveClass(/dg-virtual/);
+    await expect(page.locator('select.clr-page-size-select')).toBeVisible();
+    expect(descending(numbers(await column(page, 'Est. (h)')))).toBe(true);
+  });
+});

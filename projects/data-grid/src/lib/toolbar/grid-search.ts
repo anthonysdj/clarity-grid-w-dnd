@@ -1,6 +1,7 @@
 import { A11yModule } from '@angular/cdk/a11y';
 import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -181,7 +182,7 @@ export class GridSearch implements OnInit {
   /** Where the keywords are saved in the grid's settings. */
   readonly key = input('search');
   /** Offer the calendar (a floating button after a click in the box, or Alt+Down), to search for a date or month. */
-  readonly datePicker = input(true);
+  readonly datePicker = input(true, { transform: booleanAttribute });
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly pickerOpen = signal(false);

@@ -37,38 +37,76 @@
     </details>
   </div>
 
-  <dg-data-grid
-    #grid
-    class="grid"
-    [items]="tasks()"
-    [columns]="columns"
-    trackBy="id"
-    storageKey="tasks-grid"
-    saveMode="manual"
-    selection="multi"
-    [(selected)]="selected"
-    [rowActions]="rowActions"
-    [bulkActions]="bulkActions"
-    [rowLabel]="taskName"
-    [rowColor]="rowColor"
-    [loading]="loading()"
-    refreshButton
-    compactRowActions
-    (refresh)="reload()"
-    [pageSizeOptions]="[25, 50, 100, 250]"
-    showAllOption
-  >
-    <!-- In the toolbar, left of Refresh and the cog: search, Type and Status pills, team member filter. -->
-    <dg-search />
-    <dg-filter-pills [filters]="pillFilters" />
-    <dg-member-filter [fields]="['assignees']" />
-  </dg-data-grid>
+  <details class="features">
+    <summary cds-text="secondary">
+      Features ({{ featuresOn() }} of {{ featureCount }} on, saved in this browser)
+    </summary>
+    <div class="feature-groups">
+      @for (group of featureGroups; track group.name) {
+        <fieldset>
+          <legend cds-text="secondary">{{ group.name }}</legend>
+          @for (feature of group.features; track feature.key) {
+            <label cds-text="body" [class.feature-off]="needsOff(feature)">
+              <input
+                type="checkbox"
+                [checked]="features()[feature.key]"
+                [disabled]="needsOff(feature)"
+                (change)="setFeature(feature.key, $any($event.target).checked)"
+              />
+              {{ feature.label }}
+            </label>
+          }
+        </fieldset>
+      }
+    </div>
+    <button type="button" class="btn btn-sm btn-link" (click)="resetFeatures()">Turn all back on</button>
+  </details>
+
+  <!-- Virtual scrolling is set once per grid: switching it builds the grid again (a one-entry @for keyed on it). -->
+  @for (virtual of [isOn('virtualScroll')]; track virtual) {
+    <dg-data-grid
+      class="grid"
+      [items]="tasks()"
+      [columns]="columns()"
+      trackBy="id"
+      [storageKey]="isOn('savedSettings') ? 'tasks-grid' : undefined"
+      [saveMode]="isOn('manualSave') ? 'manual' : 'auto'"
+      [columnMenu]="isOn('columnMenu')"
+      [resizableColumns]="isOn('resizableColumns')"
+      [fontSizeControl]="isOn('fontSizeControl')"
+      [verticalBorders]="isOn('verticalBorders')"
+      [selection]="isOn('selection') ? 'multi' : 'none'"
+      [(selected)]="selected"
+      [rowActions]="isOn('rowActions') ? rowActions : []"
+      [compactRowActions]="isOn('compactRowActions')"
+      [bulkActions]="isOn('bulkActions') ? bulkActions : []"
+      [rowLabel]="taskName"
+      [rowColor]="isOn('rowColor') ? rowColor : undefined"
+      [loading]="loading()"
+      [refreshButton]="isOn('refreshButton')"
+      (refresh)="reload()"
+      [pageSizeOptions]="[25, 50, 100, 250]"
+      [showAllOption]="isOn('showAllOption')"
+      [virtualScroll]="virtual"
+    >
+      <!-- In the toolbar, left of Refresh and the cog: search, Type and Status pills, team member filter. -->
+      @if (isOn('search')) {
+        <dg-search [datePicker]="isOn('datePicker')" />
+      }
+      @if (pillFilters().length) {
+        <dg-filter-pills [filters]="pillFilters()" />
+      }
+      @if (isOn('memberFilter')) {
+        <dg-member-filter [fields]="['assignees']" />
+      }
+    </dg-data-grid>
+  }
 
   <details class="server">
     <summary cds-text="secondary">
       Saved on the mock server, context <code>taskScreen</code> ({{ saves() }} {{ saves() === 1 ? 'save' : 'saves' }} from this page, in memory)
     </summary>
-    <p cds-text="secondary"><strong>Column order now:</strong> {{ columnOrderText(grid.columnState()) }}</p>
+    <p cds-text="secondary"><strong>Column order now:</strong> {{ columnOrderText(grid()?.columnState() ?? []) }}</p>
     <pre><code>{{ serverRecord() || 'Nothing yet: move, sort, filter or pick something, then Save.' }}</code></pre>
   </details>
 </div>

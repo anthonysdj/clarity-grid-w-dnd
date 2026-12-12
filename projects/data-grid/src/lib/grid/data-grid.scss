@@ -342,6 +342,32 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     }
   }
 
+  /*
+   * verticalBorders off: no lines between columns, in the rows or the header. Transparent rather than removed,
+   * so no cell changes width and the rows stay in line with the header. The resize handles still work.
+   */
+  &.dg-no-vertical-borders {
+    .datagrid .datagrid-row .datagrid-cell,
+    clr-dg-cell:has(dg-row-actions),
+    clr-dg-column.dg-actions-column {
+      border-left-color: transparent;
+      border-right-color: transparent;
+    }
+
+    /* Clarity's own path to the header line (.datagrid-table … ::after), or its rule outweighs this one. */
+    .datagrid-table .datagrid-row-scrollable .datagrid-column .datagrid-column-separator::after,
+    .datagrid-table .datagrid-column .datagrid-column-separator::after,
+    .datagrid-row-sticky-scroll > div.datagrid-column::before,
+    .datagrid-row-sticky .datagrid-cell::after {
+      background-color: transparent;
+    }
+  }
+
+  /* resizableColumns off: no handle to drag or tab to; the separator line stays. */
+  &.dg-no-resize .datagrid-column-handle {
+    display: none;
+  }
+
   /* Sticky cells need an opaque background that follows the row's hover/selected state. */
   clr-dg-cell:has(dg-row-actions) {
     background-color: var(--clr-table-bgcolor);
@@ -401,6 +427,11 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.2s;
+  }
+
+  /* Virtual scrolling: Clarity makes the header static, so the bar went to the host's bottom, under the footer. */
+  &.dg-virtual .datagrid-header {
+    position: relative;
   }
 
   &.dg-loading .datagrid-header::after {

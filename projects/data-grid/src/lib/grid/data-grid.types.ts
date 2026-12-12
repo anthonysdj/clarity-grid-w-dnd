@@ -23,8 +23,10 @@ interface GridColumnOptions<T> {
   hidden?: boolean;
   /** Set to `false` to keep the column out of the user's reach in the column menu. Default `true`. */
   hideable?: boolean;
-  /** Sort and filter by this column's field. Default `true`. */
+  /** Click the header to sort by this column's field. Default `true`. */
   sortable?: boolean;
+  /** A filter box in this column's header (the funnel). Default `true`. */
+  filterable?: boolean;
   /**
    * Shown when a row has no value here (missing, `null`, `''`, an empty array), e.g. `'No status'`. With `tag`,
    * as a pill (grey unless your `tag` function gives it a colour). Search finds it; sorting uses the raw value,
