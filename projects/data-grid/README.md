@@ -70,6 +70,9 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `trackBy` | | Property that identifies a row, e.g. `'id'` |
 | `storageKey` | | Remember the user's settings under this key: column order, hidden columns, widths, sort, filter text and font size. One key per grid (see **Saved settings**) |
 | `columnMenu` | `true` | Show the settings cog (top right) to show, hide and reorder columns |
+| `resizableColumns` | `true` | Let the user resize columns by dragging a header's edge; off, widths aren't saved either |
+| `fontSizeControl` | `true` | The font size slider in the cog menu; off, the user's font size isn't saved either |
+| `verticalBorders` | `true` | Lines between the columns; `false` keeps only the lines between rows |
 | `rowActions` | `[]` | `GridRowAction<T>[]` for each row's **Actions** menu (no menu without any): `{ label, run?, icon?, id?, separatorBefore? }`. `run(item)` is called with the row; `icon` is a Clarity icon (`pencilIcon`) or a registered name. The **Actions** column only exists when there are row actions |
 | `rowActionsLabel` | `'Actions'` | Text of that menu's button |
 | `compactRowActions` | `false` | A small ⋯ icon button instead of the "Actions ▾" text button: a narrower actions column (`rowActionsLabel` stays its accessible name) |
@@ -444,8 +447,8 @@ member list and the calendar render outside the grid (in the CDK overlay), so ov
 Only `field` is required, and it's type-checked against your row type. Optional: `label`,
 `shortLabel` (header text you write for a long label, e.g. `'Start…'`; the full label shows on hover, in
 the column menu and to screen readers), `width`,
-`hidden` (start hidden), `hideable` (`false` locks it in the column menu), `sortable` (default `true`; also the header's filter box, which finds text inside objects and arrays,
-dates as they're written, and what the cell shows, like the search),
+`hidden` (start hidden), `hideable` (`false` locks it in the column menu), `sortable` (default `true`: click the header to sort), `filterable` (default `true`: the header's filter
+box, which finds text inside objects and arrays, dates as they're written, and what the cell shows, like the search),
 `empty` (text shown when a row has no value, e.g. `'No status'`; a grey pill with `tag`; found by the search),
 `renderer` / `rendererConfig` for your own cell component, and `options` for any other appfx
 `ColumnDefinition` setting.

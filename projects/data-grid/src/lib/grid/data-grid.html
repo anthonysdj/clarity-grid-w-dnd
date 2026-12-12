@@ -231,33 +231,35 @@
                 </li>
               }
             </ul>
-            <div class="dg-font-size">
-              <div class="dg-font-size-header">
-                <span aria-hidden="true">Font size</span>
-                <span class="dg-font-size-value">{{ liveFontSize() ?? defaultFontSize() }}px</span>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-link"
-                  [disabled]="liveFontSize() === null"
-                  aria-label="Reset font size"
-                  (click)="commitFontSize(null)"
-                >
-                  Reset
-                </button>
+            @if (fontSizeControl()) {
+              <div class="dg-font-size">
+                <div class="dg-font-size-header">
+                  <span aria-hidden="true">Font size</span>
+                  <span class="dg-font-size-value">{{ liveFontSize() ?? defaultFontSize() }}px</span>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-link"
+                    [disabled]="liveFontSize() === null"
+                    aria-label="Reset font size"
+                    (click)="commitFontSize(null)"
+                  >
+                    Reset
+                  </button>
+                </div>
+                <input
+                  #fontSizeInput
+                  type="range"
+                  aria-label="Font size"
+                  [attr.aria-valuetext]="(liveFontSize() ?? defaultFontSize()) + ' pixels'"
+                  [min]="fontSizeMin"
+                  [max]="fontSizeMax"
+                  step="1"
+                  [value]="liveFontSize() ?? defaultFontSize()"
+                  (input)="liveFontSize.set(+fontSizeInput.value)"
+                  (change)="commitFontSize(+fontSizeInput.value)"
+                />
               </div>
-              <input
-                #fontSizeInput
-                type="range"
-                aria-label="Font size"
-                [attr.aria-valuetext]="(liveFontSize() ?? defaultFontSize()) + ' pixels'"
-                [min]="fontSizeMin"
-                [max]="fontSizeMax"
-                step="1"
-                [value]="liveFontSize() ?? defaultFontSize()"
-                (input)="liveFontSize.set(+fontSizeInput.value)"
-                (change)="commitFontSize(+fontSizeInput.value)"
-              />
-            </div>
+            }
             <div class="dg-column-menu-footer">
               <button type="button" class="btn btn-sm btn-link" [disabled]="allVisible()" (click)="showAllColumns()">
                 Show all columns

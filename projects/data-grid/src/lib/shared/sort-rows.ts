@@ -22,7 +22,7 @@ export const KEEP_ORDER: RowComparator<unknown> = { compare: () => 0 };
 /**
  * `items` sorted by the sorted column of `columns` (the one whose `defaultSortOrder` appfx set: 1 ascending,
  * -1 descending), or `items` itself when none is. By an app's own `sortComparator` if the column has one,
- * else by its value at `sortAndFilterByField`: numbers, dates and booleans as numbers, text naturally
+ * else by its value at `sortAndFilterByField` (or `field`: a column that sorts without a header filter): numbers, dates and booleans as numbers, text naturally
  * ("Task 2" before "Task 10") ignoring case, objects and arrays by `text` (the grid passes each row's
  * searchable text, so people sort by name). Empty values go last either way.
  */
@@ -40,7 +40,7 @@ export function sortRows<T>(
   if (given && typeof given === 'object' && given !== KEEP_ORDER) {
     return [...items].sort((a, b) => direction * given.compare(a, b));
   }
-  const field = (typeof given === 'string' ? given : column.sortAndFilterByField) as string;
+  const field = typeof given === 'string' ? given : (column.sortAndFilterByField ?? column.field);
   // Each value read once, not once per comparison. Empty values stay last whatever the direction.
   const keyed = items.map(item => ({ item, key: sortKey(item, field, text) }));
   keyed.sort((a, b) => {

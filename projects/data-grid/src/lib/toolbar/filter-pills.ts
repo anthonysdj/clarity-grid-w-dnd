@@ -198,7 +198,10 @@ export class FilterPills implements OnInit {
   );
 
   private readonly rowFilter = computed<((item: unknown) => boolean) | null>(() => {
-    const active = [...this.picks()].filter(([, picked]) => picked.length);
+    // Only groups shown now: a group the app took out of `filters` doesn't filter unseen (its picks are kept, for
+    // when it's back).
+    const fields = new Set(this.filters().map(f => f.field));
+    const active = [...this.picks()].filter(([field, picked]) => picked.length && fields.has(field));
     if (!active.length) return null;
     const empties = this.empties();
     const cache = this.grid.rowText();

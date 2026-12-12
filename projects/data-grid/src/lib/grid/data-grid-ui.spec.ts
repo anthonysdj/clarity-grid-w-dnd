@@ -41,6 +41,9 @@ interface Person {
       refreshButton
       [loading]="loading()"
       (refresh)="refreshes = refreshes + 1"
+      [resizableColumns]="resizable()"
+      [fontSizeControl]="fontSizeControl()"
+      [verticalBorders]="verticalBorders()"
     />
   `,
 })
@@ -60,6 +63,9 @@ class Host {
   readonly bulkActions = signal<GridBulkAction<Person>[]>([]);
   readonly bulkEvents: GridBulkActionEvent<Person>[] = [];
   readonly loading = signal(false);
+  readonly resizable = signal(true);
+  readonly fontSizeControl = signal(true);
+  readonly verticalBorders = signal(true);
   refreshes = 0;
 }
 
@@ -175,6 +181,16 @@ describe('DataGrid on screen', () => {
       expect(saved()).toBeNull();
     });
 
+    it('without fontSizeControl, has no slider and neither restores nor saves a font size', async () => {
+      await setUp(h => h.fontSizeControl.set(false), { version: 1, fontSize: 18 });
+      await click('Grid settings');
+      expect(document.querySelector('input[type=range]')).toBeNull();
+      expect(element.querySelector<HTMLElement>('dg-data-grid')!.style.getPropertyValue('--dg-font-size')).toBe('');
+      await click(checkbox('Name'));
+      expect(saved()?.hidden).toEqual(['name']);
+      expect(saved()?.fontSize).toBeUndefined();
+    });
+
     it('offers Reset to defaults only when there is something to reset', async () => {
       await setUp();
       await click('Grid settings');
@@ -185,6 +201,25 @@ describe('DataGrid on screen', () => {
       expect(headers()).toEqual(['Name', 'Start year', 'No.']);
       expect(button('Reset to defaults').disabled).toBe(true);
     });
+  });
+
+  it('without resizableColumns, has no resize handles and neither restores nor saves widths', async () => {
+    await setUp(h => h.resizable.set(false), { version: 1, widths: { name: '200px' } });
+    const grid = element.querySelector('dg-data-grid')!;
+    expect(grid.classList).toContain('dg-no-resize');
+    expect(grid.querySelector<HTMLElement>('clr-dg-column')!.style.width).not.toBe('200px');
+    await sortBy(0);
+    expect(saved()?.widths).toBeUndefined();
+    expect(saved()?.sort).toBeDefined();
+  });
+
+  it('drops the lines between columns without verticalBorders, and brings them back', async () => {
+    await setUp(h => h.verticalBorders.set(false));
+    const grid = element.querySelector('dg-data-grid')!;
+    expect(grid.classList).toContain('dg-no-vertical-borders');
+    host.verticalBorders.set(true);
+    await settle();
+    expect(grid.classList).not.toContain('dg-no-vertical-borders');
   });
 
   it('runs a row action on its row and reports it, by id or else label', async () => {
@@ -239,6 +274,23 @@ describe('DataGrid on screen', () => {
     await sortBy(1);
     expect(names()).toEqual(['Ben', 'Cy', 'Ana']);
     expect(saved()?.sort).toEqual({ column: 'startYear', order: -1 });
+  });
+
+  it('sorts and filters each column only where allowed, and ignores a saved sort or filter it no longer has', async () => {
+    await setUp(
+      h => h.columns.set([{ field: 'name', sortable: false }, { field: 'startYear', filterable: false }, { field: 'id' }]),
+      { version: 1, sort: { column: 'name', order: -1 }, filters: { startYear: '2019' } },
+    );
+    const header = (i: number) => element.querySelectorAll('clr-dg-column')[i];
+    const sorts = (i: number) => !!header(i).querySelector('button.datagrid-column-title');
+    const filters = (i: number) => !!header(i).querySelector('.datagrid-filter-toggle');
+    expect([sorts(0), filters(0)]).toEqual([false, true]);
+    expect([sorts(1), filters(1)]).toEqual([true, false]);
+    expect([sorts(2), filters(2)]).toEqual([true, true]);
+    expect(names()).toEqual(['Ben', 'Ana', 'Cy']);
+    // The first sort button is Start year's now: it sorts by its field without a filter.
+    await sortBy(0);
+    expect(names()).toEqual(['Cy', 'Ben', 'Ana']);
   });
 
   it('filters by a header filter, shows it as a chip with the total, and × clears it', async () => {

@@ -19,10 +19,13 @@ export class SavedSettings {
   /**
    * @param key The full key (prefix + `storageKey`), or nothing when the grid isn't saved.
    * @param store Where entries go: the app's store, or `localStorage`.
+   * @param usable Drops what the grid doesn't use from a stored entry (a feature turned off), so it's neither
+   *   restored nor counted as a change.
    */
   constructor(
     private readonly key: () => string | undefined,
     private readonly store: () => DataGridStore | null,
+    private readonly usable: (state: SavedGridState) => SavedGridState = state => state,
   ) {}
 
   /** The saved settings, or `null` (none, unreadable, or no key). An older separate font-size entry is merged in. */
@@ -39,7 +42,7 @@ export class SavedSettings {
     if (legacyFontSize > 0 && state?.fontSize === undefined) {
       state = { ...(state ?? { version: 1 }), fontSize: legacyFontSize };
     }
-    return state;
+    return state && this.usable(state);
   }
 
   /**
@@ -128,8 +131,11 @@ export function applySettings<T>(defs: ColumnDefinition<T>[], state: SavedGridSt
     if (state?.hidden && savedOrder.includes(id) && def.hideable !== false) def.hidden = state.hidden.includes(id);
     const width = state?.widths?.[id];
     if (width) def.width = width;
-    if (state?.filters && id in state.filters) def.defaultFilterValue = state.filters[id];
-    if (state?.sort?.column === id && def.sortAndFilterByField) def.defaultSortOrder = state.sort.order;
+    // Only where the column has a filter (and a sort) now: `filterable` / `sortable` may have been turned off since.
+    const filterable = def.stringFilter || def.filter || def.sortAndFilterByField;
+    if (filterable && state?.filters && id in state.filters) def.defaultFilterValue = state.filters[id];
+    const sortable = def.sortComparator || def.sortAndFilterByField;
+    if (sortable && state?.sort?.column === id) def.defaultSortOrder = state.sort.order;
   }
   if (defs.length && defs.every(d => d.hidden)) defs[0].hidden = false;
   const byId = new Map(defs.map(d => [d.uid!, d]));

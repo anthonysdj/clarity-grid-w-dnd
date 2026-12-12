@@ -150,6 +150,8 @@ let nextId = 0;
     // No rows, or none the filters let through: the grid's own message replaces Clarity's (data-grid.html).
     '[class.dg-empty]': 'emptyState() !== null',
     '[class.dg-virtual]': 'virtualMode()',
+    '[class.dg-no-resize]': '!resizableColumns()',
+    '[class.dg-no-vertical-borders]': '!verticalBorders()',
     '[style.--dg-virtual-lines]': 'virtualLines()',
   },
 })
@@ -198,6 +200,18 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   protected readonly showSaveButton = computed(() => this.saveMode() === 'manual' && !!this.storageKey());
   /** Show the cog that lets the user show and hide columns. */
   readonly columnMenu = input(true);
+  /**
+   * Let the user drag (or move with the keyboard) the edge of a column header to resize it. Off: no handles,
+   * and dragged widths are neither saved nor restored.
+   */
+  readonly resizableColumns = input(true, { transform: booleanAttribute });
+  /**
+   * Show the font size slider in the cog menu. Off: no slider, and the user's font size is neither saved nor
+   * restored (a `fontSize` you bind still applies).
+   */
+  readonly fontSizeControl = input(true, { transform: booleanAttribute });
+  /** Lines between the columns, in the rows and the header. Off: only the lines between rows. */
+  readonly verticalBorders = input(true, { transform: booleanAttribute });
 
   // ---- Rows ----------------------------------------------------------------------------------
 
@@ -439,6 +453,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   private readonly settings = new SavedSettings(
     () => this.settingsKey(),
     () => this.store(),
+    state => this.usableSettings(state),
   );
 
   /**
@@ -805,11 +820,23 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
 
   /** The settings as the user has them now (appfx keeps widths, sort and filters on the definitions). */
   private currentSettings(): SavedGridState {
-    return settingsOf(this.managedColumns(), this.defaultDefinitions(), {
-      fontSize: this.fontSize(),
-      extra: this.extraState(),
-      toolbar: this.toolbarFilters.picks(),
-    });
+    return this.usableSettings(
+      settingsOf(this.managedColumns(), this.defaultDefinitions(), {
+        fontSize: this.fontSize(),
+        extra: this.extraState(),
+        toolbar: this.toolbarFilters.picks(),
+      }),
+    );
+  }
+
+  /** `state` less what the user can't change here: widths without `resizableColumns`, the font size without `fontSizeControl`. */
+  private usableSettings(state: SavedGridState): SavedGridState {
+    const { widths, fontSize, ...rest } = state;
+    return {
+      ...rest,
+      ...(widths && this.resizableColumns() ? { widths } : {}),
+      ...(fontSize !== undefined && this.fontSizeControl() ? { fontSize } : {}),
+    };
   }
 
   /** The settings of an untouched grid. */
@@ -987,16 +1014,22 @@ function toDefinition<T>(column: GridColumn<T>, rowText?: () => RowTextCache<T>)
     hidden: column.hidden ?? false,
     hideable: column.hideable ?? true,
   };
-  if (column.sortable ?? true) {
-    definition.sortAndFilterByField = column.field;
+  const sortable = column.sortable ?? true;
+  const filterable = column.filterable ?? true;
+  // appfx shows the header filter whenever `sortAndFilterByField` is set (and Clarity then sorts by it too), so
+  // it's set only for both; a sort alone is `sortComparator`, a filter alone `stringFilter`.
+  if (sortable && filterable) definition.sortAndFilterByField = column.field;
+  if (sortable) {
+    // The grid sorts the rows itself (sortedItems: objects by their text, empty values last both ways);
+    // Clarity shows the arrows and keeps that order.
+    definition.sortComparator = KEEP_ORDER;
+  }
+  if (filterable) {
     // The header filter. appfx's own compares `'' + value`, so objects and arrays (an author `{ name, email }`,
     // a list of people) never match: "[object Object]". This one searches what the toolbar search does, for
     // this column: the raw value all the way in, dates in several forms, and what the cell shows.
     // Clarity calls it for every row on every filter pass, and the grid too (columnFilteredItems): the text
     // comes from the cache, built once per row.
-    // The grid sorts the rows itself (sortedItems: objects by their text, empty values last both ways);
-    // Clarity shows the arrows and keeps that order.
-    definition.sortComparator = KEEP_ORDER;
     definition.stringFilter = {
       accepts: (item: T, search: string) =>
         textMatches(rowText ? rowText().text(item, column.field, column) : fieldText(item, column.field, column), search),

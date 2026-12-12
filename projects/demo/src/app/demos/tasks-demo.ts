@@ -1,5 +1,5 @@
 import { RouterLink } from '@angular/router';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { eyeIcon, pencilIcon, tasksIcon, trashIcon, userIcon } from '@clr/angular/icon';
 import {
   DataGrid,
@@ -35,9 +35,92 @@ const PRIORITY_COLORS: Record<string, GridTagColor> = {
   Low: 'gray',
 };
 
+/** Grid features the demo lets you switch on and off. Kept in this browser (localStorage), not on the server. */
+const FEATURES = [
+  // Grid
+  { key: 'columnMenu', label: 'Cog menu', group: 'Grid' },
+  { key: 'resizableColumns', label: 'Column resizing', group: 'Grid' },
+  { key: 'fontSizeControl', label: 'Font size slider', group: 'Grid', needs: 'columnMenu' },
+  { key: 'verticalBorders', label: 'Vertical cell borders', group: 'Grid' },
+  { key: 'sortable', label: 'Sorting', group: 'Grid' },
+  { key: 'filterable', label: 'Header filters', group: 'Grid' },
+  { key: 'hideable', label: 'Hiding columns', group: 'Grid', needs: 'columnMenu' },
+  { key: 'refreshButton', label: 'Refresh button', group: 'Grid' },
+  { key: 'savedSettings', label: 'Saved settings', group: 'Grid' },
+  { key: 'manualSave', label: 'Manual save (Save / Discard)', group: 'Grid', needs: 'savedSettings' },
+  { key: 'rowActions', label: 'Row actions', group: 'Rows' },
+  { key: 'compactRowActions', label: 'Compact row actions (⋯)', group: 'Rows', needs: 'rowActions' },
+  { key: 'rowColor', label: 'Row tints (unread tasks)', group: 'Rows' },
+  { key: 'selection', label: 'Row selection', group: 'Rows' },
+  { key: 'bulkActions', label: 'Bulk actions', group: 'Rows', needs: 'selection' },
+  { key: 'showAllOption', label: '"All" page size', group: 'Rows' },
+  { key: 'virtualScroll', label: 'Virtual scrolling (no pages)', group: 'Rows' },
+  // Toolbar
+  { key: 'search', label: 'Search', group: 'Toolbar' },
+  { key: 'datePicker', label: 'Search date picker', group: 'Toolbar', needs: 'search' },
+  { key: 'typePills', label: 'Type pills', group: 'Toolbar' },
+  { key: 'statusPills', label: 'Status pills', group: 'Toolbar' },
+  { key: 'memberFilter', label: 'Team member filter', group: 'Toolbar' },
+] as const;
+
+type FeatureKey = (typeof FEATURES)[number]['key'];
+type DemoFeatures = Record<FeatureKey, boolean>;
+
+const FEATURES_KEY = 'demo-tasks-features';
+/** Off by default: only virtual scrolling (the Virtual scrolling tab shows it). */
+const DEFAULT_OFF: readonly FeatureKey[] = ['virtualScroll'];
+const DEFAULT_FEATURES = Object.fromEntries(FEATURES.map(f => [f.key, !DEFAULT_OFF.includes(f.key)])) as DemoFeatures;
+const FEATURE_GROUPS = ['Grid', 'Rows', 'Toolbar'].map(name => ({
+  name,
+  features: FEATURES.filter(f => f.group === name),
+}));
+
+function readFeatures(): DemoFeatures {
+  const features = { ...DEFAULT_FEATURES };
+  try {
+    const stored = JSON.parse(localStorage.getItem(FEATURES_KEY) ?? 'null') as Partial<DemoFeatures> | null;
+    for (const { key } of FEATURES) {
+      const value = stored?.[key];
+      if (typeof value === 'boolean') features[key] = value;
+    }
+  } catch {
+    // Unreadable: the defaults.
+  }
+  return features;
+}
+
 const updated = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 
-/** The full-page demo: 1,000 test-paper authoring tasks, every feature on. */
+const COLUMNS: GridColumn<Task>[] = [
+  { field: 'key', label: 'ID', width: '100px' },
+  // Icon, plus a second line with the subject and estimate.
+  { field: 'title', icon: tasksIcon, subtext: (_, t) => `${t.subject} · ${t.estimate} h` },
+  { field: 'type', tag: type => TYPE_COLORS[type] },
+  // The same text in the cell for tasks with no status: a grey pill.
+  { field: 'status', tag: status => STATUS_COLORS[status], empty: 'No status' },
+  { field: 'priority', tag: priority => PRIORITY_COLORS[priority] },
+  // Pills; `true` gives each subject its own colour.
+  { field: 'subject', tag: true },
+  // An object value: the link shows the author's name and opens an email about the task.
+  {
+    field: 'owner',
+    label: 'Author',
+    icon: userIcon,
+    link: (owner, t) => [{ text: owner.name, href: mailto(owner.email, { subject: `${t.key}: ${t.title}` }) }],
+  },
+  // An array of people: one line each, name and a mail link. The "Team member" filter searches this field.
+  { field: 'assignees', label: 'Assigned to', each: p => ({ text: p.name, href: mailto(p.email) }) },
+  // An array of plain strings, one line each.
+  { field: 'labels', each: label => label },
+  // An ISO date string, shown as is. Searching "jun 2026" finds it.
+  { field: 'dueDate', label: 'Due date' },
+  // The data holds a timestamp; only the cell shows it as a date. Searching "jun 2026" still finds it.
+  { field: 'updatedAt', label: 'Last updated', format: value => updated.format(value) },
+  // Long name: the header shows the short text, the full name shows on hover and in the column menu.
+  { field: 'estimate', label: 'Estimated effort (hours)', shortLabel: 'Est. (h)' },
+];
+
+/** The full-page demo: 1,000 test-paper authoring tasks, features switched on and off above the grid. */
 @Component({
   selector: 'app-tasks-demo',
   imports: [DataGrid, GridSearch, FilterPills, MemberFilter, RouterLink],
@@ -49,6 +132,52 @@ export class TasksDemo {
   protected readonly tasks = signal(generateTasks(1000));
   protected readonly selected = signal<Task[]>([]);
   protected readonly loading = signal(false);
+
+  /** The feature switches above the grid, saved in this browser. */
+  protected readonly features = signal(readFeatures());
+  protected readonly featureGroups = FEATURE_GROUPS;
+  protected readonly featuresOn = computed(() => FEATURES.filter(f => this.isOn(f.key)).length);
+  protected readonly featureCount = FEATURES.length;
+  /** The grid, for the column order under it (it's re-created when virtual scrolling is switched). */
+  protected readonly grid = viewChild<DataGrid<Task>>(DataGrid);
+
+  constructor() {
+    effect(() => {
+      try {
+        localStorage.setItem(FEATURES_KEY, JSON.stringify(this.features()));
+      } catch {
+        // Storage unavailable: the switches still work, just not after a reload.
+      }
+    });
+  }
+
+  protected setFeature(key: FeatureKey, on: boolean): void {
+    this.features.update(features => ({ ...features, [key]: on }));
+    if (key === 'selection' && !on) this.selected.set([]);
+  }
+
+  /** Switched on, and so is the feature it works inside (bulk actions need selection, and so on). */
+  protected isOn(key: FeatureKey): boolean {
+    const feature = FEATURES.find(f => f.key === key);
+    const needs = feature && 'needs' in feature ? feature.needs : undefined;
+    return this.features()[key] && (!needs || this.isOn(needs));
+  }
+
+  protected needsOff(feature: (typeof FEATURES)[number]): boolean {
+    return 'needs' in feature && !this.isOn(feature.needs);
+  }
+
+  protected resetFeatures(): void {
+    this.features.set({ ...DEFAULT_FEATURES });
+  }
+
+  /** The columns, with sorting, header filters and hiding switched as the features say. */
+  protected readonly columns = computed<GridColumn<Task>[]>(() => {
+    const sortable = this.isOn('sortable');
+    const filterable = this.isOn('filterable');
+    const hideable = this.isOn('hideable');
+    return COLUMNS.map(column => ({ ...column, sortable, filterable, hideable }));
+  });
 
   /** The settings as saved on the mock server, shown under the grid so you can see what gets saved. */
   private readonly api = inject(ContextApi);
@@ -65,40 +194,24 @@ export class TasksDemo {
    * Filter pills above the grid: one group per field. Picks in a group match any of them, groups combine
    * (type AND status), counts follow the other group's picks, and the picks are saved with the grid.
    */
-  protected readonly pillFilters: GridPillFilter<Task>[] = [
-    { field: 'type', label: 'Type', options: Object.keys(TYPE_COLORS), colors: TYPE_COLORS },
+  protected readonly pillFilters = computed<GridPillFilter<Task>[]>(() => [
+    ...(this.isOn('typePills')
+      ? [{ field: 'type', label: 'Type', options: Object.keys(TYPE_COLORS), colors: TYPE_COLORS } as const]
+      : []),
     // Tasks with no status get their own pill, last. (`empty: 'Not Started'` would count them as not started.)
-    { field: 'status', label: 'Status', options: Object.keys(STATUS_COLORS), colors: STATUS_COLORS, empty: 'No status' },
-  ];
+    ...(this.isOn('statusPills')
+      ? [
+          {
+            field: 'status',
+            label: 'Status',
+            options: Object.keys(STATUS_COLORS),
+            colors: STATUS_COLORS,
+            empty: 'No status',
+          } as const,
+        ]
+      : []),
+  ]);
 
-  protected readonly columns: GridColumn<Task>[] = [
-    { field: 'key', label: 'ID', width: '100px' },
-    // Icon, plus a second line with the subject and estimate.
-    { field: 'title', icon: tasksIcon, subtext: (_, t) => `${t.subject} · ${t.estimate} h` },
-    { field: 'type', tag: type => TYPE_COLORS[type] },
-    // The same text in the cell for tasks with no status: a grey pill.
-    { field: 'status', tag: status => STATUS_COLORS[status], empty: 'No status' },
-    { field: 'priority', tag: priority => PRIORITY_COLORS[priority] },
-    // Pills; `true` gives each subject its own colour.
-    { field: 'subject', tag: true },
-    // An object value: the link shows the author's name and opens an email about the task.
-    {
-      field: 'owner',
-      label: 'Author',
-      icon: userIcon,
-      link: (owner, t) => [{ text: owner.name, href: mailto(owner.email, { subject: `${t.key}: ${t.title}` }) }],
-    },
-    // An array of people: one line each, name and a mail link. The "Team member" filter searches this field.
-    { field: 'assignees', label: 'Assigned to', each: p => ({ text: p.name, href: mailto(p.email) }) },
-    // An array of plain strings, one line each.
-    { field: 'labels', each: label => label },
-    // An ISO date string, shown as is. Searching "jun 2026" finds it.
-    { field: 'dueDate', label: 'Due date' },
-    // The data holds a timestamp; only the cell shows it as a date. Searching "jun 2026" still finds it.
-    { field: 'updatedAt', label: 'Last updated', format: value => updated.format(value) },
-    // Long name: the header shows the short text, the full name shows on hover and in the column menu.
-    { field: 'estimate', label: 'Estimated effort (hours)', shortLabel: 'Est. (h)' },
-  ];
 
   /** Each entry has its own label, icon and function, called with the row's task. */
   protected readonly rowActions: GridRowAction<Task>[] = [

@@ -34,13 +34,13 @@ function fakeGrid(saved: Record<string, unknown> = {}) {
 
 @Component({
   imports: [FilterPills],
-  template: `<dg-filter-pills [filters]="filters" [(selected)]="selected" />`,
+  template: `<dg-filter-pills [filters]="filters()" [(selected)]="selected" />`,
 })
 class Host {
-  readonly filters: GridPillFilter<Task>[] = [
+  readonly filters = signal<GridPillFilter<Task>[]>([
     { field: 'type', label: 'Type', options: ['element', 'instance'] },
     { field: 'status', label: 'Status', options: ['done', 'doing', 'todo'] },
-  ];
+  ]);
   readonly selected = signal<GridPillSelection>({});
 }
 
@@ -103,6 +103,21 @@ describe('FilterPills', () => {
     expect(grid.toolbarFilters.picks()).toEqual({ pills: { status: ['done'] } });
     await pick({});
     expect(grid.toolbarFilters.picks()).toEqual({});
+  });
+
+  it('stops filtering by a group the app takes out, and filters again when it is back', async () => {
+    await setUp();
+    await pick({ type: ['element'], status: ['todo'] });
+    expect(grid.shownIds()).toEqual([3]);
+    const all = fixture.componentInstance.filters();
+    fixture.componentInstance.filters.set([all[0]]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(grid.shownIds()).toEqual([1, 2, 3]);
+    fixture.componentInstance.filters.set(all);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(grid.shownIds()).toEqual([3]);
   });
 
   it('starts with the picks the grid restored', async () => {
