@@ -1,0 +1,27 @@
+# Weekly update PRs for npm packages and the GitHub Actions the workflows use (pinned to SHAs).
+# The cooldown waits a few days after a release before proposing it: most malicious versions are
+# found and pulled from the registry within that time. Security fixes aren't held back by it.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+      semver-major-days: 14
+    groups:
+      angular:
+        patterns: ['@angular/*', '@angular-devkit/*', '@schematics/angular']
+      clarity:
+        patterns: ['@clr/*', '@cds/*']
+      lint:
+        patterns: ['eslint*', '@eslint/*', 'typescript-eslint', 'angular-eslint', '@angular-eslint/*']
+    open-pull-requests-limit: 10
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5

@@ -14,6 +14,13 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   arrays with `GridPath<T>[]`). Specs sit next to their files.
 - Releases are done by the user only (bump version, tag `vX.Y.Z` on main → `.github/workflows/publish.yml`
   publishes with provenance via npm Trusted Publishing). Don't put publishing steps in the READMEs.
+- Supply chain (2026-12-12, user's request): `publish.yml` is two jobs: `build` (npm ci, `npm audit signatures`,
+  test, build, `npm pack`, uploads the tarball; no `id-token`) and `publish` (`id-token: write`, `npm` environment,
+  installs nothing: pinned npm 11.21.3, publishes the downloaded tarball with `--provenance --ignore-scripts`).
+  No npm cache in releases. Actions pinned to commit SHAs (`# vX.Y.Z` comments) in both workflows,
+  `persist-credentials: false`. `.github/dependabot.yml` (npm + actions, weekly, 5-day cooldown), `SECURITY.md`
+  (private vulnerability reporting). Settings the user does by hand: npm "disallow tokens", environment
+  reviewers, rulesets for `main` and `v*` tags.
 - `projects/demo/`: the demo app (`npm start`). Main tab: **Tasks** (`task-data.ts`, 1,000 seeded test tasks, the
   user's real domain: type test-element/test-instance, status Completed/In Progress/Not Started). The Examples tab
   still uses `employee-data.ts` (contact samples). It imports `@tontonton/clarity-grid-w-dnd`, mapped in the root
