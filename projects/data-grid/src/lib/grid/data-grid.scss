@@ -59,7 +59,8 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   --dg-hover: #f7f8fa;
   --dg-selected: #e8f0fe;
   --dg-selected-hover: #dbe7fd;
-  --dg-accent: #2d7ff9;
+  /* 4.5:1 or more on every row background (white, hover, selected, tints): links and text use it. */
+  --dg-accent: #1a60d0;
   --dg-text: #1d1f25;
   --dg-muted: #616670;
   --dg-button-background: #fff;
@@ -415,6 +416,19 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     background-color: var(--clr-datagrid-row-selected-hover-background-color);
   }
 
+  /* Clarity's other row states, as on its own sticky cells: pressed, and with its detail pane open. */
+  .datagrid-row-detail-open:not(:hover) clr-dg-cell:has(dg-row-actions, dg-pin-cell) {
+    background-color: var(--clr-datagrid-detail-pane-open-row-bg-color);
+  }
+
+  .datagrid-row:active clr-dg-cell:has(dg-row-actions, dg-pin-cell) {
+    background-color: var(--clr-datagrid-row-active-color);
+  }
+
+  .datagrid-row.datagrid-selected:active clr-dg-cell:has(dg-row-actions, dg-pin-cell) {
+    background-color: var(--clr-datagrid-row-selected-active-background-color);
+  }
+
   /*
    * Row tints (rowColor): a cell sets data-dg-row-color on its row (see CellBase). Every cell gets the
    * colour, the sticky actions cell included, so it stays opaque, and so does the row's cell strip, so the
@@ -544,11 +558,19 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     opacity: 1;
   }
 
-  /* Touch screens have no hover: the pins show, faintly. */
+  /*
+   * Where hover can't reveal them, the pins show: on touch screens, and while the keyboard moves through the
+   * rows (so a keyboard user sees the column before reaching a button). 0.8 keeps the icon at 3:1 contrast
+   * (WCAG 1.4.11), also on selected rows.
+   */
   @media (hover: none) {
-    .dg-pin-button:not(.dg-pinned) {
-      opacity: 0.5;
+    .dg-pin-button:not(.dg-pinned, :focus-visible) {
+      opacity: 0.8;
     }
+  }
+
+  &:not(.dg-pointer-focus) .datagrid:focus-within clr-dg-row:not(:hover) .dg-pin-button:not(.dg-pinned, :focus-visible) {
+    opacity: 0.8;
   }
 
   /*
@@ -728,6 +750,17 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     &:hover {
       text-decoration: underline;
     }
+
+    /*
+     * Reached with the arrow keys (Clarity focuses a cell's link): a ring and an underline, so the eye finds
+     * it. Close to the text: cells clip what sticks out.
+     */
+    &:focus-visible {
+      outline: 2px solid var(--dg-accent);
+      outline-offset: 1px;
+      border-radius: 2px;
+      text-decoration: underline;
+    }
   }
 
   /*
@@ -743,7 +776,12 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
-    gap: var(--cds-global-space-3);
+    /*
+     * One gap between the toolbar's parts and between its buttons, so "Showing X of Y", Refresh and the cog sit
+     * evenly apart (the parts used a smaller gap than the buttons: user's report).
+     */
+    --dg-toolbar-gap: var(--cds-global-space-6);
+    gap: var(--dg-toolbar-gap);
     min-height: calc(var(--dg-cell-size) * 36 / 13);
     /* Room above and below the controls, on one line or two. */
     padding: var(--cds-global-space-5);
@@ -867,7 +905,7 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     display: flex;
     flex: 0 0 auto;
     align-items: center;
-    gap: var(--cds-global-space-6);
+    gap: var(--dg-toolbar-gap);
     margin-left: auto;
 
     .btn-link:not(.btn-icon) {
@@ -1107,6 +1145,24 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
    */
   &.dg-pointer-focus .datagrid .datagrid-cell:focus {
     outline: none;
+  }
+
+  /*
+   * While Back to top shows, room under the last row so it can scroll clear of the button, and a focused
+   * cell is scrolled into view above it, not under it (WCAG 2.4.11). Paged rows only: in virtual mode the CDK
+   * sizes the scroll area itself.
+   */
+  &.dg-scroll-top-shown {
+    --dg-scroll-top-space: 48px;
+
+    .datagrid,
+    .datagrid-content-virtual {
+      scroll-padding-bottom: var(--dg-scroll-top-space);
+    }
+
+    &:not(.dg-virtual) .datagrid-table {
+      padding-bottom: var(--dg-scroll-top-space);
+    }
   }
 
   /* Back to top: a pill over the bottom of the rows, centred, clear of the Actions column. */

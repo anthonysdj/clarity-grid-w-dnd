@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { RouterLink } from '@angular/router';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { eyeIcon, pencilIcon, tasksIcon, trashIcon, userIcon } from '@clr/angular/icon';
@@ -185,6 +186,8 @@ export class TasksDemo {
 
   /** The settings as saved on the mock server, shown under the grid so you can see what gets saved. */
   private readonly api = inject(ContextApi);
+  /** Says what a delete did: the row just disappears, which a screen reader doesn't tell. */
+  private readonly announcer = inject(LiveAnnouncer);
   protected readonly saves = this.api.saves;
   protected readonly serverRecord = computed(() => {
     // This page's context (app.routes.ts); the Examples page has its own.
@@ -232,6 +235,7 @@ export class TasksDemo {
   private remove(task: Task): void {
     this.tasks.update(list => list.filter(t => t.id !== task.id));
     this.selected.update(list => list.filter(t => t.id !== task.id));
+    void this.announcer.announce(`Deleted ${task.key}`);
   }
 
   /** The toolbar's Bulk actions menu: each entry runs on the selected tasks. */
@@ -254,6 +258,7 @@ export class TasksDemo {
         const ids = new Set(tasks.map(t => t.id));
         this.tasks.update(list => list.filter(t => !ids.has(t.id)));
         this.selected.set([]);
+        void this.announcer.announce(`Deleted ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`);
       },
     },
   ];

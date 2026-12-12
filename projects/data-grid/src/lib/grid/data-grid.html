@@ -112,7 +112,8 @@
           next to the button; once saved, the button shows a check.
         -->
         @if (unsavedChanges()) {
-          <span class="dg-unsaved-note" role="status">Unsaved changes</span>
+          <!-- Announced by the grid (announceChanges): a status added with its text is often not read. -->
+          <span class="dg-unsaved-note">Unsaved changes</span>
           <button
             type="button"
             class="btn btn-sm btn-link dg-discard-button"
@@ -298,7 +299,7 @@
   />
 }
 @if (emptyState(); as empty) {
-  <div class="dg-empty-message" role="status">
+  <div class="dg-empty-message">
     @if (empty === 'no-matches') {
       <cds-icon shape="filter" size="24" aria-hidden="true"></cds-icon>
       <span>{{ noMatchesLabel() }}</span>

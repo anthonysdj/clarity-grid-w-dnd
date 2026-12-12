@@ -186,6 +186,7 @@ export function maintainClarityHeaders(host: HTMLElement, facts: HeaderFacts): (
     fitVirtualRows(facts.virtualGrid(), host);
     fitScrollbarSpacer(host);
     fitPinColumn(host, facts.hasPinColumn());
+    tabbableSelection(host);
     // Header cells are re-created as columns change: watch the current ones, drop the ones that are gone.
     const current = new Set(headers);
     for (const cell of observed) if (!current.has(cell)) resizes.unobserve(cell);
@@ -382,6 +383,47 @@ export function refreshHeaderDropList(host: HTMLElement, registry: DragDropRegis
   const header = headerCells(host)[0];
   const list = header && registry.getDragDirectiveForNode(header)?.dropContainer;
   if (list) (list as unknown as { _scrollableParentsResolved: boolean })._scrollableParentsResolved = false;
+}
+
+/**
+ * Clarity takes its selection checkboxes and radios out of the Tab order (`tabindex="-1"`, for its arrow-key
+ * navigation), but the buttons and links in the cells stay in it: Tab went pin, link, Actions… and never
+ * reached a checkbox (user's report). Put back, Tab goes along each row: checkbox, pin, links, Actions. The
+ * attribute is static in Clarity's template, so it stays once changed; reused rows keep it.
+ */
+function tabbableSelection(host: HTMLElement): void {
+  for (const input of host.querySelectorAll<HTMLInputElement>('.datagrid-select input[tabindex="-1"]')) {
+    input.tabIndex = 0;
+  }
+}
+
+/**
+ * Keeps a column resize a plain drag. Clarity's resize handle is a CDK drag inside appfx's draggable header, so
+ * the CDK puts it in appfx's header drop list too (appfx's drop handling counts on that, so it stays). Dragged,
+ * it then also sorted the list, shifting the other headers, and scrolled the grid sideways near its edges, the
+ * header being resized sliding out of sight (user's report). While a handle is pressed, the list neither sorts
+ * nor scrolls: the list hands both settings to the drag when it starts, and they're back for the next drag.
+ */
+export function keepHeadersStillWhileResizing(host: HTMLElement, registry: DragDropRegistry): () => void {
+  const doc = host.ownerDocument;
+  const onPointerDown = (event: PointerEvent): void => {
+    const handle = event.target instanceof Element ? event.target.closest('.datagrid-column-handle') : null;
+    const list = handle ? registry.getDragDirectiveForNode(handle)?.dropContainer : null;
+    if (!list) return;
+    const { sortingDisabled, autoScrollDisabled } = list;
+    list.sortingDisabled = true;
+    list.autoScrollDisabled = true;
+    const restore = (): void => {
+      list.sortingDisabled = sortingDisabled;
+      list.autoScrollDisabled = autoScrollDisabled;
+      doc.removeEventListener('pointerup', restore, true);
+      doc.removeEventListener('pointercancel', restore, true);
+    };
+    doc.addEventListener('pointerup', restore, true);
+    doc.addEventListener('pointercancel', restore, true);
+  };
+  host.addEventListener('pointerdown', onPointerDown, true);
+  return () => host.removeEventListener('pointerdown', onPointerDown, true);
 }
 
 /**

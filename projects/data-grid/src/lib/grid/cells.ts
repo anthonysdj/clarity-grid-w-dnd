@@ -215,7 +215,9 @@ export interface PinCellConfig<T> extends RowPaintConfig<T> {
   toggle: (item: T) => void;
   /** Names the row in the button's accessible name ("Pin to top: Ana Santos"). */
   rowLabel: Signal<((item: T) => string) | undefined>;
+  /** The button's name, pinned or not: `aria-pressed` tells which. */
   pinLabel: Signal<string>;
+  /** The tooltip on a pinned row's button. */
   unpinLabel: Signal<string>;
 }
 
@@ -273,14 +275,19 @@ export class PinCell<T> extends CellBase<T> {
     return this.item !== undefined && this.config.isPinned(this.item);
   }
 
-  /** What a click does: pin, or unpin. */
+  /** The tooltip: what a click does, pin or unpin. */
   protected get label(): string {
     return this.pinned ? this.config.unpinLabel() : this.config.pinLabel();
   }
 
+  /**
+   * The same name either way ("Pin to top: Ana Santos"), with `aria-pressed` for the state: a name that
+   * flipped too would read "Unpin, toggle button, pressed".
+   */
   protected get ariaLabel(): string {
     const rowLabel = this.config.rowLabel();
-    return rowLabel ? `${this.label}: ${rowLabel(this.item)}` : this.label;
+    const label = this.config.pinLabel();
+    return rowLabel ? `${label}: ${rowLabel(this.item)}` : label;
   }
 }
 

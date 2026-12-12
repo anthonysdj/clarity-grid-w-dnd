@@ -258,6 +258,32 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   pointerdown, cleared on keydown: `trackPointerFocus`, clarity-dom.ts). Not `:not(:focus-visible)`: Chromium counts
   Clarity's script focus after a click as visible (the e2e test caught it).
   Pinning from the keyboard puts focus back on the pin button after the row moves (`PinCell.toggle`, `detail` 0).
+- Accessibility pass (user's request, 2026-12-13, after a WCAG 2.1 AA audit, "fix all of it"): light
+  `--dg-accent` #1a60d0 (was #2d7ff9, 3.8:1: links, badge, calendar pick; now 4.5:1+ on every row background,
+  tints and selected-hover included). `ariaLabel` input → Clarity's `[role="grid"]` (afterEveryRender, guarded;
+  appfx has no input). CDK `LiveAnnouncer` for changes: pin/unpin ("X pinned to the top"), a cog-menu arrow-key
+  move ("Name moved to position 2 of 3"), the empty message (not on first render), "Unsaved changes", "Settings
+  saved"; `role="status"` removed from the empty message and the unsaved note (added with their text: often
+  not read; "Showing X of Y" keeps its own, always in the page). Pin button: one name (`pinLabel`) +
+  `aria-pressed`, the tooltip still flips. Pins at opacity 0.8 (3:1) on touch and while the keyboard is in the
+  rows (`:not(.dg-pointer-focus) .datagrid:focus-within`). Back to top: host `dg-scroll-top-shown` adds
+  `scroll-padding-bottom` + paged `.datagrid-table` bottom padding (48px). Search hint mentions Alt+Down only
+  with `datePicker`, plus `aria-keyshortcuts`. Clarity's column resize handle already takes ←/→. Demo: every
+  grid named, Delete announced (app's job: the grid doesn't know). README "Accessibility" section.
+- Keyboard and resize (user's reports, 2026-12-13): Tab stopped on every pin/link/Actions button but never
+  on Clarity's row checkbox (static `tabindex="-1"` in Clarity's template, for its arrow-key navigation).
+  `tabbableSelection` (clarity-dom.ts, header pass) sets `.datagrid-select input` back to 0: Tab goes checkbox,
+  pin, links, Actions, next row. Tried first: our controls `tabindex="-1"` too (grid = one Tab stop, arrows
+  inside, the WAI-ARIA way); user rejected it (Tab from a checkbox left the grid). Arrows still work.
+  Cell links get a `:focus-visible` ring + underline. Column resize: Clarity's handle is a `cdkDrag` inside
+  appfx's header `cdkDrag`, so the CDK adds it to appfx's header drop list (appfx's drop math relies on that:
+  "index … start from 1": don't remove them). Dragged, it sorted the list and auto-scrolled the grid
+  sideways, the header sliding away (user: "that header disappears"). `keepHeadersStillWhileResizing`
+  (clarity-dom.ts) sets the list's `sortingDisabled` + `autoScrollDisabled` on pointerdown on a handle and
+  restores them on pointerup (the list copies both onto the drag at `beforeStarted`).
+- Toolbar spacing (user's report, 2026-12-13): one `--dg-toolbar-gap` (space-6) for the toolbar's parts and
+  the buttons in `.dg-toolbar-actions`; the parts had space-3, so "Showing X of Y" sat closer to Refresh than
+  Refresh to the cog. The cog's padding is cancelled by negative margins, so the gap is measured to its icon.
 - Missing values (user's real data has tasks without a status, 2026-12-05): column `empty` (text, and a grey pill with
   `tag`; ContentCell `emptyView`; search finds the text) and pill group `empty` (`string | GridPillOption`: a new
   value = own pill, last; an existing value = those rows count as it). Demo: ~1 in 37 tasks has no status, both set
@@ -299,7 +325,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   dates (cap 5000, then cleared). Header filter recount waits 150 ms of no typing only over 5000 rows
   (`BIG_TABLE`); Clarity filters the rows at once anyway.
 - **Pinning is left-only**, so the right column uses CSS sticky. This works because `.datagrid-table` is a flex item
-  with `min-width: auto` (rows are as wide as their content). Sticky cells need explicit hover and selected backgrounds.
+  with `min-width: auto` (rows are as wide as their content). Sticky cells need explicit backgrounds for every row state Clarity colours: hover, selected, pressed (`:active`), detail pane open (a white pin cell on a pressed row was a user report).
 - **Cell renderers** are created with `createComponent` inside appfx's `appfx-dg-cell-container`, so in CSS a
   renderer is a *descendant* of `clr-dg-cell`, never a child: `clr-dg-cell:has(dg-pin-cell)`, not `:has(> …)`
   (that never matched: the pin cells scrolled away while their header stuck, user's bug 2026-12-12). `item`/`column`

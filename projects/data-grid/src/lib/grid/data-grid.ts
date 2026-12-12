@@ -1,7 +1,8 @@
-import { A11yModule } from '@angular/cdk/a11y';
+import { A11yModule, LiveAnnouncer } from '@angular/cdk/a11y';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, DragDropRegistry } from '@angular/cdk/drag-drop';
 import { CdkConnectedOverlay, ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import {
+  afterEveryRender,
   afterNextRender,
   booleanAttribute,
   ChangeDetectionStrategy,
@@ -64,6 +65,7 @@ import {
   ALL_ROWS,
   clarityPager,
   interceptAllRowsPick,
+  keepHeadersStillWhileResizing,
   maintainClarityHeaders,
   maintainToolbarLayout,
   measureBaseFontSize,
@@ -194,6 +196,8 @@ let nextId = 0;
     '[style.--dg-pin-icon]': 'canPin() ? pinIconUrl : null',
     '[style.--dg-pin-icon-solid]': 'canPin() ? pinIconSolidUrl : null',
     '[class.dg-has-pins]': 'pinnedIds().size > 0',
+    // Room under the last row for Back to top (data-grid.scss).
+    '[class.dg-scroll-top-shown]': 'showScrollTop()',
   },
 })
 export class DataGrid<T, Extra = unknown> implements OnInit {
@@ -292,8 +296,12 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   readonly pinnable = input(false, { transform: booleanAttribute });
   /** The pinned rows' ids (`trackBy`), in the order they were pinned. Bind it two-way: `[(pinned)]`. */
   readonly pinned = model<(string | number)[]>([]);
-  /** The pin button's tooltip and accessible name (with `rowLabel`: "Pin to top: Ana Santos"). */
+  /**
+   * The pin button's accessible name, pinned or not (with `rowLabel`: "Pin to top: Ana Santos"; screen readers
+   * add "pressed" on pinned rows), and its tooltip on unpinned rows.
+   */
   readonly pinLabel = input('Pin to top');
+  /** The pin button's tooltip on pinned rows. */
   readonly unpinLabel = input('Unpin');
 
   /**
@@ -302,6 +310,12 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   readonly scrollTopButton = input(true, { transform: booleanAttribute });
   /** Its text. */
   readonly scrollTopLabel = input('Back to top');
+
+  /**
+   * The grid's name for screen readers, e.g. "Tasks": read when the focus enters the rows. Name every grid,
+   * above all when a page has more than one.
+   */
+  readonly ariaLabel = input<string>();
 
   /** `'single'` or `'multi'` adds a checkbox/radio column. */
   readonly selection = input<GridSelection>('none');
@@ -600,7 +614,11 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   /** Pins a row (at the end of the pins), or unpins it. */
   togglePin(item: T): void {
     const id = this.idOf(item);
-    this.pinned.update(ids => (ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id]));
+    const unpin = this.pinned().includes(id);
+    this.pinned.update(ids => (unpin ? ids.filter(other => other !== id) : [...ids, id]));
+    // The row jumps to (or from) the top: say so, as the eye sees it.
+    const name = this.rowLabel()?.(item) ?? 'Row';
+    void this.announcer.announce(unpin ? `${name} unpinned` : `${name} pinned to the top`);
   }
 
   /** Built once, so the grid sees the same definition every time. */
@@ -788,8 +806,21 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   private readonly toolbarStart = viewChild<ElementRef<HTMLElement>>('toolbarStart');
   private readonly toolbarSearch = viewChild<ElementRef<HTMLElement>>('toolbarSearch');
   private readonly injector = inject(Injector);
+  private readonly announcer = inject(LiveAnnouncer);
 
   constructor() {
+    // The grid's name (ariaLabel), on Clarity's own grid element: appfx has no input for it.
+    afterEveryRender({
+      write: () => {
+        const grid = this.host.nativeElement.querySelector('[role="grid"], [role="treegrid"]');
+        const label = this.ariaLabel() ?? null;
+        if (grid && grid.getAttribute('aria-label') !== label) {
+          if (label === null) grid.removeAttribute('aria-label');
+          else grid.setAttribute('aria-label', label);
+        }
+      },
+    });
+    this.announceChanges();
     // The toolbar's two-line layout and fades (see clarity-dom.ts).
     effect(onCleanup => {
       const row = this.toolbarStart()?.nativeElement;
@@ -856,6 +887,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       destroyRef.onDestroy(this.catchRowMenuEvents());
       destroyRef.onDestroy(trackRowsScroll(this.host.nativeElement, top => this.onRowsScroll(top)));
       destroyRef.onDestroy(trackPointerFocus(this.host.nativeElement));
+      destroyRef.onDestroy(keepHeadersStillWhileResizing(this.host.nativeElement, dragDropRegistry));
       destroyRef.onDestroy(mirrorResizeLine(this.host.nativeElement, () => this.virtualMode()));
       destroyRef.onDestroy(
         maintainClarityHeaders(this.host.nativeElement, {
@@ -900,7 +932,30 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   save(): void {
     const change = this.settings.change(this.currentSettings(), this.defaultSettings());
     if (change !== undefined) this.settings.write(change);
+    if (this.unsavedChanges()) void this.announcer.announce('Settings saved');
     this.unsavedChanges.set(false);
+  }
+
+  /**
+   * Messages that appear with the change they report go through the CDK's live region, which is always in
+   * the page: a `role="status"` element added together with its text is often not read. Only changes, not
+   * what the grid shows when it opens.
+   */
+  private announceChanges(): void {
+    let lastEmpty: string | null | undefined;
+    effect(() => {
+      const empty = this.emptyState();
+      const messages = { 'no-matches': this.noMatchesLabel, 'no-rows': this.noRowsLabel };
+      const text = empty ? messages[empty]() : null;
+      if (lastEmpty !== undefined && text && text !== lastEmpty) void untracked(() => this.announcer.announce(text));
+      lastEmpty = text;
+    });
+    let wasUnsaved = false;
+    effect(() => {
+      const unsaved = this.unsavedChanges();
+      if (unsaved && !wasUnsaved) void untracked(() => this.announcer.announce('Unsaved changes'));
+      wasUnsaved = unsaved;
+    });
   }
 
   /**
@@ -1102,6 +1157,10 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     const list = (event.target as HTMLElement).closest('ul');
     this.columnList.move(index, target);
     this.saveState();
+    const columns = this.managedColumns();
+    void this.announcer.announce(
+      `${this.labelOf(columns[target])} moved to position ${target + 1} of ${columns.length}`,
+    );
     // The row moves in the DOM, which can drop focus: put it back on the same handle.
     afterNextRender(
       () => list?.querySelector<HTMLElement>(`[data-dg-handle="${CSS.escape(uid)}"]`)?.focus(),
