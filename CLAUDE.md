@@ -334,7 +334,10 @@ For the next release's notes (type-only breaks): `GridRowAction`/`GridBulkAction
 Browser tests never wait a fixed time: wait for a sign the action worked, then `settled(page)` (`e2e/settled.ts`).
 Team member filter: `member-filter.spec.ts` + a browser test. fallow (unused code, duplication) was run once by
 hand, 94/100: not added (about half its "unused" findings were wrong). `asn1js`, `pkijs`, `@angular/animations`
-are peer dependencies of `@clr/addons`: keep.
+are peer dependencies of `@clr/addons`. `asn1js`/`pkijs` are *not* in package.json any more (2026-12-12):
+Dependabot's v4 bumps broke `npm ci` (ERESOLVE, addons asks `^3`); unlisted, npm installs the optional peers at
+addons' own versions, and they follow addons. Don't add them back. `dependabot.yml` ignores TypeScript minors and
+majors (Angular allows one TS minor; it moves with `ng update`).
 
 ## Environment
 
