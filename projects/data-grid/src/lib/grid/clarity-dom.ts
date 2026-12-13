@@ -553,7 +553,10 @@ export function followGridPattern(host: HTMLElement): () => void {
     if (event.target === cell) {
       if (inside !== cell) inside = null;
     } else if (cell !== inside && !byPointer()) {
-      cell.focus();
+      // Without scrolling: Clarity focused the control in place (in virtual mode with preventScroll, while its
+      // scroller brings the row in). Scrolling again could swap the row out, and the focus fell out of the
+      // grid (user's report, arrowing down: "the count stopped at TE-1041").
+      cell.focus({ preventScroll: true });
     }
   };
 
@@ -655,7 +658,7 @@ export function followGridPattern(host: HTMLElement): () => void {
   const afterNavigation = (event: KeyboardEvent): void => {
     const focused = host.ownerDocument.activeElement;
     const cell = cellOf(focused);
-    if (cell && focused !== cell && !cell.contains(event.target as Node)) cell.focus();
+    if (cell && focused !== cell && !cell.contains(event.target as Node)) cell.focus({ preventScroll: true });
   };
 
   host.addEventListener('focusin', onFocusIn);

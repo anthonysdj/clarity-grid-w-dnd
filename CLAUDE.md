@@ -285,7 +285,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   control takes the arrows). On the resize slider NVDA is in focus mode and keeps the first Escape (to leave
   focus mode; it lets Escape through at once only in menus): Enter and F2 also leave the handle. Enter (several
   controls) or F2 (any) goes in (`inside`), arrows/Tab between, Escape/F2 out, Tab past the ends leaves the grid.
-  Tried and dropped the same day: the control as Tab stop (NVDA browse mode), focus moved into the control by
+  Moving focus back to the cell uses `preventScroll` (Clarity
+  focuses in virtual mode without scrolling while its scroller brings the row in; our scroll could swap the row
+  out: focus fell out of the grid arrowing down, user's report). Tried and dropped the same day: the control as Tab stop (NVDA browse mode), focus moved into the control by
   script (Clarity's `outline-style: auto` checkbox ring didn't show). `makeTabStop`: the focused cell is the
   roving stop however it got focus, and follows Clarity's resetKeyGrid (header pass). Shift+Space selects the row. Header:
   Enter, then Enter on the title sorts. `describeRows` (afterEveryRender): `aria-selected` on rows (Clarity

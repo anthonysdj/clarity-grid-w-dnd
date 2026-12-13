@@ -568,6 +568,23 @@ test.describe('keyboard (WAI-ARIA grid pattern)', () => {
     });
   }
 
+  for (const size of ['100', 'All']) {
+    test(`Arrow Down goes on past the rows first drawn, keeping the focus (${size})`, async ({ page }) => {
+      await pageSize(page, size);
+      const focusedRow = () =>
+        page.evaluate(() => {
+          const cell = document.activeElement?.closest('[role="gridcell"]');
+          return cell ? Number(cell.closest('[role="row"]')?.getAttribute('aria-rowindex')) : null;
+        });
+      await rows(page).first().locator('.datagrid-scrolling-cells > clr-dg-cell').first().click();
+      const start = await focusedRow();
+      expect(start).toBeGreaterThan(0);
+      // Past what was drawn (in All, past the virtual scroller's first rows): focus lost after ~40 (user's report).
+      for (let i = 0; i < 80; i++) await page.keyboard.press('ArrowDown');
+      await expect.poll(focusedRow).toBe(start! + 80);
+    });
+  }
+
   test('a cell with several links: Enter goes in, the arrows move between them, Escape comes out', async ({ page }) => {
     const cells = page.locator('clr-dg-row .datagrid-scrolling-cells > clr-dg-cell');
     const index = await cells.evaluateAll(list => list.findIndex(c => c.querySelectorAll('a[href]').length > 1));
