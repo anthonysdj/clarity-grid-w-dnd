@@ -399,6 +399,12 @@ test.describe('right-click menu', () => {
     await page.keyboard.press('Escape');
     await expect(menu(page)).toBeHidden();
     await expect(cell).toBeFocused();
+    // Opened and closed at once, without moving: one Escape (user's NVDA test needed two).
+    await page.keyboard.press('Shift+F10');
+    await expect(menu(page).getByRole('menuitem', { name: 'View' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toBeHidden();
+    await expect(cell).toBeFocused();
   });
 
   test('in All, finds the right row after scrolling, and scrolling closes it', async ({ page }) => {
@@ -506,19 +512,24 @@ test.describe('keyboard (WAI-ARIA grid pattern)', () => {
   const inGrid = (page: Page) =>
     page.evaluate(() => !!document.activeElement?.closest('[role="grid"], .datagrid, .datagrid-content-virtual'));
 
-  test('the grid is one Tab stop: the arrows reach the checkbox and the pin, Tab leaves and comes back', async ({
-    page,
-  }) => {
+  test('the grid is one Tab stop: the arrows go cell to cell, Tab leaves and comes back', async ({ page }) => {
     await feature(page, 'Pin rows to the top', true);
     const row = rows(page).first();
-    const checkbox = row.locator('input[type=checkbox]');
-    const pin = row.locator('.dg-pin-button');
+    // The focus stays on the cells, not their controls: screen readers keep their interactive mode there.
+    const checkboxCell = row.locator('.datagrid-select');
+    const pinCell = row.locator('clr-dg-cell:has(dg-pin-cell)');
     const idCell = row.locator('.datagrid-scrolling-cells > clr-dg-cell').nth(1);
     await idCell.click();
     await page.keyboard.press('ArrowLeft');
-    await expect(pin).toBeFocused();
+    await expect(pinCell).toBeFocused();
     await page.keyboard.press('ArrowLeft');
-    await expect(checkbox).toBeFocused();
+    await expect(checkboxCell).toBeFocused();
+    // Space on the checkbox's cell ticks it, and again unticks it; the focus stays on the cell.
+    await page.keyboard.press('Space');
+    await expect(row.locator('input[type=checkbox]')).toBeChecked();
+    await page.keyboard.press('Space');
+    await expect(row.locator('input[type=checkbox]')).not.toBeChecked();
+    await expect(checkboxCell).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
     await expect(idCell).toBeFocused();
@@ -532,15 +543,26 @@ test.describe('keyboard (WAI-ARIA grid pattern)', () => {
     await expect(rows(page).first()).toHaveClass(/datagrid-selected/);
   });
 
+  test('Tab from the cog lands on the select-all cell, with a focus ring; Space ticks it', async ({ page }) => {
+    await page.locator('.dg-settings-trigger').focus();
+    await page.keyboard.press('Tab');
+    const selectAll = page.locator('.datagrid-header .datagrid-select');
+    await expect(selectAll).toBeFocused();
+    expect(await selectAll.evaluate(el => getComputedStyle(el).outlineStyle)).not.toBe('none');
+    await page.keyboard.press('Space');
+    await expect(selectAll.locator('input')).toBeChecked();
+  });
+
   for (const size of ['100', 'All']) {
     test(`Tab from the grid's stop leaves the grid, not into its scroll box (${size})`, async ({ page }) => {
       await pageSize(page, size);
-      // Into the grid from the control before it: its stop is the header's select-all checkbox.
-      await page.locator('.datagrid-header input[type=checkbox]').focus();
+      // Its stop at first: the header's select-all cell.
+      const stop = page.locator('.datagrid-header [role="columnheader"]').first();
+      await stop.focus();
       await page.keyboard.press('Shift+Tab');
       expect(await inGrid(page)).toBe(false);
       await page.keyboard.press('Tab');
-      await expect(page.locator('.datagrid-header input[type=checkbox]')).toBeFocused();
+      await expect(stop).toBeFocused();
       await page.keyboard.press('Tab');
       expect(await inGrid(page)).toBe(false);
     });
@@ -563,23 +585,32 @@ test.describe('keyboard (WAI-ARIA grid pattern)', () => {
     await expect(cell).toBeFocused();
   });
 
-  test('a header: Enter goes in, Enter on the title sorts', async ({ page }) => {
+  test('a header: Enter sorts and the focus stays; F2 goes in, Tab to the filter, Escape out', async ({ page }) => {
     const id = page.locator('.datagrid-header clr-dg-column').filter({ hasText: 'ID' }).first();
     await rows(page).first().locator('.datagrid-scrolling-cells > clr-dg-cell').first().click();
     await page.keyboard.press('ArrowUp');
     await expect(id).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(id.locator('button.datagrid-column-title')).toBeFocused();
-    await page.keyboard.press('Enter');
     await expect(id).toHaveAttribute('aria-sort', 'ascending');
+    await expect(id).toBeFocused();
+    await page.keyboard.press('F2');
+    await expect(id.locator('button.datagrid-column-title')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(id.locator('.datagrid-filter-toggle')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(id).toBeFocused();
   });
 });
 
-test('a link reached with the arrow keys shows where the focus is', async ({ page }) => {
+test('a link reached from the keyboard shows where the focus is', async ({ page }) => {
   const link = rows(page).first().locator('dg-content-cell a[href]').first();
-  const before = link.locator('xpath=ancestor::clr-dg-cell[1]/preceding-sibling::clr-dg-cell[1]');
+  const cell = link.locator('xpath=ancestor::clr-dg-cell[1]');
+  const before = cell.locator('xpath=preceding-sibling::clr-dg-cell[1]');
   await before.click({ position: { x: 3, y: 3 } });
   await page.keyboard.press('ArrowRight');
+  await expect(cell).toBeFocused();
+  // F2 goes into the cell (Enter would follow the link).
+  await page.keyboard.press('F2');
   await expect(link).toBeFocused();
   const look = await link.evaluate(a => {
     const style = getComputedStyle(a);
@@ -589,8 +620,11 @@ test('a link reached with the arrow keys shows where the focus is', async ({ pag
 });
 
 test('the total, Refresh and the cog are evenly apart', async ({ page }) => {
-  // Without a search, the total shares the line with the buttons.
+  // Without a search, the total shares the line with the buttons; without bulk actions and Save, Refresh is
+  // the total's neighbour.
   await feature(page, 'Search', false);
+  await feature(page, 'Bulk actions', false);
+  await feature(page, 'Manual save (Save / Discard)', false);
   const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
   const totalText = await box('.dg-filter-total-text');
   const refreshIcon = await box('.dg-refresh-button cds-icon');

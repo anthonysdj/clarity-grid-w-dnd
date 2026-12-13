@@ -55,7 +55,7 @@ type AnyRow = Record<string, unknown>;
   imports: [A11yModule, ClrIcon, DatePicker, OverlayModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <label #box class="dg-search" [for]="fieldId" [title]="hint()">
+    <label #box class="dg-search" [for]="fieldId" [title]="hintText()">
       <cds-icon class="dg-search-icon" shape="search" size="14" aria-hidden="true"></cds-icon>
       @if (keywords().length) {
         <span class="dg-search-keywords" role="list" [attr.aria-label]="'Keywords'">

@@ -80,7 +80,8 @@
             <cds-icon shape="angle" direction="down" size="12" aria-hidden="true"></cds-icon>
           </button>
           <clr-dropdown-menu *clrIfOpen clrPosition="bottom-right" class="dg-bulk-menu" [attr.cds-theme]="effectiveTheme()">
-            @for (action of bulkActionViews(); track $index) {
+            <!-- Positions in the whole menu (Clear selection included): Chrome counts each part between dividers apart. -->
+            @for (action of bulkActionViews(); track $index; let i = $index, count = $count) {
               @if (action.separatorBefore) {
                 <div class="dropdown-divider" role="separator"></div>
               }
@@ -88,6 +89,8 @@
                 type="button"
                 class="dg-bulk-item"
                 clrDropdownItem
+                [attr.aria-posinset]="i + 1"
+                [attr.aria-setsize]="count + 1"
                 [clrDisabled]="bulkActionDisabled(action)"
                 (click)="runBulkAction(action)"
               >
@@ -99,7 +102,14 @@
             }
             <!-- Always last, set apart: housekeeping, not an action on the rows. -->
             <div class="dropdown-divider" role="separator"></div>
-            <button type="button" class="dg-bulk-item" clrDropdownItem (click)="selected.set([])">
+            <button
+              type="button"
+              class="dg-bulk-item"
+              clrDropdownItem
+              [attr.aria-posinset]="bulkActionViews().length + 1"
+              [attr.aria-setsize]="bulkActionViews().length + 1"
+              (click)="selected.set([])"
+            >
               <cds-icon shape="window-close" size="16" aria-hidden="true"></cds-icon>
               {{ clearSelectionLabel() }}
             </button>

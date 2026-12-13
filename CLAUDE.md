@@ -276,10 +276,18 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   does it only for its own row controls; its sort/filter/resize buttons were Tab stops), resize handles get
   Clarity's `drag-handle` class (its grid navigation then leaves ←/→ to the handle). Clarity's scroll boxes
   (`.datagrid`, `.datagrid-content-virtual`, `.datagrid-header`) get `tabindex="-1"`: Chrome makes a scroller with
-  nothing tabbable inside a Tab stop, so the 2nd Tab landed on the rows' box, no ring, Space scrolled (user's report). `followGridPattern`: Tab
-  onto a one-control cell focuses the control; a multi-control cell keeps the focus (Clarity's arrows used to
-  focus its first control): Enter/F2 in, arrows/Tab between, Escape/F2 out, Tab past the ends leaves the grid;
-  the focused cell becomes the roving tab stop however it got focus; Shift+Space selects the row. Header:
+  nothing tabbable inside a Tab stop, so the 2nd Tab landed on the rows' box, no ring, Space scrolled (user's report). `followGridPattern`: keyboard focus stays on
+  *cells* (user's NVDA test, 2026-12-13: on a checkbox/button/link NVDA stays in browse mode and arrows read
+  letters; on a gridcell it switches to focus mode). Clarity's arrows focus a cell's first control: moved back to
+  the cell; a control focused from the keyboard otherwise too (not by pointer: `dg-pointer-focus`). One-control
+  cell: Space/Enter flips a checkbox or pin (focus stays), Enter follows a link / opens Actions. Header: Enter sorts, focus stays (inside, on the
+  sort button, NVDA's arrows read letters); F2 goes in. Inside a cell, NVDA users move with Tab (browse mode on a
+  control takes the arrows). On the resize slider NVDA is in focus mode and keeps the first Escape (to leave
+  focus mode; it lets Escape through at once only in menus): Enter and F2 also leave the handle. Enter (several
+  controls) or F2 (any) goes in (`inside`), arrows/Tab between, Escape/F2 out, Tab past the ends leaves the grid.
+  Tried and dropped the same day: the control as Tab stop (NVDA browse mode), focus moved into the control by
+  script (Clarity's `outline-style: auto` checkbox ring didn't show). `makeTabStop`: the focused cell is the
+  roving stop however it got focus, and follows Clarity's resetKeyGrid (header pass). Shift+Space selects the row. Header:
   Enter, then Enter on the title sorts. `describeRows` (afterEveryRender): `aria-selected` on rows (Clarity
   sets none), and paged `aria-rowcount` (shown rows + header) / `aria-rowindex` (Clarity does both only in
   virtual mode). Not done: Ctrl+A, aria-colcount (hidden columns are out of the grid).
@@ -288,7 +296,13 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `item[first visible column.field]`, which with pins was the pin column's '' → "Select"; W3C APG naming
   guidance, not a strict WCAG fail). Announced (WCAG 4.1.3): Loading/Loaded, page change (`pageText`), "N
   selected". Not sort (APG's sortable table only moves `aria-sort`, which Clarity sets). No dev warning
-  without `ariaLabel` (user skipped it). Demo: unread tasks say "Unread ·" in the title's subtext (WCAG 1.4.1).
+  without `ariaLabel` (user skipped it). Header names (`nameHeaderControls`, header pass): filter button
+  "<Column> filter" (Clarity lowercases it and sets it once in ngAfterViewInit, wrong after a reorder: header
+  cells are reused), resize handle `role="slider"` "<Column> width",
+  value = width px, min 96 (Clarity's MIN_COLUMN_WIDTH) (Clarity: a button named the same for all; on a button
+  NVDA stays in browse mode and ←/→ read text instead of resizing, user's test), select-all "Select all
+  <ariaLabel>", and the header cell itself `aria-label` = its column (NVDA read "Title Resize Title Use left or
+  right key…": name from content took in the handle and its description). Roles: Clarity already renders grid/rowgroup/row/columnheader/gridcell; don't add any. Demo: unread tasks say "Unread ·" in the title's subtext (WCAG 1.4.1).
   Cell links get a `:focus-visible` ring + underline. Column resize: Clarity's handle is a `cdkDrag` inside
   appfx's header `cdkDrag`, so the CDK adds it to appfx's header drop list (appfx's drop math relies on that:
   "index … start from 1": don't remove them). Dragged, it sorted the list and auto-scrolled the grid
