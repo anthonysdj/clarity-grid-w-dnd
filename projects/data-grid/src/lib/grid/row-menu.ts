@@ -77,11 +77,20 @@ const NATIVE_MENU_TARGETS = 'a[href], input, textarea, select, [contenteditable]
         @if (title(); as title) {
           <div class="dg-row-menu-title" aria-hidden="true" [title]="title">{{ title }}</div>
         }
-        @for (action of actions(); track $index) {
+        <!-- Positions in the whole menu: Chrome counts each part between dividers apart. -->
+        @for (action of actions(); track $index; let i = $index, count = $count) {
           @if (action.separatorBefore) {
             <div class="dg-row-menu-divider" role="separator"></div>
           }
-          <button type="button" class="dg-row-menu-item" role="menuitem" tabindex="-1" (click)="pick(action)">
+          <button
+            type="button"
+            class="dg-row-menu-item"
+            role="menuitem"
+            tabindex="-1"
+            [attr.aria-posinset]="i + 1"
+            [attr.aria-setsize]="count"
+            (click)="pick(action)"
+          >
             @if (action.iconView; as icon) {
               <cds-icon [shape]="icon.name" [status]="icon.status!" [solid]="icon.solid" size="16" aria-hidden="true"></cds-icon>
             }
@@ -253,11 +262,15 @@ export class RowMenu<T> {
       // focus was in this row anyway.
       returnFocus: active instanceof HTMLElement && row.contains(active) ? active : (current?.returnFocus ?? null),
     });
-    // Focus the first entry once the panel is there, so the arrow keys and Enter work at once.
+    // Focus the first entry once the panel is there, so the arrow keys and Enter work at once. A task later, as
+    // Clarity's dropdown does: focused in the same render, NVDA heard the entry before the menu opening, took
+    // the menu for the focus, and used the first Escape for itself (user's test: two Escapes to close it).
     afterNextRender(
       () => {
         this.overlay()?.overlayRef?.updatePosition();
-        this.menuItems()[0]?.focus();
+        setTimeout(() => {
+          if (this.menu()) this.menuItems()[0]?.focus();
+        });
       },
       { injector: this.injector },
     );

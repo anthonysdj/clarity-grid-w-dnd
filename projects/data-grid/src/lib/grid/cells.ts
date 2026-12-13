@@ -21,6 +21,7 @@ import {
   GridRowColor,
   GridTagColor,
 } from './data-grid.types';
+import { hideReplacedLabel } from './clarity-dom';
 
 /*
  * Internal cell renderers. appfx-datagrid creates them with `createComponent` and assigns `item` and
@@ -87,6 +88,7 @@ abstract class CellBase<T> implements ColumnRenderer<T> {
       if (name) input.setAttribute('aria-label', name);
       else input.removeAttribute('aria-label');
     }
+    hideReplacedLabel(input ?? null);
   }
 
   private paintRow(): void {
@@ -149,11 +151,19 @@ export interface RowActionsConfig<T> extends RowPaintConfig<T> {
           </button>
         }
         <clr-dropdown-menu *clrIfOpen clrPosition="bottom-right" [attr.cds-theme]="menuTheme">
-          @for (action of config.actions(); track $index) {
+          <!-- Positions in the whole menu: Chrome counts each part between dividers apart ("Delete, 1 of 1"). -->
+          @for (action of config.actions(); track $index; let i = $index, count = $count) {
             @if (action.separatorBefore) {
               <div class="dropdown-divider" role="separator"></div>
             }
-            <button type="button" class="row-action-item" clrDropdownItem (click)="config.onAction(action, item)">
+            <button
+              type="button"
+              class="row-action-item"
+              clrDropdownItem
+              [attr.aria-posinset]="i + 1"
+              [attr.aria-setsize]="count"
+              (click)="config.onAction(action, item)"
+            >
               @if (action.iconView; as icon) {
                 <cds-icon
                   [shape]="icon.name"

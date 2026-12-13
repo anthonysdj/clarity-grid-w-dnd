@@ -81,6 +81,16 @@ describe('GridSearch', () => {
   const calendarButton = () => document.querySelector('.dg-date-fab');
   const calendar = () => document.querySelector('.dg-date-menu');
 
+  it('shows its hint as the tooltip, mentioning Alt+Down only with the date picker', async () => {
+    await setUp();
+    const tooltip = () => element.querySelector('label.dg-search')!.getAttribute('title');
+    expect(tooltip()).toMatch(/^Type to search\..*Alt\+Down/);
+    fixture.componentInstance.datePicker.set(false);
+    await update();
+    expect(tooltip()).toMatch(/^Type to search\./);
+    expect(tooltip()).not.toContain('Alt+Down');
+  });
+
   it('filters once typing pauses, not on every key', async () => {
     await setUp();
     await type('rea');

@@ -922,6 +922,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
           hasActionsColumn: () => this.hasActionsColumn(),
           hasPinColumn: () => !!this.pin(),
           labelsByShortLabel: () => this.labelsByShortLabel(),
+          gridName: () => this.ariaLabel() ?? null,
           allRowsLabel: () => (this.showAllOption() ? this.showAllLabel() : null),
           virtualGrid: () => (this.virtualMode() ? (this.datagrid() as DatagridComponent<unknown>) : undefined),
         }),

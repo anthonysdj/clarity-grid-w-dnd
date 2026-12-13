@@ -239,6 +239,11 @@ describe('DataGrid on screen', () => {
     await click('Edit');
     expect(run).toHaveBeenCalledExactlyOnceWith(host.rows()[1]);
     await click('Actions for Cy');
+    // Each entry's place in the whole menu: Chrome would count the part after the divider apart.
+    const places = Array.from(document.querySelectorAll('.row-action-item')).map(
+      item => `${item.getAttribute('aria-posinset')}/${item.getAttribute('aria-setsize')}`,
+    );
+    expect(places).toEqual(['1/2', '2/2']);
     await click('Delete');
     expect(host.rowEvents).toEqual([
       { action: 'edit', item: host.rows()[1] },
@@ -503,8 +508,9 @@ describe('DataGrid on screen', () => {
       await setUp(h => h.pinnable.set(true));
       expect(pinnedNames()).toEqual(['Ben', 'Ana', 'Cy']);
       await click('Pin to top: Cy');
-      // From the keyboard (a click without a pointer), the focus follows the button to the row's new place.
-      expect(document.activeElement).toBe(button('Pin to top: Cy'));
+      // From the keyboard (a click without a pointer), the focus follows the pin to the row's new place, on its
+      // cell (focus stays on cells: see followGridPattern).
+      expect(document.activeElement).toBe(button('Pin to top: Cy').closest('[role="gridcell"]'));
       await click('Pin to top: Ana');
       // In the current order (none: the rows' own), not the order they were pinned in.
       expect(pinnedNames()).toEqual(['Ana', 'Cy', 'Ben']);
@@ -564,24 +570,103 @@ describe('DataGrid on screen', () => {
         element.querySelectorAll<HTMLElement>(':is([role="gridcell"], [role="columnheader"]) :is(a[href], button, input)'),
       );
       expect(controls.length).toBeGreaterThan(0);
-      expect(controls.filter(control => control.tabIndex !== -1).map(control => control.className)).toEqual([]);
+      expect(controls.filter(control => control.tabIndex !== -1)).toEqual([]);
+      // One Tab stop in all: a cell, here the first (Clarity's start), the select-all one.
+      const stops = Array.from(element.querySelectorAll<HTMLElement>('[role="grid"] *')).filter(el => el.tabIndex >= 0);
+      expect(stops).toEqual([element.querySelector('.datagrid-header .datagrid-select')]);
       // Nor the rows' scroll box: Chrome makes one with nothing tabbable inside a Tab stop of its own.
       expect(element.querySelector('.datagrid')?.getAttribute('tabindex')).toBe('-1');
     });
 
-    it('puts the focus on the control of a one-control cell', async () => {
+    it('keeps the focus on the cell, not its control: screen readers stay in their interactive mode', async () => {
       await setUp();
-      const select = rowElements()[0].querySelector<HTMLElement>('.datagrid-select')!;
-      select.focus();
-      expect(document.activeElement).toBe(select.querySelector('input'));
+      const cell = rowElements()[0].querySelector<HTMLElement>('.datagrid-select')!;
+      // As Clarity's arrow keys do: the cell's control gets the focus.
+      cell.querySelector('input')!.focus();
+      expect(document.activeElement).toBe(cell);
+      expect(cell.tabIndex).toBe(0);
     });
 
-    it('goes into a cell with several controls with Enter, moves with the arrows, and comes out with Escape', async () => {
+    it('flips a checkbox or the pin with Space or Enter on its cell, and keeps the focus there', async () => {
+      await setUp(h => h.pinnable.set(true));
+      const select = rowElements()[0].querySelector<HTMLElement>('.datagrid-select')!;
+      select.focus();
+      press(select, ' ');
+      await settle();
+      expect(host.selected().map(p => p.name)).toEqual(['Ben']);
+      expect(document.activeElement).toBe(select);
+      const pinCell = button('Pin to top: Cy').closest<HTMLElement>('[role="gridcell"]')!;
+      pinCell.focus();
+      press(pinCell, 'Enter');
+      await settle();
+      expect(button('Pin to top: Cy').getAttribute('aria-pressed')).toBe('true');
+      expect(document.activeElement).toBe(button('Pin to top: Cy').closest('[role="gridcell"]'));
+    });
+
+    it('opens the Actions menu with Enter, and puts the focus back on the cell when it closes', async () => {
+      await setUp(h => h.rowActions.set([{ label: 'Edit' }]));
+      const trigger = button('Actions for Ana');
+      const cell = trigger.closest<HTMLElement>('[role="gridcell"]')!;
+      cell.focus();
+      press(cell, 'Enter');
+      await settle();
+      expect(document.querySelectorAll('.row-action-item')).toHaveLength(1);
+      // Closing, the menu gives the focus back to its button: it goes on to the cell.
+      trigger.focus();
+      expect(document.activeElement).toBe(cell);
+    });
+
+    it('leaves a resize handle with Enter too (with a screen reader, Escape can take two presses)', async () => {
+      await setUp();
+      const name = header('Name');
+      name.focus();
+      press(name, 'F2');
+      const handle = name.querySelector<HTMLElement>('.datagrid-column-handle')!;
+      handle.focus();
+      press(handle, 'Enter');
+      expect(document.activeElement).toBe(name);
+    });
+
+    it('goes into a one-control cell with F2, and back out with Escape', async () => {
+      await setUp(h => h.pinnable.set(true));
+      const pinCell = button('Pin to top: Cy').closest<HTMLElement>('[role="gridcell"]')!;
+      pinCell.focus();
+      press(pinCell, 'F2');
+      expect(document.activeElement).toBe(button('Pin to top: Cy'));
+      press(button('Pin to top: Cy'), 'Escape');
+      expect(document.activeElement).toBe(pinCell);
+    });
+
+    it('lets Shift+Tab leave the grid from inside a cell with several controls (no keyboard trap)', async () => {
+      await setUp();
+      const name = header('Name');
+      name.focus();
+      press(name, 'F2');
+      const sort = document.activeElement as HTMLElement;
+      expect(name.tabIndex).toBe(0);
+      press(sort, 'Tab', { shiftKey: true });
+      // Not a stop for this move, so the browser goes past it; a stop again right after.
+      expect(name.tabIndex).toBe(-1);
+      await new Promise(resolve => setTimeout(resolve));
+      expect(name.tabIndex).toBe(0);
+    });
+
+    it('sorts with Enter on a header, keeping the focus on the header', async () => {
+      await setUp();
+      const name = header('Name');
+      name.focus();
+      press(name, 'Enter');
+      await settle();
+      expect(names()).toEqual(['Ana', 'Ben', 'Cy']);
+      expect(document.activeElement).toBe(header('Name'));
+    });
+
+    it('goes into a header with F2, moves with the arrows, and comes out with Escape', async () => {
       await setUp();
       const name = header('Name');
       name.focus();
       expect(document.activeElement).toBe(name);
-      press(name, 'Enter');
+      press(name, 'F2');
       const sort = name.querySelector('button.datagrid-column-title');
       expect(document.activeElement).toBe(sort);
       press(sort!, 'ArrowRight');
@@ -652,10 +737,38 @@ describe('DataGrid on screen', () => {
       expect(said()).toEqual(['Nothing to show yet.']);
     });
 
+    it('names the header controls after their column, and select-all after the grid', async () => {
+      await setUp();
+      const labels = (selector: string) =>
+        Array.from(element.querySelectorAll(`clr-dg-column ${selector}`)).map(el => el.getAttribute('aria-label'));
+      // The header itself: only its column's name, not its controls' names and instructions too.
+      const headerNames = Array.from(element.querySelectorAll('clr-dg-column')).map(h => h.getAttribute('aria-label'));
+      expect(headerNames).toEqual(['Name', 'Start year', 'No.']);
+      expect(labels('.datagrid-column-handle')).toEqual(['Name width', 'Start year width', 'No. width']);
+      // A slider, so screen readers pass ←/→ on to it (on a button NVDA read text with them).
+      const handle = element.querySelector('clr-dg-column .datagrid-column-handle')!;
+      expect(handle.getAttribute('role')).toBe('slider');
+      expect(handle.getAttribute('aria-valuetext')).toMatch(/^\d+ pixels$/);
+      expect(labels('.datagrid-filter-toggle')).toEqual(['Name filter', 'Start year filter', 'No. filter']);
+      const selectAll = element.querySelector('.datagrid-header .datagrid-select input');
+      expect(selectAll?.getAttribute('aria-label')).toBe('Select all People');
+      // Header cells are reused as columns move: the names follow the columns.
+      await click('Grid settings');
+      button('Move Name, use the arrow keys').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+      );
+      await settle();
+      expect(headers()).toEqual(['Start year', 'Name', 'No.']);
+      expect(labels('.datagrid-filter-toggle')).toEqual(['Start year filter', 'Name filter', 'No. filter']);
+    });
+
     it('names each row checkbox after its row, also with the pin column first', async () => {
       await setUp(h => h.pinnable.set(true));
       const names = rowElements().map(row => row.querySelector('.datagrid-select input')?.getAttribute('aria-label'));
       expect(names).toEqual(['Select Ben', 'Select Ana', 'Select Cy']);
+      // Clarity's own label (the first column's value) is hidden: screen readers read all of the focused cell.
+      const label = rowElements()[0].querySelector('.datagrid-select label');
+      expect(label?.getAttribute('aria-hidden')).toBe('true');
     });
 
     it('says when loading starts and ends, and how many rows are selected', async () => {
