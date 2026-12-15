@@ -404,6 +404,38 @@ describe('DataGrid on screen', () => {
     expect(saved()?.sort).toEqual({ column: 'startYear', order: -1 });
   });
 
+  it('a click on another header sorts by that column at once, ascending', async () => {
+    await setUp();
+    const ariaSorts = () => Array.from(element.querySelectorAll('clr-dg-column')).map(c => c.getAttribute('aria-sort'));
+    await sortBy(0);
+    await sortBy(1);
+    expect(ariaSorts()).toEqual(['none', 'ascending', 'none']);
+    expect(names()).toEqual(['Cy', 'Ben', 'Ana']);
+    expect(saved()?.sort).toEqual({ column: 'startYear', order: 1 });
+    // New column definitions from the app: still the sorted column, so the next click is descending.
+    host.columns.update(columns => columns.map(c => ({ ...c })));
+    await settle();
+    await sortBy(1);
+    expect(ariaSorts()).toEqual(['none', 'descending', 'none']);
+    expect(names()).toEqual(['Ben', 'Cy', 'Ana']);
+  });
+
+  it("a third click takes the sort off: the app's own order, and nothing saved", async () => {
+    await setUp();
+    const ariaSort = () => element.querySelectorAll('clr-dg-column')[1].getAttribute('aria-sort');
+    const seen = [ariaSort()];
+    for (let i = 0; i < 4; i++) {
+      await sortBy(1);
+      seen.push(ariaSort());
+      if (i === 2) {
+        expect(names()).toEqual(['Ben', 'Ana', 'Cy']);
+        expect(saved()?.sort).toBeUndefined();
+      }
+    }
+    expect(seen).toEqual(['none', 'ascending', 'descending', 'none', 'ascending']);
+    expect(names()).toEqual(['Cy', 'Ben', 'Ana']);
+  });
+
   it('sorts and filters each column only where allowed, and ignores a saved sort or filter it no longer has', async () => {
     await setUp(
       h => h.columns.set([{ field: 'name', sortable: false }, { field: 'startYear', filterable: false }, { field: 'id' }]),
@@ -780,6 +812,12 @@ describe('DataGrid on screen', () => {
       const box = (index: number) => rowElements()[index].querySelector<HTMLElement>('input[type=checkbox]')!;
       for (const index of [0, 1, 0, 1]) await click(box(index));
       expect(said()).toEqual(['Loading', 'Loaded', '1 selected', '2 selected', '1 selected', 'No rows selected']);
+    });
+
+    it('leaves every step of a sort to aria-sort: screen readers say it, "not sorted" too', async () => {
+      await setUpAnnouncer();
+      for (let i = 0; i < 3; i++) await sortBy(0);
+      expect(said()).toEqual([]);
     });
 
     it('says when there are unsaved changes, and when they are saved', async () => {

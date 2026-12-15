@@ -332,6 +332,7 @@
   [columns]="gridColumns()"
   (columnOrderChange)="onColumnOrderChange($event)"
   (columnResize)="scheduleSave()"
+  [disableUnsort]="false"
   (columnSortOrderChange)="onSortChange()"
   (columnFilterChange)="onColumnFilterChange()"
   [trackByGridItemProperty]="trackBy() ?? ''"

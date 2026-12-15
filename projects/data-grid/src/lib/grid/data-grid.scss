@@ -587,10 +587,25 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   /*
    * The row whose right-click menu is open (rowContextMenu, see row-menu.ts): it keeps the hover colour (or
    * its darker tint) while the pointer is on the menu, and an accent outline says which row the menu is for.
+   * The outline is a layer over the row, not an `outline` on it: the sticky cells (checkbox, pin, Actions) are
+   * opaque and above the row, so they covered its ends. 500 = Clarity's sticky cells; its header is 501.
    */
   clr-dg-row.dg-context-row {
-    outline: 1px solid var(--dg-accent);
-    outline-offset: -1px;
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 500;
+      border: 1px solid var(--dg-accent);
+      pointer-events: none;
+    }
+
+    /* Over the row's own top line (the first row has none), not under it: that would show two lines. */
+    &:not(:first-of-type)::after {
+      top: calc(-1 * var(--clr-table-borderwidth, 1px));
+    }
 
     &:not(.datagrid-selected) {
       &,

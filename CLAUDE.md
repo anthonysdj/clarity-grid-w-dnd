@@ -206,7 +206,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   guide reordering and resizing).
   Column `filterable` (user's request, split from `sortable`): appfx shows the header filter whenever
   `sortAndFilterByField` is set, so `toDefinition` sets it only for both; sort alone = `sortComparator`
-  (KEEP_ORDER; `sortRows` falls back to `column.field`), filter alone = `stringFilter`. `applySettings` restores
+  (`keepOrder`; `sortRows` falls back to `column.field`), filter alone = `stringFilter`. `applySettings` restores
   a saved sort/filter only on a column that still has one.
   `<dg-search [datePicker]>` already existed (now takes `datePicker="false"` too). Demo Tasks (user's request:
   "all toggleable features"): a folded **Features** panel above the grid, every on/off feature as a checkbox in
@@ -337,10 +337,13 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - **Sorting:** the grid sorts the rows itself in both modes (`sortedItems` → `[gridItems]` and virtual
   `dataRange`; `sortRows` in `shared/sort-rows.ts`: numbers/dates as numbers, text natural + case-insensitive,
   objects by cached row text, empty values last *both ways*, user's choice). Every sortable column gets
-  `sortComparator = KEEP_ORDER` (all equal: Clarity shows arrows, reports the sort, its stable sort keeps our
-  order). Why: Clarity's default compared raw values (objects/arrays like Assigned to stayed in row order,
+  `sortComparator = keepOrder(id)` (all equal: Clarity shows arrows, reports the sort, its stable sort keeps our
+  order; one object per column id: Clarity tells the sorted column by its comparator, and a shared one made a
+  click on another header only clear the sort). Why: Clarity's default compared raw values (objects/arrays like Assigned to stayed in row order,
   user's bug), and Clarity reverses everything for descending, empties too. An app's `options.sortComparator`
-  is used by `sortRows` (and Clarity) instead.
+  is used by `sortRows` (and Clarity) instead. Third click = no sort (user's request, 2026-12-15): appfx turns
+  that off by default, so the template binds `[disableUnsort]="false"`. Not announced: NVDA says "not sorted" from
+  `aria-sort` itself (user's test; our "Sort cleared" was said on top of it and removed).
 - **Narrow windows (appfx "zoom" mode):** under 1200px appfx adds `zoom2x` (under 576px `zoom4x`, from
   `ZoomLevelService` in @clr/addons/a11y), and its styles then set `clr-datagrid.flex-clr-datagrid` to
   `height: auto; flex: 1 0 auto` with !important: the grid grew to its rows and the footer went off screen

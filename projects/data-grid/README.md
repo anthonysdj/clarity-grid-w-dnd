@@ -469,7 +469,8 @@ backgrounds (white, hover, selected, tints); the default light value is `#1a60d0
   (<kbd>Home</kbd>/<kbd>End</kbd>: the row's ends; <kbd>Ctrl</kbd>+<kbd>Home</kbd>/<kbd>End</kbd>: the grid's;
   <kbd>Page Up</kbd>/<kbd>Down</kbd>). The focus stays on the cells, so screen readers stay in their interactive
   mode (NVDA's focus mode). In a cell with one control, <kbd>Space</kbd> or <kbd>Enter</kbd> ticks a checkbox or
-  pins the row, <kbd>Enter</kbd> follows a link or opens the Actions menu; on a header, <kbd>Enter</kbd> sorts. A
+  pins the row, <kbd>Enter</kbd> follows a link or opens the Actions menu; on a header, <kbd>Enter</kbd> sorts
+  (ascending, descending, then no sort). A
   cell with several controls (a list of links) takes <kbd>Enter</kbd> to go in (<kbd>F2</kbd> goes into any cell,
   e.g. a header, for its filter and resize handle), <kbd>Tab</kbd> or the arrows to move (with a screen reader in
   reading mode, <kbd>Tab</kbd>), <kbd>Escape</kbd> or <kbd>F2</kbd> to come out (from a resize handle also
@@ -483,7 +484,7 @@ backgrounds (white, hover, selected, tints); the default light value is `#1a60d0
 Only `field` is required, and it's type-checked against your row type. Optional: `label`,
 `shortLabel` (header text you write for a long label, e.g. `'Start…'`; the full label shows on hover, in
 the column menu and to screen readers), `width`,
-`hidden` (start hidden), `hideable` (`false` locks it in the column menu), `sortable` (default `true`: click the header to sort), `filterable` (default `true`: the header's filter
+`hidden` (start hidden), `hideable` (`false` locks it in the column menu), `sortable` (default `true`: click the header to sort: ascending, descending, then back to the order of your `items`), `filterable` (default `true`: the header's filter
 box, which finds text inside objects and arrays, dates as they're written, and what the cell shows, like the search),
 `empty` (text shown when a row has no value, e.g. `'No status'`; a grey pill with `tag`; found by the search),
 `renderer` / `rendererConfig` for your own cell component, and `options` for any other appfx

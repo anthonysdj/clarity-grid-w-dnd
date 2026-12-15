@@ -83,7 +83,7 @@ import { DATA_GRID_STORAGE, DataGridStore, SavedGridState } from '../settings/gr
 import { applySettings, NO_EXTRAS, SavedSettings, sameSettings, settingsOf } from '../settings/saved-settings';
 import { fieldText, RowTextCache, textMatches } from '../shared/row-text';
 import { valueAt } from '../shared/paths';
-import { KEEP_ORDER, sortRows } from '../shared/sort-rows';
+import { keepOrder, sortRows } from '../shared/sort-rows';
 import { DataGridToolbar } from '../toolbar/toolbar';
 import { ToolbarFilters } from '../toolbar/toolbar-filters';
 import {
@@ -455,7 +455,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   /** Bumped after a sort click: appfx sorts by changing `defaultSortOrder` on the definition, outside any signal. */
   private readonly sortChanges = signal(0);
   /**
-   * The shown rows in the user's sort, in both modes: Clarity is told to keep this order (KEEP_ORDER in
+   * The shown rows in the user's sort, in both modes: Clarity is told to keep this order (keepOrder in
    * sort-rows.ts), so objects sort by their text and empty values stay last both ways.
    */
   protected readonly sortedItems = computed(() => {
@@ -1261,8 +1261,8 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   }
 
   /**
-   * A header was clicked to sort. appfx emits before it sets `defaultSortOrder`, so the rows are sorted again
-   * (sortedItems) a microtask later; and saved.
+   * A header was clicked to sort: ascending, descending, then no sort (the app's own row order). appfx emits
+   * before it sets `defaultSortOrder`, so the rows are sorted again (sortedItems) a microtask later; and saved.
    */
   protected onSortChange(): void {
     queueMicrotask(() => this.sortChanges.update(n => n + 1));
@@ -1347,7 +1347,7 @@ function toDefinition<T>(column: GridColumn<T>, rowText?: () => RowTextCache<T>)
   if (sortable) {
     // The grid sorts the rows itself (sortedItems: objects by their text, empty values last both ways);
     // Clarity shows the arrows and keeps that order.
-    definition.sortComparator = KEEP_ORDER;
+    definition.sortComparator = keepOrder(column.id ?? column.field);
   }
   if (filterable) {
     // The header filter. appfx's own compares `'' + value`, so objects and arrays (an author `{ name, email }`,

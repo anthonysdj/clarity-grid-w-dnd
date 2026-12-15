@@ -1,5 +1,5 @@
 import { ColumnDefinition } from '@clr/addons/datagrid';
-import { KEEP_ORDER, sortRows } from './sort-rows';
+import { keepOrder, sortRows } from './sort-rows';
 
 interface Row {
   name: string;
@@ -33,10 +33,10 @@ describe('sortRows (virtual scrolling)', () => {
     expect(names(sortRows(rows, [column('estimate', -1)], text))).toEqual(['Task 10', 'Task 1', 'task 2']);
   });
 
-  it('sorts by field when the column has the grid\'s KEEP_ORDER, which leaves Clarity\'s order alone', () => {
-    const owner = { ...column('owner', 1), sortComparator: KEEP_ORDER };
+  it('sorts by field when the column has the grid\'s keepOrder, which leaves Clarity\'s order alone', () => {
+    const owner = { ...column('owner', 1), sortComparator: keepOrder('owner') };
     expect(names(sortRows(rows, [owner], text))).toEqual(['task 2', 'Task 10', 'Task 1']);
-    expect([...rows].sort((a, b) => -KEEP_ORDER.compare(a, b))).toEqual(rows);
+    expect([...rows].sort((a, b) => -keepOrder('owner').compare(a, b))).toEqual(rows);
   });
 
   it('sorts objects by their text', () => {

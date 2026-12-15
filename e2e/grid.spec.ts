@@ -107,6 +107,24 @@ test.describe('sorting', () => {
     expect(descending(numbers(await column(page, 'Est. (h)')))).toBe(true);
   });
 
+  test('a click on another header sorts by that column at once', async ({ page }) => {
+    await sortBy(page, 'Est. (h)');
+    await sortBy(page, 'ID');
+    const header = (label: string) => page.locator('.datagrid-header clr-dg-column').filter({ hasText: label }).first();
+    await expect(header('ID')).toHaveAttribute('aria-sort', 'ascending');
+    await expect(header('Est. (h)')).toHaveAttribute('aria-sort', 'none');
+  });
+
+  test('a third click brings back the original order, in pages and in All', async ({ page }) => {
+    const original = await column(page, 'ID');
+    await sortBy(page, 'Est. (h)', 3);
+    expect(await column(page, 'ID')).toEqual(original);
+    await pageSize(page, 'All');
+    const all = (await column(page, 'ID')).slice(0, 10);
+    await sortBy(page, 'Est. (h)', 3);
+    expect((await column(page, 'ID')).slice(0, 10)).toEqual(all);
+  });
+
   test('sorts people by name, the same in pages and in All', async ({ page }) => {
     await sortBy(page, 'Assigned to');
     const paged = await column(page, 'ID');
@@ -368,6 +386,25 @@ test.describe('right-click menu', () => {
     await expect(highlighted(page)).toHaveCount(0);
     await expect(total(page)).toHaveText('Showing 999 of 999');
     expect(await column(page, 'ID')).not.toContain(id);
+  });
+
+  test("the row's outline is drawn over its sticky cells, the checkbox and Actions ones too", async ({ page }) => {
+    await idCell(page, 1).click({ button: 'right' });
+    await expect(highlighted(page)).toHaveCount(1);
+    // The outline ignores the pointer, and the open menu has a backdrop: let only the row's own layers be hit.
+    await page.addStyleTag({
+      content: '.cdk-overlay-container { display: none !important; } .dg-context-row::after { pointer-events: auto !important; }',
+    });
+    const onTop = await highlighted(page).evaluate(row => {
+      const bottom = row.getBoundingClientRect().bottom - 0.5;
+      const sticky = [row.querySelector('.datagrid-row-sticky')!, row.querySelector('clr-dg-cell:has(dg-row-actions)')!];
+      return sticky.map(cell => {
+        const { left, width } = cell.getBoundingClientRect();
+        // The outline belongs to the row, so a hit on it gives the row itself, not a cell.
+        return document.elementFromPoint(left + width / 2, bottom) === row;
+      });
+    });
+    expect(onTop).toEqual([true, true]);
   });
 
   test('stays on screen near the bottom right corner', async ({ page }) => {
