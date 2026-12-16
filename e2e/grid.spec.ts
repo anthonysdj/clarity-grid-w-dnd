@@ -947,3 +947,53 @@ test.describe('feature switches', () => {
     expect(descending(numbers(await column(page, 'Est. (h)')))).toBe(true);
   });
 });
+
+test.describe('save as', () => {
+  const trigger = (page: Page) => page.locator('.dg-view-trigger');
+  const panel = (page: Page) => page.locator('.dg-view-menu');
+
+  test('saves views under names, switches between them, and comes back to the one in use', async ({ page }) => {
+    await feature(page, 'Save as (named views)', true);
+    await expect(trigger(page)).toHaveAccessibleName('View: Default');
+    const original = await column(page, 'ID');
+    await sortBy(page, 'Est. (h)');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    // The name field has the focus: type and press Enter.
+    await expect(panel(page).getByLabel('Name')).toBeFocused();
+    await page.keyboard.type('By effort');
+    await page.keyboard.press('Enter');
+    await expect(panel(page)).toBeHidden();
+    await expect(trigger(page)).toHaveAccessibleName('View: By effort');
+    await expect(trigger(page)).toBeFocused();
+    const byEffort = await column(page, 'ID');
+
+    await trigger(page).click();
+    await panel(page).getByRole('button', { name: 'Default', exact: true }).click();
+    await settled(page);
+    expect(await column(page, 'ID')).toEqual(original);
+
+    await trigger(page).click();
+    await panel(page).getByRole('button', { name: 'By effort', exact: true }).click();
+    await settled(page);
+    expect(await column(page, 'ID')).toEqual(byEffort);
+    await page.reload();
+    await expect(trigger(page)).toHaveAccessibleName('View: By effort');
+    await settled(page);
+    expect(await column(page, 'ID')).toEqual(byEffort);
+  });
+
+  test('Escape closes the question about unsaved changes and changes nothing', async ({ page }) => {
+    await feature(page, 'Save as (named views)', true);
+    await page.getByRole('button', { name: 'Save as…' }).click();
+    await page.keyboard.type('Mine');
+    await page.keyboard.press('Enter');
+    await sortBy(page, 'Est. (h)');
+    await trigger(page).click();
+    await panel(page).getByRole('button', { name: 'Default', exact: true }).click();
+    await expect(panel(page).getByRole('button', { name: 'Save', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toBeHidden();
+    await expect(trigger(page)).toHaveAccessibleName('View: Mine');
+    await expect(page.getByRole('button', { name: 'Discard' })).toBeVisible();
+  });
+});

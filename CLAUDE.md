@@ -75,6 +75,15 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - `saveMode` (user's request): `'auto'` (default) or `'manual'` (demo Tasks). Every change calls `saveState()`,
   which in manual only sets `unsavedChanges` from `SavedSettings.change()`;
   the toolbar **Save** button (only with manual + storageKey) and public `save()` write it.
+- Save as (user's request, 2026-12-15): `saveAs` input (default off: saving as before; demo Features checkbox, off
+  for the e2e tests). Named settings, "views" on screen. `settings/saved-views.ts` (`SavedViews`): entry
+  `<key>-views` `{ version, active, views: [{ name, settings }] }` beside the untouched plain entry, which shows as
+  "My settings" until the first write; every write re-reads the entry (other tabs). `active: null` = Default (the
+  app's settings, not savable). `grid/view-menu.ts` (`ViewMenu`): picker + one panel (list / name / rename / delete
+  / unsaved question); it only asks, the grid acts on its outputs. Always saves by button, whatever `saveMode`.
+  Save on Default asks for a name; picking another view with unsaved changes asks Save / Discard / Cancel (nothing
+  could undo it). `discard()` loads `savedState()` (view or plain entry); `initialExtra` = the app's own
+  `extraState`, put back for Default. Switched at run time: an effect calls `discard()`.
 - Reset all (user's request, 2026-12-04): `reset()` = columns (`ColumnList.restore`) + font size + toolbar
   filters + page size + page; keeps `extraState`. `resetColumns()` stays public (columns only).
 - UX pass (2026-12-05, user's "do them all" after my review): one `applyState(state | null)` puts settings on

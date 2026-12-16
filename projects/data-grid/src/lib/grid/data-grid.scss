@@ -678,7 +678,8 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
 
   /* Toolbar Refresh and Save buttons: icon and text side by side. */
   .dg-refresh-button,
-  .dg-save-button {
+  .dg-save-button,
+  .dg-save-as-button {
     display: inline-flex;
     align-items: center;
     gap: var(--cds-global-space-3);
@@ -1139,6 +1140,37 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
     font-variant-numeric: tabular-nums;
     line-height: 1.5;
     text-align: center;
+  }
+
+  /* The view picker (saveAs): an outlined button like Bulk actions, "View: Monthly report ▾". */
+  .dg-view-trigger {
+    --clr-btn-default-outline-bg-color: var(--dg-button-background, #fff);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--cds-global-space-3);
+    max-width: 14rem;
+    font-weight: 500;
+
+    .dg-view-prefix {
+      color: var(--dg-muted);
+    }
+
+    .dg-view-name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  @container (max-width: 640px) {
+    .dg-view-trigger {
+      max-width: 8rem;
+    }
+
+    .dg-view-prefix {
+      display: none;
+    }
   }
 
   /*
@@ -1863,6 +1895,152 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
       outline: 2px solid var(--dg-accent);
       outline-offset: -2px;
     }
+  }
+}
+
+/* <dg-view-menu>'s panel: the list of views, or a name field or question in its place. */
+.dg-column-menu.dg-view-menu {
+  width: 18rem;
+  font-size: var(--dg-menu-size);
+
+  .dg-view-list {
+    margin: 0;
+    padding: 4px 0;
+    overflow: auto;
+    list-style: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--menu-scrollbar) transparent;
+
+    li {
+      display: flex;
+      align-items: center;
+      padding-right: calc(var(--menu-pad-x) - 8px);
+    }
+
+    li:hover {
+      background: var(--dg-hover);
+    }
+  }
+
+  .dg-view-pick {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: var(--cds-global-space-4);
+    min-width: 0;
+    padding: 6px 8px 6px var(--menu-pad-x);
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+
+    .dg-view-name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* The check keeps its place on every row, so the names line up. */
+    cds-icon {
+      flex: 0 0 auto;
+      visibility: hidden;
+      color: var(--dg-accent);
+    }
+  }
+
+  .dg-view-active .dg-view-pick {
+    font-weight: 600;
+
+    cds-icon {
+      visibility: visible;
+    }
+  }
+
+  .dg-view-tool {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--dg-muted);
+    cursor: pointer;
+
+    &:hover {
+      background: color-mix(in srgb, transparent, var(--dg-tint-hover));
+      color: var(--dg-text);
+    }
+  }
+
+  .dg-view-pick:focus-visible,
+  .dg-view-tool:focus-visible {
+    outline: 2px solid var(--dg-accent);
+    outline-offset: -2px;
+  }
+
+  .dg-view-question {
+    margin: 0;
+    padding: var(--menu-pad-y) var(--menu-pad-x) 0;
+    color: inherit;
+    font-size: inherit;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .dg-view-buttons {
+    display: flex;
+    align-items: center;
+    gap: var(--cds-global-space-4);
+    padding: var(--menu-pad-y) var(--menu-pad-x);
+  }
+
+  .dg-view-form {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: var(--menu-pad-y);
+
+    label,
+    .dg-view-error {
+      padding: 0 var(--menu-pad-x);
+      font-size: var(--dg-menu-small-size);
+    }
+
+    label {
+      font-weight: 600;
+    }
+
+    input {
+      height: 30px;
+      margin: 0 var(--menu-pad-x);
+      padding: 0 8px;
+      border: 1px solid var(--dg-muted);
+      border-radius: 4px;
+      background: var(--dg-surface);
+      color: var(--dg-text);
+      font: inherit;
+
+      &:focus {
+        outline: 2px solid var(--dg-accent);
+        outline-offset: -1px;
+      }
+    }
+
+    .dg-view-error {
+      color: var(--dg-view-error, #c21d00);
+      overflow-wrap: anywhere;
+    }
+  }
+
+  &[cds-theme~='dark'] {
+    --dg-view-error: #ff9c86;
   }
 }
 

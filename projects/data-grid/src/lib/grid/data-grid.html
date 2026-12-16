@@ -116,6 +116,20 @@
           </clr-dropdown-menu>
         </clr-dropdown>
       }
+      @if (viewsOn()) {
+        <dg-view-menu
+          [names]="views.names()"
+          [active]="views.active()"
+          [unsaved]="unsavedChanges()"
+          [nameError]="viewNameError"
+          [theme]="effectiveTheme()"
+          (picked)="pickView($event)"
+          (saved)="save()"
+          (savedAs)="saveViewAs($event)"
+          (renamed)="renameView($event)"
+          (deleted)="deleteView($event)"
+        />
+      }
       @if (showSaveButton()) {
         <!--
           Manual save mode: the settings are stored only from here. With unsaved changes, a note says so
@@ -143,6 +157,18 @@
         >
           <cds-icon [shape]="unsavedChanges() ? 'floppy' : 'check'" size="14" aria-hidden="true"></cds-icon>
           <span class="dg-refresh-label">{{ unsavedChanges() ? 'Save' : 'Saved' }}</span>
+        </button>
+      }
+      @if (viewsOn()) {
+        <button
+          type="button"
+          class="btn btn-sm btn-link dg-save-as-button"
+          title="Save these settings as a new view"
+          aria-haspopup="dialog"
+          (click)="askViewName()"
+        >
+          <cds-icon shape="copy" size="14" aria-hidden="true"></cds-icon>
+          <span class="dg-refresh-label">Save as…</span>
         </button>
       }
       @if (refreshButton()) {

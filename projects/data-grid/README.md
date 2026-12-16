@@ -70,6 +70,8 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `trackBy` | | Property that identifies a row, e.g. `'id'` |
 | `ariaLabel` | | The grid's name for screen readers, e.g. `'Tasks'`. Give every grid one, above all when a page has several |
 | `storageKey` | | Remember the user's settings under this key: column order, hidden columns, widths, sort, filter text and font size. One key per grid (see **Saved settings**) |
+| `saveMode` | `'auto'` | `'manual'` saves only from a **Save** button (see **Saved settings**) |
+| `saveAs` | `false` | Lets the user save settings under names and switch between them: a view picker and **Save as…** in the toolbar. Needs a `storageKey` (see **Named views**) |
 | `columnMenu` | `true` | Show the settings cog (top right) to show, hide and reorder columns |
 | `resizableColumns` | `true` | Let the user resize columns by dragging a header's edge; off, widths aren't saved either |
 | `fontSizeControl` | `true` | The font size slider in the cog menu; off, the user's font size isn't saved either |
@@ -324,6 +326,26 @@ anything to save (e.g. to warn before leaving). A reload goes back to the last s
 **Reset to defaults** in the cog menu (or `grid.reset()` from your own UI) puts all of it back to your defaults and
 removes the saved entry; only your `extraState` is kept (it's the app's). `grid.resetColumns()` resets just
 the columns.
+
+#### Named views
+
+With `saveAs`, users keep several sets of settings ("views") and switch between them:
+
+```html
+<dg-data-grid [items]="rows()" [columns]="columns" storageKey="orders-grid" saveAs />
+```
+
+- **View: … ▾** in the toolbar picks a view (and renames or deletes one). **Default** is your own settings: it can't be
+  changed. The view in use comes back after a reload.
+- **Save** saves into the view in use; on Default it asks for a name. **Save as…** always asks for a name, and leaves the
+  view it started from as it was saved. **Discard** goes back to the view as last saved.
+- Picking another view with unsaved changes asks first: save, discard or cancel.
+- Saving is always from the buttons: `saveMode="auto"` has no effect. A view holds everything listed above, pinned rows
+  and your `extraState` included; a view without an `extraState`, and Default, go back to the value yours started with.
+- Views are kept in an entry of their own, `<storageKey>-views`, next to the plain one: turn `saveAs` off and the grid
+  uses the plain settings again. Settings a user already had show up as a view called "My settings".
+
+#### Keys and storage
 
 - **One key per grid.** Each grid needs its own key, wherever it appears: `storageKey="orders-grid"` on the
   orders screen, `storageKey="users-grid"` on the users screen. Use the same key for the same grid on two

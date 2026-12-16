@@ -42,12 +42,15 @@ import {
   ClarityIcons,
   ClrIcon,
   cogIcon,
+  copyIcon,
   dragHandleIcon,
   ellipsisHorizontalIcon,
   filterIcon,
   floppyIcon,
+  pencilIcon,
   pinIcon,
   refreshIcon,
+  trashIcon,
   windowCloseIcon,
 } from '@clr/angular/icon';
 import {
@@ -61,6 +64,7 @@ import {
   RowActionsConfig,
 } from './cells';
 import { RowMenu } from './row-menu';
+import { ViewMenu } from './view-menu';
 import {
   ALL_ROWS,
   clarityPager,
@@ -81,6 +85,7 @@ import {
 import { ColumnList } from './column-list';
 import { DATA_GRID_STORAGE, DataGridStore, SavedGridState } from '../settings/grid-storage';
 import { applySettings, NO_EXTRAS, SavedSettings, sameSettings, settingsOf } from '../settings/saved-settings';
+import { SavedViews } from '../settings/saved-views';
 import { fieldText, RowTextCache, textMatches } from '../shared/row-text';
 import { valueAt } from '../shared/paths';
 import { keepOrder, sortRows } from '../shared/sort-rows';
@@ -103,12 +108,15 @@ ClarityIcons.addIcons(
   arrowIcon,
   checkIcon,
   cogIcon,
+  copyIcon,
   dragHandleIcon,
   ellipsisHorizontalIcon,
   filterIcon,
   floppyIcon,
+  pencilIcon,
   pinIcon,
   refreshIcon,
+  trashIcon,
   windowCloseIcon,
 );
 
@@ -174,6 +182,7 @@ let nextId = 0;
     ClrDropdownModule,
     ClrIcon,
     RowMenu,
+    ViewMenu,
   ],
   templateUrl: './data-grid.html',
   styleUrl: './data-grid.scss',
@@ -243,9 +252,19 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
    * a reload goes back to the last saved settings.
    */
   readonly saveMode = input<'auto' | 'manual'>('auto');
-  /** Manual save mode: whether the settings differ from the stored ones. Enables the Save button. */
+  /**
+   * Lets the user save the settings under names ("views"): a view picker and **Save as…** in the toolbar, next to
+   * **Save**, which saves into the view in use and asks for a name the first time. Needs a `storageKey`. Always
+   * saves from the buttons, whatever `saveMode` says: saving every change would overwrite the view, with
+   * nothing to go back to. Off: one set of settings, as `saveMode` says.
+   */
+  readonly saveAs = input(false, { transform: booleanAttribute });
+  protected readonly viewsOn = computed(() => this.saveAs() && !!this.storageKey());
+  /** Manual save mode (or `saveAs`): whether the settings differ from the stored ones. Enables the Save button. */
   readonly unsavedChanges = signal(false);
-  protected readonly showSaveButton = computed(() => this.saveMode() === 'manual' && !!this.storageKey());
+  protected readonly showSaveButton = computed(
+    () => this.viewsOn() || (this.saveMode() === 'manual' && !!this.storageKey()),
+  );
   /** Show the cog that lets the user show and hide columns. */
   readonly columnMenu = input(true);
   /**
@@ -672,6 +691,16 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     () => this.store(),
     state => this.usableSettings(state),
   );
+  /** The settings saved under names (`saveAs`). */
+  protected readonly views = new SavedViews(
+    () => this.settingsKey(),
+    () => this.store(),
+    this.settings,
+    state => this.usableSettings(state),
+  );
+  private readonly viewMenu = viewChild(ViewMenu);
+  /** The app's own `extraState`, before any saved one: what Default, and a view saved without one, go back to. */
+  private initialExtra?: Extra;
 
   /**
    * What the grid renders. Rebuilt when the columns, row colours or row actions change: with the saved
@@ -708,7 +737,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
               this.defaultDefinitions(),
               NO_EXTRAS,
             )
-          : this.settings.read();
+          : this.savedState();
         const columns = applySettings(this.defaultDefinitions(), state);
         return [...(source.pin ? [source.pin] : []), ...columns, ...(source.actions ? [source.actions] : [])];
       }),
@@ -870,6 +899,14 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       untracked(() => this.saveState());
     });
 
+    // `saveAs` switched on or off while the grid is on screen: the settings saved the other way.
+    let hadViews: boolean | undefined;
+    effect(() => {
+      const views = this.viewsOn();
+      if (hadViews !== undefined && views !== hadViews) untracked(() => this.discard());
+      hadViews = views;
+    });
+
     // A new font size changes how wide the columns need to be. Clarity can measure them again in place
     // (`resize()` clears the widths it set and keeps ones the user dragged); the header fixes then update the
     // rows. Much faster than re-creating the grid, and the open cog menu stays open. Skips the first run:
@@ -932,7 +969,8 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
 
   ngOnInit(): void {
     // Inputs are set by now, so storageKey is known. (The columns restore themselves: see gridColumns.)
-    const state = this.settings.read();
+    const state = this.savedState();
+    this.initialExtra = this.extraState();
     const saved = this.savedFontSize(state);
     if (saved !== null) this.fontSize.set(saved);
     if (state?.extra !== undefined) this.extraState.set(state.extra as Extra);
@@ -956,14 +994,56 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
 
   /**
    * Stores the current settings now: the toolbar's Save button in manual save mode. Works in auto mode too
-   * (there's rarely anything left to store).
+   * (there's rarely anything left to store). With `saveAs`, into the view in use; on Default, asks for a name.
    */
   save(): void {
+    if (this.viewsOn()) {
+      if (this.views.active() === null) {
+        this.viewMenu()?.askName();
+        return;
+      }
+      this.views.save(this.currentSettings());
+      void this.announcer.announce('View saved');
+      this.unsavedChanges.set(false);
+      return;
+    }
     const change = this.settings.change(this.currentSettings(), this.defaultSettings());
     if (change !== undefined) this.settings.write(change);
     if (this.unsavedChanges()) void this.announcer.announce('Settings saved');
     this.unsavedChanges.set(false);
   }
+
+  protected askViewName(): void {
+    this.viewMenu()?.askName();
+  }
+
+  /** The view menu (or the toolbar's Save as): these settings under a new name, used from now on. */
+  protected saveViewAs(name: string): void {
+    this.views.saveAs(name, this.currentSettings());
+    void this.announcer.announce(`View ${name.trim()} saved`);
+    this.unsavedChanges.set(false);
+  }
+
+  /** Puts another view on the grid (`null`: Default). Unsaved changes are gone: the menu asks first. */
+  protected pickView(name: string | null): void {
+    this.views.select(name);
+    this.discard();
+  }
+
+  protected renameView({ from, to }: { from: string; to: string }): void {
+    this.views.rename(from, to);
+    void this.announcer.announce(`View renamed to ${to.trim()}`);
+  }
+
+  /** Deleting the view in use puts Default on the grid; another one leaves the grid alone. */
+  protected deleteView(name: string): void {
+    const inUse = this.views.active() === name;
+    this.views.remove(name);
+    if (inUse) this.discard();
+    void this.announcer.announce(`View ${name} deleted`);
+  }
+
+  protected readonly viewNameError = (name: string, renaming?: string) => this.views.nameError(name, renaming);
 
   /**
    * Messages that appear with the change they report go through the CDK's live region, which is always in
@@ -1032,12 +1112,14 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
 
   /**
    * Manual save mode: back to the stored settings (the toolbar's **Discard**), the app's `extraState` included.
-   * With nothing stored, back to the defaults.
+   * With nothing stored, back to the defaults. With `saveAs`, back to the view in use.
    */
   discard(): void {
-    const state = this.settings.read();
+    const state = this.savedState();
     this.applyState(state);
     if (state?.extra !== undefined) this.extraState.set(state.extra as Extra);
+    // Another view's value must not stay behind.
+    else if (this.viewsOn()) this.extraState.set(this.initialExtra as Extra);
     this.pinned.set(state?.pinned ?? []);
     this.saveState();
   }
@@ -1135,12 +1217,22 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
    * the stored ones (the Save button).
    */
   private saveState(): void {
+    if (this.viewsOn()) {
+      const defaults = { ...this.defaultSettings(), extra: this.initialExtra };
+      this.unsavedChanges.set(this.views.changed(this.currentSettings(), defaults));
+      return;
+    }
     const change = this.settings.change(this.currentSettings(), this.defaultSettings());
     if (this.saveMode() === 'manual') {
       this.unsavedChanges.set(change !== undefined);
     } else if (change !== undefined) {
       this.settings.write(change);
     }
+  }
+
+  /** The stored settings: the view in use with `saveAs`, else the grid's one entry. `null`: the defaults. */
+  private savedState(): SavedGridState | null {
+    return this.viewsOn() ? this.views.read() : this.settings.read();
   }
 
   /** The settings as the user has them now (appfx keeps widths, sort and filters on the definitions). */
