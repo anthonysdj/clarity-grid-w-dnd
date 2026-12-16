@@ -420,6 +420,24 @@ describe('DataGrid on screen', () => {
     expect(names()).toEqual(['Ben', 'Cy', 'Ana']);
   });
 
+  it('an ascending sort stays ascending when a header filter is cleared, and on Discard', async () => {
+    await setUp(h => h.saveMode.set('manual'), {
+      version: 1,
+      order: ['name', 'startYear', 'id'],
+      sort: { column: 'startYear', order: 1 },
+      filters: { name: 'n' },
+    });
+    expect(names()).toEqual(['Ben', 'Ana']);
+    await click('Clear filters');
+    expect(names()).toEqual(['Cy', 'Ben', 'Ana']);
+    await click('Discard');
+    expect(names()).toEqual(['Ben', 'Ana']);
+    await sortBy(0);
+    await click('Discard');
+    expect(names()).toEqual(['Ben', 'Ana']);
+    expect(element.querySelectorAll('clr-dg-column')[1].getAttribute('aria-sort')).toBe('ascending');
+  });
+
   it("a third click takes the sort off: the app's own order, and nothing saved", async () => {
     await setUp();
     const ariaSort = () => element.querySelectorAll('clr-dg-column')[1].getAttribute('aria-sort');

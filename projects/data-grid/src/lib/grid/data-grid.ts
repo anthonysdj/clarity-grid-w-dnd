@@ -1073,7 +1073,16 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     this.toolbarFilters.apply(state?.toolbar);
     // Header filter text may have changed on the definitions.
     this.columnFilterChanges.update(n => n + 1);
-    afterNextRender(() => remeasureColumns(this.datagrid(), this.columnList.visible()), { injector: this.injector });
+    const sorts = this.columnList.managed().map(column => ({ column, order: column.defaultSortOrder }));
+    afterNextRender(
+      () => {
+        // The header of the column sorted before has just reported its sort gone, and appfx then takes it off
+        // every definition, the one just restored too. Back on, before the headers are built again from them.
+        for (const { column, order } of sorts) column.defaultSortOrder = order;
+        remeasureColumns(this.datagrid(), this.columnList.visible());
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Rows per page and the page, in the footer as well. */

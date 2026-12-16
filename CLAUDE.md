@@ -378,6 +378,10 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - **Reset:** reuses the definitions (fresh objects put Clarity out of step; rebuilding the whole grid took ~2s), restores
   `hidden`, `defaultSortOrder` (appfx's live sort) and `width` (appfx's dragged width), then calls appfx's private
   `rebuildColumnViews` (guarded, falls back to `resize()`): only that clears Clarity's remembered dragged widths.
+- **Rebuilding headers while sorted** (found 2026-12-15): a new header bound to "ascending" calls Clarity's `sort(false)`,
+  which *toggles* when Clarity already sorts by that comparator (Discard and clearing a header filter turned an
+  ascending sort around): `remeasureColumns` first clears Clarity's private `_sort._comparator`. And a restored
+  sort on another column is wiped by the old header's "unsorted" event: `applyState` puts it back before that.
 - **Row colours (`rowColor`):** appfx's row template is fixed (no row class/style). Cells tint their row: `CellBase`
   sets `data-dg-row-color` on its `clr-dg-row` in `afterEveryRender` (not ngDoCheck: cells are created before
   Clarity projects them into the row, and OnPush skips later checks), so it follows in-place edits and reused rows.

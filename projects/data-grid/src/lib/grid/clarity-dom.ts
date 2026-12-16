@@ -732,14 +732,27 @@ export function keepHeadersStillWhileResizing(host: HTMLElement, registry: DragD
  * the header views have to be re-created: appfx's `rebuildColumnViews` does that (re-creates column and cell
  * views, binds sort/filter/width back from the definitions, re-measures). It's private in its typings, so it's
  * called guarded, falling back to the public `resize()` (re-measures, but keeps dragged widths).
+ *
+ * The new header of a column sorted ascending asks Clarity to sort by it, and Clarity reads "ascending, by the
+ * column already sorted by" as a toggle: Discard, or clearing a header filter, turned the sort around. So
+ * Clarity first forgets its sort (quietly: an event would take it off the definitions too).
  */
 export function remeasureColumns<T>(grid: DatagridComponent<T> | undefined, visible: ColumnDefinition<T>[]): void {
   const appfx = grid as unknown as
-    | { rebuildColumnViews?: (visible: ColumnDefinition<T>[]) => void; resize(): void }
+    | {
+        rebuildColumnViews?: (visible: ColumnDefinition<T>[]) => void;
+        resize(): void;
+        clrDatagrid?: { items?: { _sort?: { _comparator?: unknown } } };
+      }
     | undefined;
   if (!appfx) return;
-  if (typeof appfx.rebuildColumnViews === 'function') appfx.rebuildColumnViews(visible);
-  else appfx.resize();
+  if (typeof appfx.rebuildColumnViews === 'function') {
+    const sort = appfx.clrDatagrid?.items?._sort;
+    if (sort) sort._comparator = null;
+    appfx.rebuildColumnViews(visible);
+  } else {
+    appfx.resize();
+  }
 }
 
 /**
