@@ -580,6 +580,21 @@ test.describe('keyboard (WAI-ARIA grid pattern)', () => {
     await expect(rows(page).first()).toHaveClass(/datagrid-selected/);
   });
 
+  for (const size of ['100', 'All']) {
+    test(`Tab still reaches the grid after a filter takes out the row last used (${size})`, async ({ page }) => {
+      await pageSize(page, size);
+      // Seen from the first row's status: a pill for another one filters that row out.
+      const status = (await column(page, 'Status'))[0];
+      await rows(page).first().locator('.datagrid-scrolling-cells > clr-dg-cell').first().click();
+      const other = status === 'Completed' ? 'Not Started' : 'Completed';
+      await page.locator('.dg-pill').filter({ hasText: other }).click();
+      await settled(page);
+      await page.locator('.dg-settings-trigger').focus();
+      await page.keyboard.press('Tab');
+      expect(await inGrid(page)).toBe(true);
+    });
+  }
+
   test('Tab from the cog lands on the select-all cell, with a focus ring; Space ticks it', async ({ page }) => {
     await page.locator('.dg-settings-trigger').focus();
     await page.keyboard.press('Tab');

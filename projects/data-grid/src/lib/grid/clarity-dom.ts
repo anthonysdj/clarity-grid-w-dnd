@@ -493,9 +493,12 @@ function untabCellControls(host: HTMLElement): void {
   for (const box of host.querySelectorAll<HTMLElement>(`:is(${SCROLL_BOXES}):not([tabindex])`)) {
     box.tabIndex = -1;
   }
-  // Clarity puts its Tab stop back on the first cell when the rows change (resetKeyGrid): follow it.
-  const cellStop = host.querySelector<HTMLElement>(`:is(${CELLS})[tabindex="0"]`);
-  if (cellStop) makeTabStop(host, cellStop);
+  // Clarity puts its Tab stop back on the first cell when the page or the columns change (resetKeyGrid), but not
+  // when a filter takes out the row that held it: with no stop left, Tab skipped the grid (user's report).
+  const stop =
+    host.querySelector<HTMLElement>(`:is(${CELLS})[tabindex="0"]`) ??
+    host.querySelector<HTMLElement>('[role="columnheader"]:not(.datagrid-hidden-column)');
+  if (stop) makeTabStop(host, stop);
 }
 
 /** The controls a keyboard user can operate in a cell, in order (disabled and hidden ones left out). */

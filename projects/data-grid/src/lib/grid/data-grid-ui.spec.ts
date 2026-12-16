@@ -610,6 +610,22 @@ describe('DataGrid on screen', () => {
       expect(element.querySelector('.datagrid')?.getAttribute('tabindex')).toBe('-1');
     });
 
+    it('stays a Tab stop when the row that held it is filtered out', async () => {
+      await setUp();
+      const stops = () => Array.from(element.querySelectorAll<HTMLElement>('[role="grid"] *')).filter(el => el.tabIndex >= 0);
+      const all = host.rows();
+      const cell = rowElements()[0].querySelector<HTMLElement>('.datagrid-select')!;
+      cell.querySelector('input')!.focus();
+      expect(stops()).toEqual([cell]);
+      host.rows.set(all.slice(1));
+      await settle();
+      const first = element.querySelector('.datagrid-header .datagrid-select');
+      expect(stops()).toEqual([first]);
+      host.rows.set([]);
+      await settle();
+      expect(stops()).toEqual([first]);
+    });
+
     it('keeps the focus on the cell, not its control: screen readers stay in their interactive mode', async () => {
       await setUp();
       const cell = rowElements()[0].querySelector<HTMLElement>('.datagrid-select')!;

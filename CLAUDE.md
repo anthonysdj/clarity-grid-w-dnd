@@ -289,7 +289,8 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   focuses in virtual mode without scrolling while its scroller brings the row in; our scroll could swap the row
   out: focus fell out of the grid arrowing down, user's report). Tried and dropped the same day: the control as Tab stop (NVDA browse mode), focus moved into the control by
   script (Clarity's `outline-style: auto` checkbox ring didn't show). `makeTabStop`: the focused cell is the
-  roving stop however it got focus, and follows Clarity's resetKeyGrid (header pass). Shift+Space selects the row. Header:
+  roving stop however it got focus, and follows Clarity's resetKeyGrid (header pass); with no stop left (its row
+  filtered out: Tab skipped the grid, user's report, 2026-12-15) the first header cell. Shift+Space selects the row. Header:
   Enter, then Enter on the title sorts. `describeRows` (afterEveryRender): `aria-selected` on rows (Clarity
   sets none), and paged `aria-rowcount` (shown rows + header) / `aria-rowindex` (Clarity does both only in
   virtual mode). Not done: Ctrl+A, aria-colcount (hidden columns are out of the grid).
