@@ -159,6 +159,22 @@ describe('DataGrid on screen', () => {
       expect(headers()).toEqual(['Name', 'Start year', 'No.']);
     });
 
+    it('a sorted column hidden and shown again keeps its sort, by its checkbox or Show all', async () => {
+      await setUp();
+      const ariaSort = () => element.querySelectorAll('clr-dg-column')[1].getAttribute('aria-sort');
+      await sortBy(1);
+      await click('Grid settings');
+      for (const show of [() => click(checkbox('Start year')), () => click('Show all columns')]) {
+        await click(checkbox('Start year'));
+        expect(headers()).toEqual(['Name', 'No.']);
+        await show();
+        expect(headers()).toEqual(['Name', 'Start year', 'No.']);
+        expect(ariaSort()).toBe('ascending');
+        expect(names()).toEqual(['Cy', 'Ben', 'Ana']);
+        expect(saved()?.sort).toEqual({ column: 'startYear', order: 1 });
+      }
+    });
+
     it('moves a column with the arrow keys on its handle, keeping the focus there', async () => {
       await setUp();
       await click('Grid settings');

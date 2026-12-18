@@ -42,8 +42,8 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   - `ColumnList.restore()` and `clearFilters()` include the header rebuild (private `rebuildViews()`): don't call
     `remeasureColumns` from the grid. Several changes before a render make one rebuild, with the last one's sort.
     `sortChanges` / `columnFilterChanges` stay in the grid, bumped only by appfx's events: signals in
-    `ColumnList` would only move the counters. Known, open: hiding then showing a column sorted ascending turns it
-    descending (`setVisible` / `showAll` don't rebuild).
+    `ColumnList` would only move the counters. Showing a *sorted* column again (`setVisible` / `showAll`) rebuilds
+    too (its new header turned ascending into descending, saved); an unsorted one doesn't.
   - `grid/grid-keyboard.ts` (`followGridPattern(host)` → `{ keepOneTabStop, undo }`): pointer or keyboard focus, the one
     Tab stop, moving between and into cells. `maintainClarityHeaders` calls `keepOneTabStop` on every header pass.
     It relies on Clarity's `KeyNavigationGridController`: on an appfx/Clarity upgrade check it *and*

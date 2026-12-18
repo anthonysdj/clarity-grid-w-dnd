@@ -23,9 +23,9 @@ export interface ColumnListGrid<T> {
  *   always first.
  * - After the header drag, keep the array appfx gives back when the order is already right, so binding it
  *   back doesn't re-render the grid.
- * - A header takes its filter text only when created, and keeps a dragged width. So `restore()` and
- *   `clearFilters()` also have appfx build its headers again, after the next render (see rebuildViews): nothing
- *   for the caller to do.
+ * - A header takes its filter text only when created, and keeps a dragged width; and a new header for a sorted
+ *   column turns the sort around. So `restore()`, `clearFilters()` and showing a sorted column again also have
+ *   appfx build its headers again, after the next render (see rebuildViews): nothing for the caller to do.
  *
  * appfx owns the width, sort and filter text: it keeps them on the definitions, changed in place.
  * Create it in an injection context.
@@ -66,13 +66,11 @@ export class ColumnList<T> {
   }
 
   setVisible(column: ColumnDefinition<T>, visible: boolean): void {
-    column.hidden = !visible;
-    this.columns.set([...this.columns()]);
+    this.show(visible ? [column] : [], visible ? [] : [column]);
   }
 
   showAll(): void {
-    this.columns().forEach(c => (c.hidden = false));
-    this.columns.set([...this.columns()]);
+    this.show(this.columns(), []);
   }
 
   /**
@@ -133,6 +131,19 @@ export class ColumnList<T> {
       },
       { injector: this.injector },
     );
+  }
+
+  /**
+   * Shows the columns in `shown` and hides those in `hidden`. Clarity builds a new header for a column shown
+   * again, and a new header bound to a sort Clarity already has turns it around (ascending → descending): when a
+   * column shown again is sorted, the headers are rebuilt.
+   */
+  private show(shown: ColumnDefinition<T>[], hidden: ColumnDefinition<T>[]): void {
+    const sortedReturns = shown.some(c => c.hidden && !!c.defaultSortOrder);
+    shown.forEach(c => (c.hidden = false));
+    hidden.forEach(c => (c.hidden = true));
+    this.columns.set([...this.columns()]);
+    if (sortedReturns) this.rebuildViews();
   }
 
   private setManaged(managed: ColumnDefinition<T>[]): void {

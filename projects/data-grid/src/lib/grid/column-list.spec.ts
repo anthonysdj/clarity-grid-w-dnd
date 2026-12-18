@@ -133,5 +133,21 @@ describe('ColumnList', () => {
       expect(built.map(sortsOf)).toEqual([[['b', ASC]]]);
       expect(built[0][0].filter).toBeUndefined();
     });
+
+    it('rebuilds when a sorted column is shown again, keeping its sort; not for an unsorted one', () => {
+      const { list, a, b, built } = setUp();
+      a.hidden = true;
+      list.setVisible(a, true);
+      TestBed.tick();
+      expect(built).toEqual([]);
+      b.defaultSortOrder = ASC;
+      list.setVisible(b, false);
+      TestBed.tick();
+      expect(built).toEqual([]);
+      list.showAll();
+      TestBed.tick();
+      expect(built.map(sortsOf)).toEqual([[['b', ASC]]]);
+      expect(built[0].map(v => v.uid)).toEqual(['a', 'b', 'c', '__actions']);
+    });
   });
 });
