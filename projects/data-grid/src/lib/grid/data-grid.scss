@@ -1188,7 +1188,7 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   /*
    * Clarity focuses a cell on every click in it, and outlines it: after a mouse click that's a stray box (most
    * visibly after pinning, when the row moves away). The outline stays for keyboard focus. Not `:focus-visible`:
-   * Chromium counts Clarity's focus from script as visible; `dg-pointer-focus` is set by trackPointerFocus.
+   * Chromium counts Clarity's focus from script as visible; `dg-pointer-focus` is set by followGridPattern.
    */
   &.dg-pointer-focus .datagrid .datagrid-cell:focus {
     outline: none;

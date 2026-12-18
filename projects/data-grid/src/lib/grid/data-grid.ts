@@ -69,7 +69,6 @@ import {
   ALL_ROWS,
   clarityPager,
   describeRows,
-  followGridPattern,
   interceptAllRowsPick,
   keepHeadersStillWhileResizing,
   maintainClarityHeaders,
@@ -79,9 +78,9 @@ import {
   refreshHeaderDropList,
   remeasureColumns,
   rowScrollBoxes,
-  trackPointerFocus,
   trackRowsScroll,
 } from './clarity-dom';
+import { followGridPattern } from './grid-keyboard';
 import { ColumnList } from './column-list';
 import { DATA_GRID_STORAGE, DataGridStore, SavedGridState } from '../settings/grid-storage';
 import { applySettings, NO_EXTRAS, SavedSettings, sameSettings, settingsOf } from '../settings/saved-settings';
@@ -950,19 +949,23 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       );
       destroyRef.onDestroy(this.catchRowMenuEvents());
       destroyRef.onDestroy(trackRowsScroll(this.host.nativeElement, top => this.onRowsScroll(top)));
-      destroyRef.onDestroy(trackPointerFocus(this.host.nativeElement));
-      destroyRef.onDestroy(followGridPattern(this.host.nativeElement));
+      const gridPattern = followGridPattern(this.host.nativeElement);
+      destroyRef.onDestroy(gridPattern.undo);
       destroyRef.onDestroy(keepHeadersStillWhileResizing(this.host.nativeElement, dragDropRegistry));
       destroyRef.onDestroy(mirrorResizeLine(this.host.nativeElement, () => this.virtualMode()));
       destroyRef.onDestroy(
-        maintainClarityHeaders(this.host.nativeElement, {
-          hasActionsColumn: () => this.hasActionsColumn(),
-          hasPinColumn: () => !!this.pin(),
-          labelsByShortLabel: () => this.labelsByShortLabel(),
-          gridName: () => this.ariaLabel() ?? null,
-          allRowsLabel: () => (this.showAllOption() ? this.showAllLabel() : null),
-          virtualGrid: () => (this.virtualMode() ? (this.datagrid() as DatagridComponent<unknown>) : undefined),
-        }),
+        maintainClarityHeaders(
+          this.host.nativeElement,
+          {
+            hasActionsColumn: () => this.hasActionsColumn(),
+            hasPinColumn: () => !!this.pin(),
+            labelsByShortLabel: () => this.labelsByShortLabel(),
+            gridName: () => this.ariaLabel() ?? null,
+            allRowsLabel: () => (this.showAllOption() ? this.showAllLabel() : null),
+            virtualGrid: () => (this.virtualMode() ? (this.datagrid() as DatagridComponent<unknown>) : undefined),
+          },
+          gridPattern.keepOneTabStop,
+        ),
       );
     });
   }
