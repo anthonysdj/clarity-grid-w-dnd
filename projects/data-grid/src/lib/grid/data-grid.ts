@@ -75,7 +75,6 @@ import {
   measureBaseFontSize,
   mirrorResizeLine,
   refreshHeaderDropList,
-  remeasureColumns,
   rowScrollBoxes,
   trackRowsScroll,
 } from './clarity-dom';
@@ -742,16 +741,16 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       }),
   });
   /** The only way the columns change (see ColumnList for Clarity's rules). */
-  private readonly columnList = new ColumnList<T>(
-    this.gridColumns,
-    () => this.actions(),
-    () => this.pin(),
-  );
+  private readonly columnList = new ColumnList<T>(this.gridColumns, {
+    actions: () => this.actions(),
+    pin: () => this.pin(),
+    datagrid: () => this.datagrid(),
+  });
   protected readonly managedColumns = this.columnList.managed;
   protected readonly visibleCount = computed(() => this.managedColumns().filter(c => !c.hidden).length);
   protected readonly allVisible = computed(() => this.managedColumns().every(c => !c.hidden));
 
-  /** Bumped when a header filter's text changes: appfx keeps the text on the definition, outside any signal. */
+  /** Bumped when the user changes a header filter's text: appfx keeps it on the definition, outside any signal. */
   private readonly columnFilterChanges = signal(0);
   /** A pause in typing in a header filter, on big tables (see onColumnFilterChange). */
   private columnFilterTimer?: ReturnType<typeof setTimeout>;
@@ -1134,11 +1133,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
 
   /** Clears the header filter of the column `id` (a toolbar chip's ×), or of every column. */
   protected clearColumnFilter(id?: string): void {
-    if (!this.columnList.clearFilters(id)) return;
-    this.columnFilterChanges.update(n => n + 1);
-    this.saveState();
-    // appfx's filter inputs read their text only when created: build them again, empty.
-    afterNextRender(() => remeasureColumns(this.datagrid(), this.columnList.visible()), { injector: this.injector });
+    if (this.columnList.clearFilters(id)) this.saveState();
   }
 
   /**
@@ -1151,18 +1146,6 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     this.liveFontSize.set(size);
     this.fontSize.set(size);
     this.toolbarFilters.apply(state?.toolbar);
-    // Header filter text may have changed on the definitions.
-    this.columnFilterChanges.update(n => n + 1);
-    const sorts = this.columnList.managed().map(column => ({ column, order: column.defaultSortOrder }));
-    afterNextRender(
-      () => {
-        // The header of the column sorted before has just reported its sort gone, and appfx then takes it off
-        // every definition, the one just restored too. Back on, before the headers are built again from them.
-        for (const { column, order } of sorts) column.defaultSortOrder = order;
-        remeasureColumns(this.datagrid(), this.columnList.visible());
-      },
-      { injector: this.injector },
-    );
   }
 
   /** Rows per page and the page, in the footer as well. */
@@ -1193,7 +1176,6 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   resetColumns(): void {
     this.columnList.restore(applySettings(this.defaultDefinitions(), null));
     this.saveState();
-    afterNextRender(() => remeasureColumns(this.datagrid(), this.columnList.visible()), { injector: this.injector });
   }
 
   /**

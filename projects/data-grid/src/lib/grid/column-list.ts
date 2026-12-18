@@ -1,6 +1,17 @@
 import { moveItemInArray } from '@angular/cdk/drag-drop';
-import { computed, WritableSignal } from '@angular/core';
-import { ColumnDefinition } from '@clr/addons/datagrid';
+import { afterNextRender, AfterRenderRef, computed, inject, Injector, WritableSignal } from '@angular/core';
+import { ColumnDefinition, DatagridComponent } from '@clr/addons/datagrid';
+import { remeasureColumns } from './clarity-dom';
+
+/** What ColumnList works with, besides the definitions. */
+export interface ColumnListGrid<T> {
+  /** The actions column when the grid has one. */
+  actions(): ColumnDefinition<T> | null;
+  /** The pin column when the grid has one. */
+  pin(): ColumnDefinition<T> | null;
+  /** appfx's grid, once it's on screen. */
+  datagrid(): DatagridComponent<T> | undefined;
+}
 
 /**
  * The grid's column definitions, and the only way to change them. appfx and Clarity are particular:
@@ -12,26 +23,31 @@ import { ColumnDefinition } from '@clr/addons/datagrid';
  *   always first.
  * - After the header drag, keep the array appfx gives back when the order is already right, so binding it
  *   back doesn't re-render the grid.
+ * - A header takes its filter text only when created, and keeps a dragged width. So `restore()` and
+ *   `clearFilters()` also have appfx build its headers again, after the next render (see rebuildViews): nothing
+ *   for the caller to do.
+ *
+ * appfx owns the width, sort and filter text: it keeps them on the definitions, changed in place.
+ * Create it in an injection context.
  */
 export class ColumnList<T> {
   /** Every column the user manages: all but the actions and pin columns, in the current order. */
-  readonly managed = computed(() => this.columns().filter(c => c !== this.actions() && c !== this.pin()));
+  readonly managed = computed(() => this.columns().filter(c => c !== this.grid.actions() && c !== this.grid.pin()));
 
-  /**
-   * @param columns What the grid renders (it binds this signal).
-   * @param actions The actions column when the grid has one.
-   * @param pin The pin column when the grid has one.
-   */
+  private readonly injector = inject(Injector);
+  /** The rebuild waiting for the next render. */
+  private rebuild?: AfterRenderRef;
+
+  /** @param columns What the grid renders (it binds this signal). */
   constructor(
     private readonly columns: WritableSignal<ColumnDefinition<T>[]>,
-    private readonly actions: () => ColumnDefinition<T> | null,
-    private readonly pin: () => ColumnDefinition<T> | null = () => null,
+    private readonly grid: ColumnListGrid<T>,
   ) {}
 
   /** The grid's own array after a header drag (or keyboard move). Puts the pin and actions columns back in place. */
   adoptOrder(columns: ColumnDefinition<T>[]): void {
-    const actions = this.actions();
-    const pin = this.pin();
+    const actions = this.grid.actions();
+    const pin = this.grid.pin();
     const actionsOut = actions && columns.includes(actions) && columns[columns.length - 1] !== actions;
     const pinOut = pin && columns.includes(pin) && columns[0] !== pin;
     if (actionsOut || pinOut) {
@@ -77,12 +93,11 @@ export class ColumnList<T> {
         return existing;
       }),
     );
+    this.rebuildViews();
   }
 
   /**
-   * Clears the header filter text of the column `uid`, or of every column. appfx's filter inputs only read the
-   * text when they're created: the grid rebuilds the column views afterwards (see remeasureColumns).
-   * Whether anything was cleared.
+   * Clears the header filter text of the column `uid`, or of every column. Whether anything was cleared.
    */
   clearFilters(uid?: string): boolean {
     let cleared = false;
@@ -92,18 +107,37 @@ export class ColumnList<T> {
         cleared = true;
       }
     }
-    if (cleared) this.columns.set([...this.columns()]);
+    if (cleared) {
+      this.columns.set([...this.columns()]);
+      this.rebuildViews();
+    }
     return cleared;
   }
 
-  /** The visible definitions, for appfx to rebuild its views from. */
-  visible(): ColumnDefinition<T>[] {
-    return this.columns().filter(c => !c.hidden);
+  /**
+   * After the next render, has appfx build its headers again from the definitions, sorted as they are now. In
+   * that render, the header of a column that was sorted before can report its sort gone, and appfx then takes
+   * the sort off every definition, one just restored too: it's put back first. By id, as the app may pass new
+   * columns in the same render. Several changes before a render make one rebuild, with the last one's sort.
+   */
+  private rebuildViews(): void {
+    const sorts = new Map(this.managed().map(c => [c.uid, c.defaultSortOrder]));
+    this.rebuild?.destroy();
+    this.rebuild = afterNextRender(
+      () => {
+        this.rebuild = undefined;
+        for (const column of this.managed()) {
+          if (sorts.has(column.uid)) column.defaultSortOrder = sorts.get(column.uid);
+        }
+        remeasureColumns(this.grid.datagrid(), this.columns().filter(c => !c.hidden));
+      },
+      { injector: this.injector },
+    );
   }
 
   private setManaged(managed: ColumnDefinition<T>[]): void {
-    const actions = this.actions();
-    const pin = this.pin();
+    const actions = this.grid.actions();
+    const pin = this.grid.pin();
     this.columns.set([...(pin ? [pin] : []), ...managed, ...(actions ? [actions] : [])]);
   }
 }
