@@ -226,7 +226,10 @@ export function followGridPattern(host: HTMLElement): GridPattern {
     if (!cell) return;
     makeTabStop(cell);
     if (event.target === cell) {
-      if (inside !== cell) inside = null;
+      // On the cell itself, the keyboard is out of it, whichever way: Escape, F2, Enter on a resize handle, Tab
+      // back into the grid. Still "inside", Clarity's arrow at the grid's edge (it focuses the cell's first
+      // control) kept the focus on that control.
+      inside = null;
     } else if (cell !== inside && !byPointer) {
       backToCell(cell);
     }

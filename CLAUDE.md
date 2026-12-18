@@ -47,8 +47,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   - `grid/grid-keyboard.ts` (`followGridPattern(host)` → `{ keepOneTabStop, undo }`): pointer or keyboard focus, the one
     Tab stop, moving between and into cells. `maintainClarityHeaders` calls `keepOneTabStop` on every header pass.
     It relies on Clarity's `KeyNavigationGridController`: on an appfx/Clarity upgrade check it *and*
-    `clarity-dom.ts`. Its spec runs on a hand-written ARIA grid. Known, open: after F2 + Escape, an arrow at the
-    grid's edge focuses the control, not the cell (`inside` isn't cleared on leaving).
+    `clarity-dom.ts`. Its spec runs on a hand-written ARIA grid. Fixed (2026-12-18): after F2 + Escape (or Tab out and
+    back), an arrow at the grid's edge focused the control, not the cell: `inside` stayed set. Now any focus on a
+    cell itself clears `inside` (`onFocusIn`).
   - `shared/dialog-panel.ts` (`<dg-panel>`, internal): the cog menu, views, team members and calendar. Position,
     theme, Escape/backdrop, focus trap, focus in (`cdkFocusInitial`, a task after the render: NVDA, as in the row
     menu) and back (what had it, else `origin`). Content in an `<ng-template>`: it exists only while open. An opener

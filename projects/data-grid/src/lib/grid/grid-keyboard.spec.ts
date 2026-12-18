@@ -193,6 +193,31 @@ describe('followGridPattern', () => {
       press('Enter');
       expect(focused()).toBe('title');
     });
+
+    describe('once out again', () => {
+      // Clarity at the grid's edge: an arrow that can't move focuses the cell's first control.
+      const clarityAtTheEdge = () => at('ana1').focus();
+      beforeEach(() => host.querySelector('[role="grid"]')!.addEventListener('keydown', clarityAtTheEdge));
+
+      it('an arrow that cannot move leaves the focus on the cell, after Escape', () => {
+        at('people1').focus();
+        press('F2');
+        press('Escape');
+        press('ArrowUp');
+        expect(focused()).toBe('people1');
+      });
+
+      it('an arrow that cannot move leaves the focus on the cell, after Tab out of the grid and back', () => {
+        at('people1').focus();
+        press('F2');
+        press('Tab');
+        press('Tab');
+        at('toolbar').focus();
+        at('people1').focus();
+        press('ArrowUp');
+        expect(focused()).toBe('people1');
+      });
+    });
   });
 
   it('does nothing any more after undo', () => {
