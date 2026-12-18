@@ -49,10 +49,10 @@ the filter pills' rules and counts.
 | File | What it does |
 | --- | --- |
 | `projects/data-grid/src/public-api.ts` | What the package exports |
-| `projects/data-grid/src/lib/grid/` | The `<dg-data-grid>` component (`data-grid.ts`, `.html`, `.scss`: all styles, unencapsulated, scoped to the `dg-data-grid` class), its types (`data-grid.types.ts`: `GridColumn`, `GridRowAction`, `mailto()` helpers), cell renderers (`cells.ts`), column changes (`column-list.ts`) and the Clarity DOM workarounds (`clarity-dom.ts`) |
-| `projects/data-grid/src/lib/settings/` | Saved settings: storage options and the saved format (`grid-storage.ts`), reading, comparing and writing them (`saved-settings.ts`) |
+| `projects/data-grid/src/lib/grid/` | The `<dg-data-grid>` component (`data-grid.ts`, `.html`, `.scss`: all styles, unencapsulated, scoped to the `dg-data-grid` class), its types (`data-grid.types.ts`: `GridColumn`, `GridRowAction`, `mailto()` helpers), cell renderers (`cells.ts`), column changes (`column-list.ts`), the keyboard (`grid-keyboard.ts`) and the Clarity DOM workarounds (`clarity-dom.ts`) |
+| `projects/data-grid/src/lib/settings/` | Saved settings: storage options and the saved format (`grid-storage.ts`), what to save and restore, and when (`grid-settings.ts`), the plain entry (`saved-settings.ts`) and the named views (`saved-views.ts`) |
 | `projects/data-grid/src/lib/toolbar/` | The toolbar: `dgToolbar`, how filters connect to the grid (`toolbar-filters.ts`), search with its calendar, filter pills, team member filter |
-| `projects/data-grid/src/lib/shared/` | Reading row values by dotted path, shared by the toolbar filters, and the `GridPath<T>` type that checks paths |
+| `projects/data-grid/src/lib/shared/` | Reading row values by dotted path, shared by the toolbar filters, the `GridPath<T>` type that checks paths, and the panel the dialogs open in (`dialog-panel.ts`) |
 | `projects/data-grid/package.json` | Package name, version, entry point, peer dependencies (the build output is set in `angular.json`) |
 | `projects/demo/src/app/app.ts`, `app.routes.ts` | Demo shell with two tabs, each a lazy route (`/tasks`, `/examples`) with its own settings context on the mock server |
 | `projects/demo/src/app/demos/` | The task demo and the examples page |
