@@ -320,7 +320,8 @@ text, pills, team members) and your `extraState`. Paging isn't saved: each visit
 **Save button instead of saving on every change:** `saveMode="manual"`. Changes still apply at once, but are
 stored only when the user presses **Save** in the toolbar (an amber "Unsaved changes" note shows next to it while
 there's something to save; it reads "✓ Saved" otherwise), or when your code calls `grid.save()`. **Discard**
-next to it (or `grid.discard()`) goes back to the saved settings. `grid.unsavedChanges()` tells you whether there's
+next to it (or `grid.discard()`) goes back to the saved settings, or with nothing saved to your defaults (your
+`extraState` and `pinned` to the values they started with). `grid.unsavedChanges()` tells you whether there's
 anything to save (e.g. to warn before leaving). A reload goes back to the last saved settings. Default: `'auto'`.
 
 **Reset to defaults** in the cog menu (or `grid.reset()` from your own UI) puts all of it back to your defaults and
@@ -363,6 +364,8 @@ With `saveAs`, users keep several sets of settings ("views") and switch between 
   ]
   ```
 
+- When the key changes while the grid is on screen (another `storageKey`, or a `prefix` function reading a signal,
+  e.g. another user), the grid shows what's saved under the new key, or your defaults. Nothing is written.
 - Columns you add later appear at the end; saved settings for columns you remove are ignored.
 - Everything for one grid is one JSON entry (`SavedGridState`), so you can also read it or clear it yourself.
 

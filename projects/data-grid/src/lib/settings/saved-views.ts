@@ -1,6 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { DataGridStore, parseSavedState, SavedGridState } from './grid-storage';
-import { sameSettings, SavedSettings } from './saved-settings';
+import { SavedSettings } from './saved-settings';
 
 /** Settings the user saved under a name (`saveAs`). */
 export interface SavedView {
@@ -47,19 +47,13 @@ export class SavedViews {
     private readonly key: () => string | undefined,
     private readonly store: () => DataGridStore | null,
     private readonly plain: SavedSettings,
-    private readonly usable: (state: SavedGridState) => SavedGridState = state => state,
   ) {}
 
   /** The settings of the view in use; `null` for Default. */
   read(): SavedGridState | null {
     const { active, views } = this.entry();
     const view = views.find(v => v.name === active);
-    return view ? this.usable(view.settings) : null;
-  }
-
-  /** Whether `current` differs from the view in use (`defaults` for Default). */
-  changed(current: SavedGridState, defaults: SavedGridState): boolean {
-    return !sameSettings(current, this.read() ?? defaults);
+    return view?.settings ?? null;
   }
 
   /** Why `name` can't be used, or `null` if it can. `renaming`: the view's own name, which it may keep. */

@@ -11,23 +11,18 @@ export interface GridExtras {
 }
 
 /**
- * One grid's saved settings: reading and writing its entry, and deciding whether there's anything to save.
- * Everything that knows the stored shape (besides the parser in grid-storage.ts) is here, so "default",
- * "changed" and "saved" mean the same thing everywhere.
- *
- * Settings are compared by meaning, not as text: key order, and empty parts left out or not, don't count.
+ * One grid's plain entry in the store: reading and writing it. What to write, and when, is up to GridSettings
+ * (grid-settings.ts). Everything else that knows the stored shape (besides the parser in grid-storage.ts) is in
+ * this file too.
  */
 export class SavedSettings {
   /**
    * @param key The full key (prefix + `storageKey`), or nothing when the grid isn't saved.
    * @param store Where entries go: the app's store, or `localStorage`.
-   * @param usable Drops what the grid doesn't use from a stored entry (a feature turned off), so it's neither
-   *   restored nor counted as a change.
    */
   constructor(
     private readonly key: () => string | undefined,
     private readonly store: () => DataGridStore | null,
-    private readonly usable: (state: SavedGridState) => SavedGridState = state => state,
   ) {}
 
   /** The saved settings, or `null` (none, unreadable, or no key). An older separate font-size entry is merged in. */
@@ -44,30 +39,19 @@ export class SavedSettings {
     if (legacyFontSize > 0 && state?.fontSize === undefined) {
       state = { ...(state ?? { version: 1 }), fontSize: legacyFontSize };
     }
-    return state && this.usable(state);
+    return state;
   }
 
-  /**
-   * What saving `current` would do: write it, remove the entry (`null`: back to `defaults`), or nothing
-   * (`undefined`: the same as saved, still the defaults with nothing saved, or no key).
-   */
-  change(current: SavedGridState, defaults: SavedGridState): SavedGridState | null | undefined {
-    if (!this.key()) return undefined;
-    const saved = this.read();
-    if (saved ? sameSettings(current, saved) : sameSettings(current, defaults)) return undefined;
-    return sameSettings(current, defaults) ? null : current;
-  }
-
-  /** Writes a change from `change()`: an entry, or `null` to remove it. Storage errors are ignored. */
-  write(change: SavedGridState | null): void {
+  /** Writes the entry, or removes it (`null`). Storage errors are ignored. */
+  write(state: SavedGridState | null): void {
     const key = this.key();
     if (!key) return;
     try {
       const store = this.store();
-      if (change === null) {
+      if (state === null) {
         if (this.raw(key) !== null) store?.removeItem(key);
       } else {
-        store?.setItem(key, JSON.stringify(change));
+        store?.setItem(key, JSON.stringify(state));
       }
       // Older versions kept the font size in an entry of its own.
       if (this.raw(`${key}-font-size`) !== null) store?.removeItem(`${key}-font-size`);

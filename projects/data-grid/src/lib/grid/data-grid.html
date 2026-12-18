@@ -2,7 +2,7 @@
   Toolbar above the grid: the app's content on the left, Refresh and the column settings on the right.
   Here rather than in a column, so a grid without row actions has no actions column at all.
 -->
-@if (refreshButton() || columnMenu() || toolbarContent() || showSaveButton() || activeColumnFilters().length || showBulkActions()) {
+@if (hasToolbar()) {
   <div class="dg-toolbar">
     <!--
       The search first. With a search, the toolbar always takes two lines (dg-toolbar-stacked): search with
@@ -116,20 +116,20 @@
           </clr-dropdown-menu>
         </clr-dropdown>
       }
-      @if (viewsOn()) {
+      @if (settings.viewsOn()) {
         <dg-view-menu
-          [names]="views.names()"
-          [active]="views.active()"
+          [names]="settings.viewNames()"
+          [active]="settings.activeView()"
           [unsaved]="unsavedChanges()"
           [nameError]="viewNameError"
-          (picked)="pickView($event)"
+          (picked)="settings.pickView($event)"
           (saved)="save()"
           (savedAs)="saveViewAs($event)"
           (renamed)="renameView($event)"
           (deleted)="deleteView($event)"
         />
       }
-      @if (showSaveButton()) {
+      @if (settings.savedByButton()) {
         <!--
           Manual save mode: the settings are stored only from here. With unsaved changes, a note says so
           next to the button; once saved, the button shows a check.
@@ -158,7 +158,7 @@
           <span class="dg-refresh-label">{{ unsavedChanges() ? 'Save' : 'Saved' }}</span>
         </button>
       }
-      @if (viewsOn()) {
+      @if (settings.viewsOn()) {
         <button
           type="button"
           class="btn btn-sm btn-link dg-save-as-button"

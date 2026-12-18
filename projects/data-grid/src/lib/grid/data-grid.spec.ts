@@ -32,6 +32,14 @@ function memoryStore(initial: Record<string, unknown> = {}) {
   return store;
 }
 
+/** Renders, and gives Clarity's timeouts (some outside Angular) time to run. */
+async function settled(fixture: ComponentFixture<unknown>) {
+  fixture.detectChanges();
+  await fixture.whenStable();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  fixture.detectChanges();
+}
+
 @Component({
   imports: [DataGrid, GridSearch, FilterPills],
   // columnState() read above the grid, as an app's toolbar might (the demo does): the grid builds its columns
@@ -246,6 +254,169 @@ describe('DataGrid saved settings', () => {
   });
 });
 
+@Component({
+  imports: [DataGrid, GridSearch, FilterPills],
+  template: `
+    <dg-data-grid
+      [items]="rows"
+      [columns]="columns()"
+      trackBy="id"
+      pinnable
+      [storageKey]="storageKey()"
+      [saveMode]="saveMode()"
+      [saveAs]="saveAs()"
+      [(extraState)]="extra"
+      [(pinned)]="pinned"
+    >
+      @if (true) {
+        <dg-search />
+      }
+      @if (true) {
+        <dg-filter-pills [filters]="pills" />
+      }
+    </dg-data-grid>
+  `,
+})
+class AppStateHost {
+  readonly rows: Row[] = [
+    { id: 1, name: 'Ana', status: 'done' },
+    { id: 2, name: 'Ben', status: 'todo' },
+  ];
+  readonly columns = signal<GridColumn<Row>[]>([{ field: 'id' }, { field: 'name' }, { field: 'status' }]);
+  readonly pills: GridPillFilter<Row>[] = [{ field: 'status', label: 'Status', options: ['done', 'todo'] }];
+  readonly storageKey = signal('grid');
+  readonly saveMode = signal<'auto' | 'manual'>('auto');
+  readonly saveAs = signal(false);
+  readonly extra = signal<unknown>({ tab: 'start' });
+  readonly pinned = signal<(string | number)[]>([]);
+}
+
+describe("DataGrid saved settings and the app's own state", () => {
+  const user = signal('ana');
+  let store: ReturnType<typeof memoryStore>;
+  let fixture: ComponentFixture<AppStateHost>;
+  let host: AppStateHost;
+  let grid: DataGrid<Row>;
+
+  async function setUp(saved: Record<string, unknown> = {}, set: (host: AppStateHost) => void = () => {}) {
+    user.set('ana');
+    store = memoryStore(saved);
+    TestBed.configureTestingModule({
+      providers: [provideDataGridStorage({ prefix: () => `${user()}:`, storage: store })],
+    });
+    fixture = TestBed.createComponent(AppStateHost);
+    host = fixture.componentInstance;
+    set(host);
+    await settle();
+    grid = fixture.debugElement.query(By.directive(DataGrid)).componentInstance as DataGrid<Row>;
+  }
+
+  const settle = () => settled(fixture);
+
+  const onScreen = () => ({
+    hidden: grid.columnState().filter(c => c.hidden).map(c => c.id),
+    sort: (grid as unknown as { managedColumns: () => ColumnDefinition<Row>[] })
+      .managedColumns()
+      .filter(c => c.defaultSortOrder)
+      .map(c => [c.uid, c.defaultSortOrder]),
+    extra: host.extra(),
+    pinned: host.pinned(),
+    fontSize: grid.fontSize(),
+    picks: grid.toolbarFilters.picks(),
+  });
+  const ANA = {
+    version: 1,
+    order: ['id', 'name', 'status'],
+    hidden: ['id'],
+    sort: { column: 'name', order: 1 },
+    fontSize: 16,
+    extra: { tab: 'ana' },
+    pinned: [2],
+    toolbar: { pills: { status: ['done'] }, search: { keywords: ['ana'], text: '' } },
+  };
+  const BEN = {
+    version: 1,
+    order: ['id', 'name', 'status'],
+    hidden: ['status'],
+    sort: { column: 'id', order: -1 },
+    fontSize: 12,
+    extra: { tab: 'ben' },
+    pinned: [1],
+    toolbar: { pills: { status: ['todo'] } },
+  };
+  const benOnScreen = {
+    hidden: ['status'],
+    sort: [['id', -1]],
+    extra: { tab: 'ben' },
+    pinned: [1],
+    fontSize: 12,
+    picks: { pills: { status: ['todo'] } },
+  };
+  const startOnScreen = { hidden: [], sort: [], extra: { tab: 'start' }, pinned: [], fontSize: null, picks: {} };
+
+  it('restores everything when the storage prefix changes (another user), and writes nothing', async () => {
+    await setUp({ 'ana:grid': ANA, 'ben:grid': BEN });
+    user.set('ben');
+    await settle();
+    expect(onScreen()).toEqual(benOnScreen);
+    expect(store.setItem).not.toHaveBeenCalled();
+    expect(store.removeItem).not.toHaveBeenCalled();
+
+    // The next change is saved for this user, with nothing of the other's in it.
+    host.pinned.set([1, 2]);
+    await settle();
+    expect(JSON.parse(store.data.get('ben:grid')!)).toMatchObject({ ...BEN, pinned: [1, 2] });
+    expect(JSON.parse(store.data.get('ana:grid')!)).toEqual(ANA);
+  });
+
+  it("starts as the app does when the storageKey changes to one with nothing saved, and writes nothing", async () => {
+    await setUp({ 'ana:grid': ANA });
+    host.storageKey.set('other');
+    await settle();
+    expect(onScreen()).toEqual(startOnScreen);
+    expect([...store.data.keys()]).toEqual(['ana:grid']);
+    expect(store.setItem).not.toHaveBeenCalled();
+  });
+
+  it("in manual mode with nothing saved, Discard goes back to the app's starting extraState", async () => {
+    await setUp({}, h => h.saveMode.set('manual'));
+    host.extra.set({ tab: 'changed' });
+    await settle();
+    expect(grid.unsavedChanges()).toBe(true);
+    grid.discard();
+    await settle();
+    expect(host.extra()).toEqual({ tab: 'start' });
+    expect(grid.unsavedChanges()).toBe(false);
+  });
+
+  it('shows the right entry when the columns come later than the key, or together with it', async () => {
+    const all = [{ field: 'id' }, { field: 'name' }, { field: 'status' }] as GridColumn<Row>[];
+    await setUp({ 'ana:grid': ANA, 'ben:grid': BEN }, h => h.columns.set([]));
+    user.set('ben');
+    await settle();
+    host.columns.set(all);
+    await settle();
+    expect(onScreen()).toEqual(benOnScreen);
+    expect(store.setItem).not.toHaveBeenCalled();
+    // Columns and key at once.
+    user.set('ana');
+    host.columns.set([...all]);
+    await settle();
+    expect(onScreen().hidden).toEqual(['id']);
+    expect(store.setItem).not.toHaveBeenCalled();
+  });
+
+  it('in manual mode, has nothing unsaved after a row is pinned and unpinned', async () => {
+    await setUp({}, h => h.saveMode.set('manual'));
+    grid.togglePin(host.rows[0]);
+    await settle();
+    expect(grid.unsavedChanges()).toBe(true);
+    grid.togglePin(host.rows[0]);
+    await settle();
+    expect(grid.unsavedChanges()).toBe(false);
+  });
+});
+
 /** Cells built for the Name column since the last reset: how much the grid draws. */
 let builtCells = 0;
 
@@ -278,12 +449,7 @@ describe('DataGrid switching between All and pages', () => {
     await settle();
   });
 
-  async function settle() {
-    fixture.detectChanges();
-    await fixture.whenStable();
-    await new Promise(resolve => setTimeout(resolve, 20));
-    fixture.detectChanges();
-  }
+  const settle = () => settled(fixture);
 
   async function pickAll() {
     const select = element.querySelector<HTMLSelectElement>('select.clr-page-size-select')!;
