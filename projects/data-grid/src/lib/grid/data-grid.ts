@@ -1,6 +1,5 @@
-import { A11yModule, LiveAnnouncer } from '@angular/cdk/a11y';
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, DragDropRegistry } from '@angular/cdk/drag-drop';
-import { CdkConnectedOverlay, ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import {
   afterEveryRender,
   afterNextRender,
@@ -42,12 +41,15 @@ import {
   ClarityIcons,
   ClrIcon,
   cogIcon,
+  copyIcon,
   dragHandleIcon,
   ellipsisHorizontalIcon,
   filterIcon,
   floppyIcon,
+  pencilIcon,
   pinIcon,
   refreshIcon,
+  trashIcon,
   windowCloseIcon,
 } from '@clr/angular/icon';
 import {
@@ -61,11 +63,11 @@ import {
   RowActionsConfig,
 } from './cells';
 import { RowMenu } from './row-menu';
+import { ViewMenu } from './view-menu';
 import {
   ALL_ROWS,
   clarityPager,
   describeRows,
-  followGridPattern,
   interceptAllRowsPick,
   keepHeadersStillWhileResizing,
   maintainClarityHeaders,
@@ -73,17 +75,19 @@ import {
   measureBaseFontSize,
   mirrorResizeLine,
   refreshHeaderDropList,
-  remeasureColumns,
   rowScrollBoxes,
-  trackPointerFocus,
   trackRowsScroll,
 } from './clarity-dom';
+import { followGridPattern } from './grid-keyboard';
 import { ColumnList } from './column-list';
-import { DATA_GRID_STORAGE, DataGridStore, SavedGridState } from '../settings/grid-storage';
-import { applySettings, NO_EXTRAS, SavedSettings, sameSettings, settingsOf } from '../settings/saved-settings';
+import { GridSettings } from '../settings/grid-settings';
+import { DATA_GRID_STORAGE, SavedGridState } from '../settings/grid-storage';
+import { applySettings, NO_EXTRAS, settingsOf } from '../settings/saved-settings';
 import { fieldText, RowTextCache, textMatches } from '../shared/row-text';
+import { DialogPanel } from '../shared/dialog-panel';
 import { valueAt } from '../shared/paths';
-import { KEEP_ORDER, sortRows } from '../shared/sort-rows';
+import { keepOrder, sortRows } from '../shared/sort-rows';
+import { nearestTheme } from '../shared/theme';
 import { DataGridToolbar } from '../toolbar/toolbar';
 import { ToolbarFilters } from '../toolbar/toolbar-filters';
 import {
@@ -103,12 +107,15 @@ ClarityIcons.addIcons(
   arrowIcon,
   checkIcon,
   cogIcon,
+  copyIcon,
   dragHandleIcon,
   ellipsisHorizontalIcon,
   filterIcon,
   floppyIcon,
+  pencilIcon,
   pinIcon,
   refreshIcon,
+  trashIcon,
   windowCloseIcon,
 );
 
@@ -165,15 +172,15 @@ let nextId = 0;
   selector: 'dg-data-grid',
   imports: [
     AppfxDatagridModule,
-    OverlayModule,
-    A11yModule,
     CdkDrag,
     CdkDragHandle,
     CdkDropList,
     ClrCheckboxModule,
     ClrDropdownModule,
     ClrIcon,
+    DialogPanel,
     RowMenu,
+    ViewMenu,
   ],
   templateUrl: './data-grid.html',
   styleUrl: './data-grid.scss',
@@ -234,7 +241,8 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
    * Remembers the user's settings under this key: column order, hidden columns, widths, sort, filter text,
    * font size and the toolbar filters' picks. Give each grid in the app its own key (`'orders-grid'`,
    * `'users-grid'`). Without it, nothing is saved. Storage and an app-wide key prefix are set with
-   * `provideDataGridStorage()`.
+   * `provideDataGridStorage()`. When the key changes (another prefix too), the grid shows what's saved under the
+   * new one; unsaved changes are gone.
    */
   readonly storageKey = input<string>();
   /**
@@ -243,9 +251,33 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
    * a reload goes back to the last saved settings.
    */
   readonly saveMode = input<'auto' | 'manual'>('auto');
-  /** Manual save mode: whether the settings differ from the stored ones. Enables the Save button. */
-  readonly unsavedChanges = signal(false);
-  protected readonly showSaveButton = computed(() => this.saveMode() === 'manual' && !!this.storageKey());
+  /**
+   * Lets the user save the settings under names ("views"): a view picker and **Save as…** in the toolbar, next to
+   * **Save**, which saves into the view in use and asks for a name the first time. Needs a `storageKey`. Always
+   * saves from the buttons, whatever `saveMode` says: saving every change would overwrite the view, with
+   * nothing to go back to. Off: one set of settings, as `saveMode` says.
+   */
+  readonly saveAs = input(false, { transform: booleanAttribute });
+  /**
+   * Which entry the settings are in, what counts as a change, and when they're stored and restored. The grid
+   * tells it about changes, and puts the settings it gives on screen.
+   */
+  protected readonly settings = new GridSettings(
+    {
+      storage: inject(DATA_GRID_STORAGE, { optional: true }),
+      storageKey: () => this.storageKey(),
+      saveMode: () => this.saveMode(),
+      saveAs: () => this.saveAs(),
+      unused: () => this.unusedSettings(),
+    },
+    {
+      current: () => this.currentSettings(),
+      asShown: state => this.settingsAsShown(state),
+      show: state => this.showSettings(state),
+    },
+  );
+  /** Manual save mode (or `saveAs`): whether the settings differ from the stored ones. Enables the Save button. */
+  readonly unsavedChanges = this.settings.unsavedChanges;
   /** Show the cog that lets the user show and hide columns. */
   readonly columnMenu = input(true);
   /**
@@ -353,7 +385,8 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   /**
    * Your own value, saved and restored with the grid's settings (needs a `storageKey`), e.g. the status
    * filter picked in the toolbar: `[(extraState)]="filters"`. Anything JSON can hold. Restored when the
-   * grid starts; "Reset all" leaves it alone (it's the app's).
+   * grid starts and when its key changes (to the value yours started with, if nothing's saved there); "Reset
+   * all" leaves it alone (it's the app's).
    */
   readonly extraState = model<Extra>(undefined as Extra);
 
@@ -455,7 +488,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   /** Bumped after a sort click: appfx sorts by changing `defaultSortOrder` on the definition, outside any signal. */
   private readonly sortChanges = signal(0);
   /**
-   * The shown rows in the user's sort, in both modes: Clarity is told to keep this order (KEEP_ORDER in
+   * The shown rows in the user's sort, in both modes: Clarity is told to keep this order (keepOrder in
    * sort-rows.ts), so objects sort by their text and empty values stay last both ways.
    */
   protected readonly sortedItems = computed(() => {
@@ -659,28 +692,15 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   };
   private readonly pin: Signal<ColumnDefinition<T> | null> = computed(() => (this.canPin() ? this.pinColumn : null));
 
-  private readonly storageOptions = inject(DATA_GRID_STORAGE, { optional: true });
-  /** The grid's key with the app-wide prefix, or nothing when there's no `storageKey`. */
-  private readonly settingsKey = computed(() => {
-    const key = this.storageKey();
-    if (!key) return undefined;
-    const prefix = this.storageOptions?.prefix;
-    return (typeof prefix === 'function' ? prefix() : (prefix ?? '')) + key;
-  });
-  private readonly settings = new SavedSettings(
-    () => this.settingsKey(),
-    () => this.store(),
-    state => this.usableSettings(state),
-  );
+  private readonly viewMenu = viewChild(ViewMenu);
 
   /**
    * What the grid renders. Rebuilt when the columns, row colours or row actions change: with the saved
-   * settings the first time (and when the key changes, e.g. another user), and after that with the user's
-   * current ones, so unsaved changes survive.
+   * settings the first time, and after that with the user's current ones, so unsaved changes survive. (Another
+   * key, e.g. another user: GridSettings has the saved ones shown, see showSettings.)
    */
   protected readonly gridColumns = linkedSignal<
     {
-      key: string | undefined;
       columns: GridColumn<T>[];
       actions: ColumnDefinition<T> | null;
       pin: ColumnDefinition<T> | null;
@@ -689,7 +709,6 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     ColumnDefinition<T>[]
   >({
     source: () => ({
-      key: this.settingsKey(),
       columns: this.columns(),
       actions: this.actions(),
       pin: this.pin(),
@@ -701,29 +720,29 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
         // `columns` binding is set (a parent reading `columnState()` above the grid, while `storageKey`, a
         // static attribute, is already known): built from no columns, it holds nothing to keep, so the
         // real columns must come from storage.
-        const keep = previous && previous.source.key === source.key && previous.source.columns.length > 0;
+        const keep = previous && previous.source.columns.length > 0;
         const state = keep
           ? settingsOf(
               previous.value.filter(c => c.uid !== ACTIONS_ID && c.uid !== PIN_ID),
               this.defaultDefinitions(),
               NO_EXTRAS,
             )
-          : this.settings.read();
+          : this.settings.stored();
         const columns = applySettings(this.defaultDefinitions(), state);
         return [...(source.pin ? [source.pin] : []), ...columns, ...(source.actions ? [source.actions] : [])];
       }),
   });
   /** The only way the columns change (see ColumnList for Clarity's rules). */
-  private readonly columnList = new ColumnList<T>(
-    this.gridColumns,
-    () => this.actions(),
-    () => this.pin(),
-  );
+  private readonly columnList = new ColumnList<T>(this.gridColumns, {
+    actions: () => this.actions(),
+    pin: () => this.pin(),
+    datagrid: () => this.datagrid(),
+  });
   protected readonly managedColumns = this.columnList.managed;
   protected readonly visibleCount = computed(() => this.managedColumns().filter(c => !c.hidden).length);
   protected readonly allVisible = computed(() => this.managedColumns().every(c => !c.hidden));
 
-  /** Bumped when a header filter's text changes: appfx keeps the text on the definition, outside any signal. */
+  /** Bumped when the user changes a header filter's text: appfx keeps it on the definition, outside any signal. */
   private readonly columnFilterChanges = signal(0);
   /** A pause in typing in a header filter, on big tables (see onColumnFilterChange). */
   private columnFilterTimer?: ReturnType<typeof setTimeout>;
@@ -770,6 +789,16 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       }));
   });
 
+  /** Whether the toolbar above the grid has anything to show. */
+  protected readonly hasToolbar = computed(
+    () =>
+      this.refreshButton() ||
+      this.columnMenu() ||
+      !!this.toolbarContent() ||
+      this.settings.savedByButton() ||
+      this.activeColumnFilters().length > 0 ||
+      this.showBulkActions(),
+  );
   /** Whether any filter is in use: toolbar filters (search, pills, team member, your own) or header filters. */
   protected readonly filtersActive = computed(
     () => this.activeColumnFilters().length > 0 || Object.keys(this.toolbarFilters.picks()).length > 0,
@@ -815,13 +844,8 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   /** Starts the ids of the cog menu's checkboxes: unique per grid. */
   protected readonly menuId = `dg-column-${nextId++}-`;
 
-  protected readonly columnMenuPositions: ConnectedPosition[] = [
-    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },
-    { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -4 },
-  ];
-
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly columnMenuOverlay = viewChild(CdkConnectedOverlay);
+  private readonly columnMenuPanel = viewChild(DialogPanel);
   private readonly datagrid = viewChild(DatagridComponent);
   private readonly toolbarStart = viewChild<ElementRef<HTMLElement>>('toolbarStart');
   private readonly toolbarSearch = viewChild<ElementRef<HTMLElement>>('toolbarSearch');
@@ -858,16 +882,16 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
 
     // Save the app's own state and the toolbar filters' picks when they change. Skips the first run: that's
     // the restored (or initial) value.
-    let firstExtra = true;
+    let restoring = true;
     effect(() => {
       this.extraState();
       this.toolbarFilters.picks();
       this.pinned();
-      if (firstExtra) {
-        firstExtra = false;
+      if (restoring) {
+        restoring = false;
         return;
       }
-      untracked(() => this.saveState());
+      untracked(() => this.settings.changed());
     });
 
     // A new font size changes how wide the columns need to be. Clarity can measure them again in place
@@ -884,7 +908,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       afterNextRender(
         () => {
           this.datagrid()?.resize();
-          this.columnMenuOverlay()?.overlayRef?.updatePosition();
+          this.columnMenuPanel()?.reposition();
         },
         { injector: this.injector },
       );
@@ -913,57 +937,87 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       );
       destroyRef.onDestroy(this.catchRowMenuEvents());
       destroyRef.onDestroy(trackRowsScroll(this.host.nativeElement, top => this.onRowsScroll(top)));
-      destroyRef.onDestroy(trackPointerFocus(this.host.nativeElement));
-      destroyRef.onDestroy(followGridPattern(this.host.nativeElement));
+      const gridPattern = followGridPattern(this.host.nativeElement);
+      destroyRef.onDestroy(gridPattern.undo);
       destroyRef.onDestroy(keepHeadersStillWhileResizing(this.host.nativeElement, dragDropRegistry));
       destroyRef.onDestroy(mirrorResizeLine(this.host.nativeElement, () => this.virtualMode()));
       destroyRef.onDestroy(
-        maintainClarityHeaders(this.host.nativeElement, {
-          hasActionsColumn: () => this.hasActionsColumn(),
-          hasPinColumn: () => !!this.pin(),
-          labelsByShortLabel: () => this.labelsByShortLabel(),
-          gridName: () => this.ariaLabel() ?? null,
-          allRowsLabel: () => (this.showAllOption() ? this.showAllLabel() : null),
-          virtualGrid: () => (this.virtualMode() ? (this.datagrid() as DatagridComponent<unknown>) : undefined),
-        }),
+        maintainClarityHeaders(
+          this.host.nativeElement,
+          {
+            hasActionsColumn: () => this.hasActionsColumn(),
+            hasPinColumn: () => !!this.pin(),
+            labelsByShortLabel: () => this.labelsByShortLabel(),
+            gridName: () => this.ariaLabel() ?? null,
+            allRowsLabel: () => (this.showAllOption() ? this.showAllLabel() : null),
+            virtualGrid: () => (this.virtualMode() ? (this.datagrid() as DatagridComponent<unknown>) : undefined),
+          },
+          gridPattern.keepOneTabStop,
+        ),
       );
     });
   }
 
   ngOnInit(): void {
     // Inputs are set by now, so storageKey is known. (The columns restore themselves: see gridColumns.)
-    const state = this.settings.read();
-    const saved = this.savedFontSize(state);
-    if (saved !== null) this.fontSize.set(saved);
-    if (state?.extra !== undefined) this.extraState.set(state.extra as Extra);
-    if (state?.pinned) this.pinned.set(state.pinned);
+    const state = this.settings.start({ extra: this.extraState(), pinned: this.pinned() });
+    const size = this.savedFontSize(state);
+    if (size !== null) this.fontSize.set(size);
+    this.showAppValues(state);
     if (this.pinnable() && !this.trackBy() && isDevMode()) {
       console.error('dg-data-grid: pinnable needs trackBy (pins are kept by row id); no pin buttons for now.');
     }
     // Before the toolbar filters' own ngOnInit (they're content, after the grid): they take their picks from here.
-    this.toolbarFilters.restore(state?.toolbar);
+    this.toolbarFilters.restore(state.toolbar);
   }
 
   /**
-   * The theme in effect here: the override, or the nearest `cds-theme` above. The cog menu renders in the
-   * CDK overlay, outside this element, so it carries this itself.
+   * The theme in effect here: the override, or the nearest `cds-theme` above. The menus render in
+   * the CDK overlay, outside this element, so they carry this themselves.
    */
   protected effectiveTheme(): string | null {
-    return this.host.nativeElement.closest('[cds-theme]')?.getAttribute('cds-theme') ?? null;
+    return nearestTheme(this.host.nativeElement);
   }
 
   // ---- Saving and resetting ------------------------------------------------------------------
 
   /**
    * Stores the current settings now: the toolbar's Save button in manual save mode. Works in auto mode too
-   * (there's rarely anything left to store).
+   * (there's rarely anything left to store). With `saveAs`, into the view in use; on Default, asks for a name.
    */
   save(): void {
-    const change = this.settings.change(this.currentSettings(), this.defaultSettings());
-    if (change !== undefined) this.settings.write(change);
-    if (this.unsavedChanges()) void this.announcer.announce('Settings saved');
-    this.unsavedChanges.set(false);
+    if (this.settings.needsName()) {
+      this.askViewName();
+      return;
+    }
+    // Read before saving, which clears it. A view is announced even unchanged: the user asked to save it.
+    const hadChanges = this.unsavedChanges();
+    this.settings.save();
+    if (this.settings.viewsOn()) void this.announcer.announce('View saved');
+    else if (hadChanges) void this.announcer.announce('Settings saved');
   }
+
+  protected askViewName(): void {
+    this.viewMenu()?.askName();
+  }
+
+  /** The view menu (or the toolbar's Save as): these settings under a new name, used from now on. */
+  protected saveViewAs(name: string): void {
+    this.settings.saveViewAs(name);
+    void this.announcer.announce(`View ${name.trim()} saved`);
+  }
+
+  protected renameView({ from, to }: { from: string; to: string }): void {
+    this.settings.renameView(from, to);
+    void this.announcer.announce(`View renamed to ${to.trim()}`);
+  }
+
+  protected deleteView(name: string): void {
+    this.settings.deleteView(name);
+    void this.announcer.announce(`View ${name} deleted`);
+  }
+
+  protected readonly viewNameError = (name: string, renaming?: string) => this.settings.viewNameError(name, renaming);
 
   /**
    * Messages that appear with the change they report go through the CDK's live region, which is always in
@@ -1027,19 +1081,16 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   reset(): void {
     this.applyState(null);
     this.setPaging(this.pageSize(), 1);
-    this.saveState();
+    this.settings.changed();
   }
 
   /**
    * Manual save mode: back to the stored settings (the toolbar's **Discard**), the app's `extraState` included.
-   * With nothing stored, back to the defaults.
+   * With nothing stored, back to the defaults, and to the `extraState` and pins the app started with. With
+   * `saveAs`, back to the view in use.
    */
   discard(): void {
-    const state = this.settings.read();
-    this.applyState(state);
-    if (state?.extra !== undefined) this.extraState.set(state.extra as Extra);
-    this.pinned.set(state?.pinned ?? []);
-    this.saveState();
+    this.settings.discard();
   }
 
   /**
@@ -1049,16 +1100,12 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   clearFilters(): void {
     this.toolbarFilters.reset();
     this.clearColumnFilter();
-    this.saveState();
+    this.settings.changed();
   }
 
   /** Clears the header filter of the column `id` (a toolbar chip's ×), or of every column. */
   protected clearColumnFilter(id?: string): void {
-    if (!this.columnList.clearFilters(id)) return;
-    this.columnFilterChanges.update(n => n + 1);
-    this.saveState();
-    // appfx's filter inputs read their text only when created: build them again, empty.
-    afterNextRender(() => remeasureColumns(this.datagrid(), this.columnList.visible()), { injector: this.injector });
+    if (this.columnList.clearFilters(id)) this.settings.changed();
   }
 
   /**
@@ -1071,9 +1118,17 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     this.liveFontSize.set(size);
     this.fontSize.set(size);
     this.toolbarFilters.apply(state?.toolbar);
-    // Header filter text may have changed on the definitions.
-    this.columnFilterChanges.update(n => n + 1);
-    afterNextRender(() => remeasureColumns(this.datagrid(), this.columnList.visible()), { injector: this.injector });
+  }
+
+  /** Puts settings on a grid already on screen: Discard, another view, another key. Paging stays. */
+  private showSettings(state: SavedGridState): void {
+    this.applyState(state);
+    this.showAppValues(state);
+  }
+
+  private showAppValues(state: SavedGridState): void {
+    this.extraState.set(state.extra as Extra);
+    this.pinned.set(state.pinned ?? []);
   }
 
   /** Rows per page and the page, in the footer as well. */
@@ -1103,8 +1158,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
    */
   resetColumns(): void {
     this.columnList.restore(applySettings(this.defaultDefinitions(), null));
-    this.saveState();
-    afterNextRender(() => remeasureColumns(this.datagrid(), this.columnList.visible()), { injector: this.injector });
+    this.settings.changed();
   }
 
   /**
@@ -1113,57 +1167,42 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
    * in place, outside any signal; the menu re-checks it whenever it renders.
    */
   protected canReset(): boolean {
-    const current = { ...this.currentSettings(), extra: undefined, pinned: undefined };
     return (
-      !sameSettings(current, this.defaultSettings()) ||
+      this.settings.customised() ||
       this.currentPageSize() !== this.pageSize() ||
       this.currentPage() > 1
     );
   }
 
-  /**
-   * After any change: stores the settings in auto mode; in manual mode, only notes whether they differ from
-   * the stored ones (the Save button).
-   */
-  private saveState(): void {
-    const change = this.settings.change(this.currentSettings(), this.defaultSettings());
-    if (this.saveMode() === 'manual') {
-      this.unsavedChanges.set(change !== undefined);
-    } else if (change !== undefined) {
-      this.settings.write(change);
-    }
-  }
-
   /** The settings as the user has them now (appfx keeps widths, sort and filters on the definitions). */
   private currentSettings(): SavedGridState {
-    return this.usableSettings(
-      settingsOf(this.managedColumns(), this.defaultDefinitions(), {
-        fontSize: this.fontSize(),
-        extra: this.extraState(),
-        toolbar: this.toolbarFilters.picks(),
-        pinned: this.pinned(),
-      }),
-    );
+    return settingsOf(this.managedColumns(), this.defaultDefinitions(), {
+      fontSize: this.fontSize(),
+      extra: this.extraState(),
+      toolbar: this.toolbarFilters.picks(),
+      pinned: this.pinned(),
+    });
+  }
+
+  /** What currentSettings() would be after `state` is put on the grid (the app's values aside). */
+  private settingsAsShown(state: SavedGridState): SavedGridState {
+    return settingsOf(applySettings(this.defaultDefinitions(), state), this.defaultDefinitions(), {
+      ...NO_EXTRAS,
+      fontSize: this.savedFontSize(state),
+      toolbar: state.toolbar ?? {},
+    });
   }
 
   /**
-   * `state` less what the user can't change here: widths without `resizableColumns`, the font size without
+   * What the user can't change here: widths without `resizableColumns`, the font size without
    * `fontSizeControl`, pins without `pinnable` (and `trackBy`).
    */
-  private usableSettings(state: SavedGridState): SavedGridState {
-    const { widths, fontSize, pinned, ...rest } = state;
-    return {
-      ...rest,
-      ...(widths && this.resizableColumns() ? { widths } : {}),
-      ...(fontSize !== undefined && this.fontSizeControl() ? { fontSize } : {}),
-      ...(pinned && this.canPin() ? { pinned } : {}),
-    };
-  }
-
-  /** The settings of an untouched grid. */
-  private defaultSettings(): SavedGridState {
-    const defaults = this.defaultDefinitions();
-    return settingsOf(applySettings(defaults, null), defaults, NO_EXTRAS);
+  private unusedSettings(): (keyof SavedGridState)[] {
+    const unused: (keyof SavedGridState)[] = [];
+    if (!this.resizableColumns()) unused.push('widths');
+    if (!this.fontSizeControl()) unused.push('fontSize');
+    if (!this.canPin()) unused.push('pinned');
+    return unused;
   }
 
   /** Fresh definitions for the `columns` input, in its order, ready for the grid. */
@@ -1185,27 +1224,18 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     return defs;
   }
 
-  private store(): DataGridStore | null {
-    if (this.storageOptions?.storage) return this.storageOptions.storage;
-    try {
-      return typeof localStorage === 'undefined' ? null : localStorage;
-    } catch {
-      return null; // Reading localStorage itself throws in some sandboxed frames.
-    }
-  }
-
   // ---- Column changes (header drag, cog menu) --------------------------------------------------
 
   /** After a column is dragged (or moved with the keyboard) to a new position. */
   protected onColumnOrderChange(event: { columns: ColumnDefinition<T>[] }): void {
     this.columnList.adoptOrder(event.columns);
-    this.saveState();
+    this.settings.changed();
   }
 
   /** A column dropped at a new place in the cog menu's list. */
   protected onMenuDrop(event: CdkDragDrop<unknown>): void {
     this.columnList.move(event.previousIndex, event.currentIndex);
-    this.saveState();
+    this.settings.changed();
   }
 
   /** ↑/↓ on a column's handle in the cog menu moves it, and keeps focus on the handle. */
@@ -1217,7 +1247,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     const uid = this.managedColumns()[index].uid!;
     const list = (event.target as HTMLElement).closest('ul');
     this.columnList.move(index, target);
-    this.saveState();
+    this.settings.changed();
     const columns = this.managedColumns();
     void this.announcer.announce(
       `${this.labelOf(columns[target])} moved to position ${target + 1} of ${columns.length}`,
@@ -1231,12 +1261,12 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
 
   protected toggleColumn(column: ColumnDefinition<T>, visible: boolean): void {
     this.columnList.setVisible(column, visible);
-    this.saveState();
+    this.settings.changed();
   }
 
   protected showAllColumns(): void {
     this.columnList.showAll();
-    this.saveState();
+    this.settings.changed();
   }
 
   /** Whether a bulk action is greyed out for the rows selected now. */
@@ -1257,12 +1287,12 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     if (size === this.defaultFontSize()) size = null;
     this.liveFontSize.set(size);
     this.fontSize.set(size);
-    this.saveState();
+    this.settings.changed();
   }
 
   /**
-   * A header was clicked to sort. appfx emits before it sets `defaultSortOrder`, so the rows are sorted again
-   * (sortedItems) a microtask later; and saved.
+   * A header was clicked to sort: ascending, descending, then no sort (the app's own row order). appfx emits
+   * before it sets `defaultSortOrder`, so the rows are sorted again (sortedItems) a microtask later; and saved.
    */
   protected onSortChange(): void {
     queueMicrotask(() => this.sortChanges.update(n => n + 1));
@@ -1295,7 +1325,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
    * reports a sort before it updates the definition, so save once its handler has finished.
    */
   protected scheduleSave(): void {
-    queueMicrotask(() => this.saveState());
+    queueMicrotask(() => this.settings.changed());
   }
 
   /**
@@ -1347,7 +1377,7 @@ function toDefinition<T>(column: GridColumn<T>, rowText?: () => RowTextCache<T>)
   if (sortable) {
     // The grid sorts the rows itself (sortedItems: objects by their text, empty values last both ways);
     // Clarity shows the arrows and keeps that order.
-    definition.sortComparator = KEEP_ORDER;
+    definition.sortComparator = keepOrder(column.id ?? column.field);
   }
   if (filterable) {
     // The header filter. appfx's own compares `'' + value`, so objects and arrays (an author `{ name, email }`,

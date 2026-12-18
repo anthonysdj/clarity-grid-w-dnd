@@ -49,6 +49,7 @@ const FEATURES = [
   { key: 'refreshButton', label: 'Refresh button', group: 'Grid' },
   { key: 'savedSettings', label: 'Saved settings', group: 'Grid' },
   { key: 'manualSave', label: 'Manual save (Save / Discard)', group: 'Grid', needs: 'savedSettings' },
+  { key: 'saveAs', label: 'Save as (named views)', group: 'Grid', needs: 'savedSettings' },
   // Off: no rows at all, to see the grid's empty state ("Nothing to show yet.").
   { key: 'data', label: 'Data (off: no rows)', group: 'Rows' },
   { key: 'rowActions', label: 'Row actions', group: 'Rows' },
@@ -73,9 +74,9 @@ type FeatureKey = (typeof FEATURES)[number]['key'];
 type DemoFeatures = Record<FeatureKey, boolean>;
 
 const FEATURES_KEY = 'demo-tasks-features';
-/** Off by default: only virtual scrolling (the Virtual scrolling tab shows it). */
-// Pinning adds a first column: off, so the browser tests' cell positions hold.
-const DEFAULT_OFF: readonly FeatureKey[] = ['virtualScroll', 'pinnable'];
+// Off by default: virtual scrolling (the Virtual scrolling tab shows it), pinning (it adds a first column, and the
+// browser tests read cells by position) and Save as (the browser tests' Save has no views).
+const DEFAULT_OFF: readonly FeatureKey[] = ['virtualScroll', 'pinnable', 'saveAs'];
 const DEFAULT_FEATURES = Object.fromEntries(FEATURES.map(f => [f.key, !DEFAULT_OFF.includes(f.key)])) as DemoFeatures;
 const FEATURE_GROUPS = ['Grid', 'Rows', 'Toolbar'].map(name => ({
   name,

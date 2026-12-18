@@ -7,7 +7,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - `projects/data-grid/`: the library `@tontonton/clarity-grid-w-dnd`, published **public** on npm
   (`publishConfig.access: public`). Built with `@angular/build:library` (since 2026-12-08, not ng-packagr; `npm run build` → `dist/data-grid`).
   Public API in `src/public-api.ts`; code in `src/lib/`, by folder (2026-12-05, user's request): `grid/` (the
-  component, template, styles, types, cells, column-list, clarity-dom), `settings/` (grid-storage, saved-settings),
+  component, template, styles, types, cells, column-list, grid-keyboard, clarity-dom), `settings/` (grid-storage, grid-settings, saved-settings, saved-views),
   `toolbar/` (toolbar directive, toolbar-filters, search, date picker, pills, member filter), `shared/` (row-text.ts: searchable text of a row field, for the search and header filters; paths.ts:
   `valueAt`/`valuesAt` read dotted paths, stepping through arrays, for all three filters; `GridPath<T>` public type
   to check them, used by `GridPillFilter<T>.field`; member/search `fields` inputs stay `string[]`: the app types its
@@ -28,15 +28,43 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - Prefix is `dg` (user's choice): `<dg-data-grid>`, classes `dg-…`, CSS variables `--dg-…`, cell selectors
   `dg-row-actions` / `dg-content-cell`. The grid's CSS is in `projects/data-grid/src/lib/grid/data-grid.scss` with `ViewEncapsulation.None`,
   scoped to the host's `dg-data-grid` class and the overlay menu's `dg-column-menu` class.
+- Second refactor (2026-12-17, from an architecture review; uses the same "each module has a spec" rule, which
+  `clarity-dom.ts` alone doesn't meet):
+  - `settings/grid-settings.ts` (`GridSettings`): the one place that decides which entry is in use (plain or view),
+    what counts as a change, auto or manual, and when stored settings come back. The grid calls
+    `settings.changed()` after any change and implements `current` / `asShown` / `show`. `SavedSettings` and
+    `SavedViews` only read and write entries. The app's starting `extraState` and `pinned` (taken in ngOnInit) are part
+    of the defaults: an entry without them means "the starting value", a cleared one is stored as `extra: null` /
+    `pinned: []`. Key, prefix or `saveAs` changed at run time: an effect shows the new entry's settings, and until
+    then nothing is stored (bug: the old key's pins and `extraState` were written into the new key's entry).
+    Showing settings never writes. Known: a starting `[(fontSize)]` or app-set toolbar picks aren't starting
+    values (Discard or a key change clears them); a saved pill no longer in `options` is cleaned up with a write.
+  - `ColumnList.restore()` and `clearFilters()` include the header rebuild (private `rebuildViews()`): don't call
+    `remeasureColumns` from the grid. Several changes before a render make one rebuild, with the last one's sort.
+    `sortChanges` / `columnFilterChanges` stay in the grid, bumped only by appfx's events: signals in
+    `ColumnList` would only move the counters. Showing a *sorted* column again (`setVisible` / `showAll`) rebuilds
+    too (its new header turned ascending into descending, saved); an unsorted one doesn't.
+  - `grid/grid-keyboard.ts` (`followGridPattern(host)` → `{ keepOneTabStop, undo }`): pointer or keyboard focus, the one
+    Tab stop, moving between and into cells. `maintainClarityHeaders` calls `keepOneTabStop` on every header pass.
+    It relies on Clarity's `KeyNavigationGridController`: on an appfx/Clarity upgrade check it *and*
+    `clarity-dom.ts`. Its spec runs on a hand-written ARIA grid. Fixed (2026-12-18): after F2 + Escape (or Tab out and
+    back), an arrow at the grid's edge focused the control, not the cell: `inside` stayed set. Now any focus on a
+    cell itself clears `inside` (`onFocusIn`).
+  - `shared/dialog-panel.ts` (`<dg-panel>`, internal): the cog menu, views, team members and calendar. Position,
+    theme, Escape/backdrop, focus trap, focus in (`cdkFocusInitial`, a task after the render: NVDA, as in the row
+    menu) and back (what had it, else `origin`). Content in an `<ng-template>`: it exists only while open. An opener
+    that disappears must hand the focus on *before* opening (`openCalendar` focuses the search box; a click
+    outside used to lose it). Not on it, on purpose: the row menu, Clarity's dropdowns, the floating calendar button.
+    `nearestTheme()` (`shared/theme.ts`) is the one `cds-theme` lookup.
 - Keep the public API small: adopters shouldn't need to know about appfx `ColumnDefinition`s.
 - Library modules (refactor of 2026-12-05, user's request "do all of them" after an architecture review):
   `data-grid.ts` is the component and wiring only. Behind it: `saved-settings.ts` (`SavedSettings`: read/write the
-  entry, legacy font-size entry, `change(current, defaults)` = state / null = remove / undefined = nothing, compared
-  *by meaning* via `sameSettings`: key order and empty parts don't count; `settingsOf` and `applySettings` are
+  entry, legacy font-size entry; `sameSettings` compares *by meaning*: key order and empty parts don't count;
+  `settingsOf` and `applySettings` are
   the one definition of the stored shape), `toolbar-filters.ts` (`ToolbarFilters`: filter registration, row tests,
   picks, Reset all), `column-list.ts` (`ColumnList`: the only way the column definitions change), `clarity-dom.ts`
   (everything depending on appfx/Clarity DOM or private fields: header fixes, row alignment, pager, rebuild,
-  toolbar layout; the checklist for an appfx/Clarity upgrade). Each has a spec.
+  toolbar layout; the checklist for an appfx/Clarity upgrade, with `grid-keyboard.ts`).
 
 ## What's built (agreed with the user)
 
@@ -72,9 +100,17 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `ng serve demo`); the dev server proxies `/api` to 127.0.0.1:3000 (`projects/demo/proxy.conf.json`).
   `npm run start:ui` = demo only, `npm run api` = API only. The Tasks page shows what the server holds.
   Server must take the user from the session, not the payload (the fake ignores `userLoginName`).
-- `saveMode` (user's request): `'auto'` (default) or `'manual'` (demo Tasks). Every change calls `saveState()`,
-  which in manual only sets `unsavedChanges` from `SavedSettings.change()`;
+- `saveMode` (user's request): `'auto'` (default) or `'manual'` (demo Tasks). Every change calls
+  `settings.changed()` (`GridSettings`), which in manual only sets `unsavedChanges`;
   the toolbar **Save** button (only with manual + storageKey) and public `save()` write it.
+- Save as (user's request, 2026-12-15): `saveAs` input (default off: saving as before; demo Features checkbox, off
+  for the e2e tests). Named settings, "views" on screen. `settings/saved-views.ts` (`SavedViews`): entry
+  `<key>-views` `{ version, active, views: [{ name, settings }] }` beside the untouched plain entry, which shows as
+  "My settings" until the first write; every write re-reads the entry (other tabs). `active: null` = Default (the
+  app's settings, not savable). `grid/view-menu.ts` (`ViewMenu`): picker + one panel (list / name / rename / delete
+  / unsaved question); it only asks, the grid acts on its outputs. Always saves by button, whatever `saveMode`.
+  Save on Default asks for a name; picking another view with unsaved changes asks Save / Discard / Cancel (nothing
+  could undo it). Default has the app's starting `extraState` and pins (`GridSettings`).
 - Reset all (user's request, 2026-12-04): `reset()` = columns (`ColumnList.restore`) + font size + toolbar
   filters + page size + page; keeps `extraState`. `resetColumns()` stays public (columns only).
 - UX pass (2026-12-05, user's "do them all" after my review): one `applyState(state | null)` puts settings on
@@ -82,7 +118,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   takes picks back, `undefined` = clear). Used by Reset all (null) and **Discard** (manual mode, next to Save, grey link: stored settings + `extra`).
   No Undo and no confirm for Reset all (both tried and removed).
   **Clear filters** (`clearFilters()`, public) next to the total while `filtersActive()`: toolbar filters +
-  header filters (`ColumnList.clearFilters(uid?)`, then `remeasureColumns`: appfx's filter input reads its
+  header filters (`ColumnList.clearFilters(uid?)`, header rebuild included: appfx's filter input reads its
   text only when created). Header filters in use show as chips in the filter row (`activeColumnFilters`), and
   count toward showing the total and the toolbar. No-match message (`noMatches()`, host `dg-no-matches`) over
   the rows inside `.dg-body`, hiding Clarity's placeholder. Bulk actions (replaced a "N selected · Delete ·
@@ -141,11 +177,11 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `currentPageSize`).
 - Saving: appfx keeps width/sort/filter on the column definitions; `(columnResize|SortOrderChange|FilterChange)`
   → `scheduleSave()` in a microtask (appfx emits the sort *before* updating `defaultSortOrder`).
-  `saveState()` writes only on a real change (user's bug: it saved during load): skips when the settings mean the
+  `GridSettings.changed()` writes only on a real change (user's bug: it saved during load): skips when the settings mean the
   same as the stored entry, or when nothing is stored and they're the defaults. (A text compare once flagged
   "Unsaved changes" on load because the filters re-reported their picks in another key order.) Restoring sets
-  those fields in `applySettings()` before the first render. `gridColumns` reads storage only the first time and
-  when the key changes; when `columns`/`rowColor`/`rowActions` change it keeps the user's current (unsaved) state, but only if the
+  those fields in `applySettings()` before the first render. `gridColumns` reads storage only the first time (a key
+  change goes through `GridSettings`); when `columns`/`rowColor`/`rowActions` change it keeps the user's current (unsaved) state, but only if the
   previous build had columns: a parent reading `columnState()` above the grid (demo) builds once with `columns = []`
   while the static `storageKey` is already set; keeping that lost every saved column setting (user's bug, 2026-12-05).
   The grid spec's host reads `columnState()` above the grid to cover it.
@@ -200,13 +236,13 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - Column options for content: `format`, `link`, `icon`, `subtext`, `each` (array → one line per entry), `tag` (pills), `empty`.
 - Feature toggles (user's request, 2026-12-12): `resizableColumns` (host `dg-no-resize` hides Clarity's
   `.datagrid-column-handle`) and `fontSizeControl` (hides the cog's slider), both default on; when off, that part
-  (`widths` / `fontSize`) is neither restored nor saved (`usableSettings`, passed to `SavedSettings` as `usable`).
+  (`widths` / `fontSize`) is neither restored nor saved (`unusedSettings` in the grid, `unused` in `GridSettings`).
   `verticalBorders` (default on; host `dg-no-vertical-borders`): lines between body cells made transparent, not
   removed, so widths and row alignment don't change. The header always keeps its lines (user's choice: they
   guide reordering and resizing).
   Column `filterable` (user's request, split from `sortable`): appfx shows the header filter whenever
   `sortAndFilterByField` is set, so `toDefinition` sets it only for both; sort alone = `sortComparator`
-  (KEEP_ORDER; `sortRows` falls back to `column.field`), filter alone = `stringFilter`. `applySettings` restores
+  (`keepOrder`; `sortRows` falls back to `column.field`), filter alone = `stringFilter`. `applySettings` restores
   a saved sort/filter only on a column that still has one.
   `<dg-search [datePicker]>` already existed (now takes `datePicker="false"` too). Demo Tasks (user's request:
   "all toggleable features"): a folded **Features** panel above the grid, every on/off feature as a checkbox in
@@ -245,7 +281,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   Angular component, so it can't be added through the DOM. Button opacity 0 until row hover/focus, solid accent when pinned, 0.5 on
   touch. `PinCell` sets `data-dg-pinned` on its row; a doubled inset shadow (not a border: equal row heights)
   marks the first unpinned row. `sortedItems` puts pinned rows first, each part in the sort (page 1 only;
-  filters still apply). Saved as `pinned` in the entry (`GridExtras.pinned`), dropped by `usableSettings`
+  filters still apply). Saved as `pinned` in the entry (`GridExtras.pinned`), left out (`unusedSettings`)
   when off; Reset all keeps them (not in `canReset`), Discard restores them. Demo: Features "Pin rows to the
   top", off by default because the e2e tests read some cells by position.
 - Back to top (user's request, 2026-12-12): `scrollTopButton` (default on; demo Features checkbox) +
@@ -255,7 +291,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `dg-scrolled-x`. Smooth unless over 4000px or reduced motion; from the keyboard, focus goes to the first cell.
 - Cell focus outline (user's report: a blue box after clicking the pin): Clarity focuses a cell on every
   mousedown in it and outlines `.datagrid-cell:focus`; the grid hides it while host `dg-pointer-focus` (set on
-  pointerdown, cleared on keydown: `trackPointerFocus`, clarity-dom.ts). Not `:not(:focus-visible)`: Chromium counts
+  pointerdown, cleared on keydown: `followGridPattern`, grid-keyboard.ts). Not `:not(:focus-visible)`: Chromium counts
   Clarity's script focus after a click as visible (the e2e test caught it).
   Pinning from the keyboard puts focus back on the pin button after the row moves (`PinCell.toggle`, `detail` 0).
 - Accessibility pass (user's request, 2026-12-13, after a WCAG 2.1 AA audit, "fix all of it"): light
@@ -272,7 +308,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   grid named, Delete announced (app's job: the grid doesn't know). README "Accessibility" section.
 - Keyboard = WAI-ARIA grid pattern (user's choice, 2026-12-13, after trying "Tab along each row": checkboxes
   made tabbable; and before that our controls `tabindex="-1"` alone, which left multi-link cells unreachable).
-  `untabCellControls` (clarity-dom.ts, header pass): every control in a cell or header `tabindex="-1"` (Clarity
+  `keepOneTabStop` (grid-keyboard.ts, run by the header pass): every control in a cell or header `tabindex="-1"` (Clarity
   does it only for its own row controls; its sort/filter/resize buttons were Tab stops), resize handles get
   Clarity's `drag-handle` class (its grid navigation then leaves ←/→ to the handle). Clarity's scroll boxes
   (`.datagrid`, `.datagrid-content-virtual`, `.datagrid-header`) get `tabindex="-1"`: Chrome makes a scroller with
@@ -289,7 +325,8 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   focuses in virtual mode without scrolling while its scroller brings the row in; our scroll could swap the row
   out: focus fell out of the grid arrowing down, user's report). Tried and dropped the same day: the control as Tab stop (NVDA browse mode), focus moved into the control by
   script (Clarity's `outline-style: auto` checkbox ring didn't show). `makeTabStop`: the focused cell is the
-  roving stop however it got focus, and follows Clarity's resetKeyGrid (header pass). Shift+Space selects the row. Header:
+  roving stop however it got focus, and follows Clarity's resetKeyGrid (header pass); with no stop left (its row
+  filtered out: Tab skipped the grid, user's report, 2026-12-15) the first header cell. Shift+Space selects the row. Header:
   Enter, then Enter on the title sorts. `describeRows` (afterEveryRender): `aria-selected` on rows (Clarity
   sets none), and paged `aria-rowcount` (shown rows + header) / `aria-rowindex` (Clarity does both only in
   virtual mode). Not done: Ctrl+A, aria-colcount (hidden columns are out of the grid).
@@ -337,10 +374,13 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - **Sorting:** the grid sorts the rows itself in both modes (`sortedItems` → `[gridItems]` and virtual
   `dataRange`; `sortRows` in `shared/sort-rows.ts`: numbers/dates as numbers, text natural + case-insensitive,
   objects by cached row text, empty values last *both ways*, user's choice). Every sortable column gets
-  `sortComparator = KEEP_ORDER` (all equal: Clarity shows arrows, reports the sort, its stable sort keeps our
-  order). Why: Clarity's default compared raw values (objects/arrays like Assigned to stayed in row order,
+  `sortComparator = keepOrder(id)` (all equal: Clarity shows arrows, reports the sort, its stable sort keeps our
+  order; one object per column id: Clarity tells the sorted column by its comparator, and a shared one made a
+  click on another header only clear the sort). Why: Clarity's default compared raw values (objects/arrays like Assigned to stayed in row order,
   user's bug), and Clarity reverses everything for descending, empties too. An app's `options.sortComparator`
-  is used by `sortRows` (and Clarity) instead.
+  is used by `sortRows` (and Clarity) instead. Third click = no sort (user's request, 2026-12-15): appfx turns
+  that off by default, so the template binds `[disableUnsort]="false"`. Not announced: NVDA says "not sorted" from
+  `aria-sort` itself (user's test; our "Sort cleared" was said on top of it and removed).
 - **Narrow windows (appfx "zoom" mode):** under 1200px appfx adds `zoom2x` (under 576px `zoom4x`, from
   `ZoomLevelService` in @clr/addons/a11y), and its styles then set `clr-datagrid.flex-clr-datagrid` to
   `height: auto; flex: 1 0 auto` with !important: the grid grew to its rows and the footer went off screen
@@ -374,6 +414,10 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 - **Reset:** reuses the definitions (fresh objects put Clarity out of step; rebuilding the whole grid took ~2s), restores
   `hidden`, `defaultSortOrder` (appfx's live sort) and `width` (appfx's dragged width), then calls appfx's private
   `rebuildColumnViews` (guarded, falls back to `resize()`): only that clears Clarity's remembered dragged widths.
+- **Rebuilding headers while sorted** (found 2026-12-15): a new header bound to "ascending" calls Clarity's `sort(false)`,
+  which *toggles* when Clarity already sorts by that comparator (Discard and clearing a header filter turned an
+  ascending sort around): `remeasureColumns` first clears Clarity's private `_sort._comparator`. And a restored
+  sort on another column is wiped by the old header's "unsorted" event: `ColumnList.rebuildViews` puts it back before that.
 - **Row colours (`rowColor`):** appfx's row template is fixed (no row class/style). Cells tint their row: `CellBase`
   sets `data-dg-row-color` on its `clr-dg-row` in `afterEveryRender` (not ngDoCheck: cells are created before
   Clarity projects them into the row, and OnPush skips later checks), so it follows in-place edits and reused rows.
@@ -392,7 +436,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   charcoal) in `[cds-theme~='dark'] .dg-data-grid:not([cds-theme~='light']), .dg-data-grid[cds-theme~='dark']`.
   Not CSS `light-dark()`: Angular 22's baseline targets include browsers without it and esbuild doesn't lower it. The optional
   `theme` input sets `cds-theme` on the host to override one grid. Overlays (cog menu, row dropdown) render outside
-  the host, so they copy the nearest `cds-theme` (`closest('[cds-theme]')`) when they open. No theme switch in the
+  the host, so they copy the nearest `cds-theme` (`nearestTheme()`) when they open. No theme switch in the
   cog menu and nothing saved: the app owns it.
 - **Reorder from the cog menu:** CDK `cdkDropList` on the menu list (handle-only, `cdkDragPreviewContainer="parent"`
   because the menu is in the overlay and a body-level preview would sit under it); ↑/↓ on the handle too, refocusing

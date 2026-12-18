@@ -7,7 +7,7 @@ import { valueAt } from './paths';
  *   people) never sorted (user's bug: Assigned to stayed in row order in pages);
  * - Clarity reverses its comparison for descending, empty values too, but they belong at the bottom both ways
  *   (user's choice).
- * Each sortable column gives Clarity KEEP_ORDER as its comparator: Clarity still shows the sort arrows and
+ * Each sortable column gives Clarity a KeepOrder as its comparator: Clarity still shows the sort arrows and
  * reports the sort, and its (stable) sort leaves the grid's order as it is.
  */
 
@@ -16,8 +16,25 @@ export interface RowComparator<T> {
   compare(a: T, b: T): number;
 }
 
-/** Every column's `sortComparator`: all rows equal, so Clarity keeps the order the grid sorted them in. */
-export const KEEP_ORDER: RowComparator<unknown> = { compare: () => 0 };
+/** A column's `sortComparator`: all rows equal, so Clarity keeps the order the grid sorted them in. */
+class KeepOrder implements RowComparator<unknown> {
+  compare(): number {
+    return 0;
+  }
+}
+
+const keepOrders = new Map<string, KeepOrder>();
+
+/**
+ * The KeepOrder of the column with this id. One per column: Clarity tells the sorted column by its comparator,
+ * so with a shared one a click on another header took the sort off instead of sorting by it. And always the
+ * same one for an id, so a sorted column stays the sorted one when the app passes new `columns`.
+ */
+export function keepOrder(columnId: string): RowComparator<unknown> {
+  const comparator = keepOrders.get(columnId) ?? new KeepOrder();
+  keepOrders.set(columnId, comparator);
+  return comparator;
+}
 
 /**
  * `items` sorted by the sorted column of `columns` (the one whose `defaultSortOrder` appfx set: 1 ascending,
@@ -37,7 +54,7 @@ export function sortRows<T>(
   if (!column) return items;
   const direction = column.defaultSortOrder as number;
   const given = column.sortComparator;
-  if (given && typeof given === 'object' && given !== KEEP_ORDER) {
+  if (given && typeof given === 'object' && !(given instanceof KeepOrder)) {
     return [...items].sort((a, b) => direction * given.compare(a, b));
   }
   const field = typeof given === 'string' ? given : (column.sortAndFilterByField ?? column.field);

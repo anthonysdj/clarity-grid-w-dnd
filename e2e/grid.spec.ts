@@ -107,6 +107,24 @@ test.describe('sorting', () => {
     expect(descending(numbers(await column(page, 'Est. (h)')))).toBe(true);
   });
 
+  test('a click on another header sorts by that column at once', async ({ page }) => {
+    await sortBy(page, 'Est. (h)');
+    await sortBy(page, 'ID');
+    const header = (label: string) => page.locator('.datagrid-header clr-dg-column').filter({ hasText: label }).first();
+    await expect(header('ID')).toHaveAttribute('aria-sort', 'ascending');
+    await expect(header('Est. (h)')).toHaveAttribute('aria-sort', 'none');
+  });
+
+  test('a third click brings back the original order, in pages and in All', async ({ page }) => {
+    const original = await column(page, 'ID');
+    await sortBy(page, 'Est. (h)', 3);
+    expect(await column(page, 'ID')).toEqual(original);
+    await pageSize(page, 'All');
+    const all = (await column(page, 'ID')).slice(0, 10);
+    await sortBy(page, 'Est. (h)', 3);
+    expect((await column(page, 'ID')).slice(0, 10)).toEqual(all);
+  });
+
   test('sorts people by name, the same in pages and in All', async ({ page }) => {
     await sortBy(page, 'Assigned to');
     const paged = await column(page, 'ID');
@@ -370,6 +388,25 @@ test.describe('right-click menu', () => {
     expect(await column(page, 'ID')).not.toContain(id);
   });
 
+  test("the row's outline is drawn over its sticky cells, the checkbox and Actions ones too", async ({ page }) => {
+    await idCell(page, 1).click({ button: 'right' });
+    await expect(highlighted(page)).toHaveCount(1);
+    // The outline ignores the pointer, and the open menu has a backdrop: let only the row's own layers be hit.
+    await page.addStyleTag({
+      content: '.cdk-overlay-container { display: none !important; } .dg-context-row::after { pointer-events: auto !important; }',
+    });
+    const onTop = await highlighted(page).evaluate(row => {
+      const bottom = row.getBoundingClientRect().bottom - 0.5;
+      const sticky = [row.querySelector('.datagrid-row-sticky')!, row.querySelector('clr-dg-cell:has(dg-row-actions)')!];
+      return sticky.map(cell => {
+        const { left, width } = cell.getBoundingClientRect();
+        // The outline belongs to the row, so a hit on it gives the row itself, not a cell.
+        return document.elementFromPoint(left + width / 2, bottom) === row;
+      });
+    });
+    expect(onTop).toEqual([true, true]);
+  });
+
   test('stays on screen near the bottom right corner', async ({ page }) => {
     const viewport = page.viewportSize()!;
     // The bottom right corner of the last row's Actions cell: the right edge of the grid.
@@ -542,6 +579,21 @@ test.describe('keyboard (WAI-ARIA grid pattern)', () => {
     await page.keyboard.press('Shift+Space');
     await expect(rows(page).first()).toHaveClass(/datagrid-selected/);
   });
+
+  for (const size of ['100', 'All']) {
+    test(`Tab still reaches the grid after a filter takes out the row last used (${size})`, async ({ page }) => {
+      await pageSize(page, size);
+      // Seen from the first row's status: a pill for another one filters that row out.
+      const status = (await column(page, 'Status'))[0];
+      await rows(page).first().locator('.datagrid-scrolling-cells > clr-dg-cell').first().click();
+      const other = status === 'Completed' ? 'Not Started' : 'Completed';
+      await page.locator('.dg-pill').filter({ hasText: other }).click();
+      await settled(page);
+      await page.locator('.dg-settings-trigger').focus();
+      await page.keyboard.press('Tab');
+      expect(await inGrid(page)).toBe(true);
+    });
+  }
 
   test('Tab from the cog lands on the select-all cell, with a focus ring; Space ticks it', async ({ page }) => {
     await page.locator('.dg-settings-trigger').focus();
@@ -893,5 +945,55 @@ test.describe('feature switches', () => {
     await expect(grid(page)).not.toHaveClass(/dg-virtual/);
     await expect(page.locator('select.clr-page-size-select')).toBeVisible();
     expect(descending(numbers(await column(page, 'Est. (h)')))).toBe(true);
+  });
+});
+
+test.describe('save as', () => {
+  const trigger = (page: Page) => page.locator('.dg-view-trigger');
+  const panel = (page: Page) => page.locator('.dg-view-menu');
+
+  test('saves views under names, switches between them, and comes back to the one in use', async ({ page }) => {
+    await feature(page, 'Save as (named views)', true);
+    await expect(trigger(page)).toHaveAccessibleName('View: Default');
+    const original = await column(page, 'ID');
+    await sortBy(page, 'Est. (h)');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    // The name field has the focus: type and press Enter.
+    await expect(panel(page).getByLabel('Name')).toBeFocused();
+    await page.keyboard.type('By effort');
+    await page.keyboard.press('Enter');
+    await expect(panel(page)).toBeHidden();
+    await expect(trigger(page)).toHaveAccessibleName('View: By effort');
+    await expect(trigger(page)).toBeFocused();
+    const byEffort = await column(page, 'ID');
+
+    await trigger(page).click();
+    await panel(page).getByRole('button', { name: 'Default', exact: true }).click();
+    await settled(page);
+    expect(await column(page, 'ID')).toEqual(original);
+
+    await trigger(page).click();
+    await panel(page).getByRole('button', { name: 'By effort', exact: true }).click();
+    await settled(page);
+    expect(await column(page, 'ID')).toEqual(byEffort);
+    await page.reload();
+    await expect(trigger(page)).toHaveAccessibleName('View: By effort');
+    await settled(page);
+    expect(await column(page, 'ID')).toEqual(byEffort);
+  });
+
+  test('Escape closes the question about unsaved changes and changes nothing', async ({ page }) => {
+    await feature(page, 'Save as (named views)', true);
+    await page.getByRole('button', { name: 'Save as…' }).click();
+    await page.keyboard.type('Mine');
+    await page.keyboard.press('Enter');
+    await sortBy(page, 'Est. (h)');
+    await trigger(page).click();
+    await panel(page).getByRole('button', { name: 'Default', exact: true }).click();
+    await expect(panel(page).getByRole('button', { name: 'Save', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toBeHidden();
+    await expect(trigger(page)).toHaveAccessibleName('View: Mine');
+    await expect(page.getByRole('button', { name: 'Discard' })).toBeVisible();
   });
 });

@@ -70,6 +70,8 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `trackBy` | | Property that identifies a row, e.g. `'id'` |
 | `ariaLabel` | | The grid's name for screen readers, e.g. `'Tasks'`. Give every grid one, above all when a page has several |
 | `storageKey` | | Remember the user's settings under this key: column order, hidden columns, widths, sort, filter text and font size. One key per grid (see **Saved settings**) |
+| `saveMode` | `'auto'` | `'manual'` saves only from a **Save** button (see **Saved settings**) |
+| `saveAs` | `false` | Lets the user save settings under names and switch between them: a view picker and **Save as…** in the toolbar. Needs a `storageKey` (see **Named views**) |
 | `columnMenu` | `true` | Show the settings cog (top right) to show, hide and reorder columns |
 | `resizableColumns` | `true` | Let the user resize columns by dragging a header's edge; off, widths aren't saved either |
 | `fontSizeControl` | `true` | The font size slider in the cog menu; off, the user's font size isn't saved either |
@@ -318,12 +320,33 @@ text, pills, team members) and your `extraState`. Paging isn't saved: each visit
 **Save button instead of saving on every change:** `saveMode="manual"`. Changes still apply at once, but are
 stored only when the user presses **Save** in the toolbar (an amber "Unsaved changes" note shows next to it while
 there's something to save; it reads "✓ Saved" otherwise), or when your code calls `grid.save()`. **Discard**
-next to it (or `grid.discard()`) goes back to the saved settings. `grid.unsavedChanges()` tells you whether there's
+next to it (or `grid.discard()`) goes back to the saved settings, or with nothing saved to your defaults (your
+`extraState` and `pinned` to the values they started with). `grid.unsavedChanges()` tells you whether there's
 anything to save (e.g. to warn before leaving). A reload goes back to the last saved settings. Default: `'auto'`.
 
 **Reset to defaults** in the cog menu (or `grid.reset()` from your own UI) puts all of it back to your defaults and
 removes the saved entry; only your `extraState` is kept (it's the app's). `grid.resetColumns()` resets just
 the columns.
+
+#### Named views
+
+With `saveAs`, users keep several sets of settings ("views") and switch between them:
+
+```html
+<dg-data-grid [items]="rows()" [columns]="columns" storageKey="orders-grid" saveAs />
+```
+
+- **View: … ▾** in the toolbar picks a view (and renames or deletes one). **Default** is your own settings: it can't be
+  changed. The view in use comes back after a reload.
+- **Save** saves into the view in use; on Default it asks for a name. **Save as…** always asks for a name, and leaves the
+  view it started from as it was saved. **Discard** goes back to the view as last saved.
+- Picking another view with unsaved changes asks first: save, discard or cancel.
+- Saving is always from the buttons: `saveMode="auto"` has no effect. A view holds everything listed above, pinned rows
+  and your `extraState` included; a view without an `extraState`, and Default, go back to the value yours started with.
+- Views are kept in an entry of their own, `<storageKey>-views`, next to the plain one: turn `saveAs` off and the grid
+  uses the plain settings again. Settings a user already had show up as a view called "My settings".
+
+#### Keys and storage
 
 - **One key per grid.** Each grid needs its own key, wherever it appears: `storageKey="orders-grid"` on the
   orders screen, `storageKey="users-grid"` on the users screen. Use the same key for the same grid on two
@@ -341,6 +364,8 @@ the columns.
   ]
   ```
 
+- When the key changes while the grid is on screen (another `storageKey`, or a `prefix` function reading a signal,
+  e.g. another user), the grid shows what's saved under the new key, or your defaults. Nothing is written.
 - Columns you add later appear at the end; saved settings for columns you remove are ignored.
 - Everything for one grid is one JSON entry (`SavedGridState`), so you can also read it or clear it yourself.
 
@@ -469,7 +494,8 @@ backgrounds (white, hover, selected, tints); the default light value is `#1a60d0
   (<kbd>Home</kbd>/<kbd>End</kbd>: the row's ends; <kbd>Ctrl</kbd>+<kbd>Home</kbd>/<kbd>End</kbd>: the grid's;
   <kbd>Page Up</kbd>/<kbd>Down</kbd>). The focus stays on the cells, so screen readers stay in their interactive
   mode (NVDA's focus mode). In a cell with one control, <kbd>Space</kbd> or <kbd>Enter</kbd> ticks a checkbox or
-  pins the row, <kbd>Enter</kbd> follows a link or opens the Actions menu; on a header, <kbd>Enter</kbd> sorts. A
+  pins the row, <kbd>Enter</kbd> follows a link or opens the Actions menu; on a header, <kbd>Enter</kbd> sorts
+  (ascending, descending, then no sort). A
   cell with several controls (a list of links) takes <kbd>Enter</kbd> to go in (<kbd>F2</kbd> goes into any cell,
   e.g. a header, for its filter and resize handle), <kbd>Tab</kbd> or the arrows to move (with a screen reader in
   reading mode, <kbd>Tab</kbd>), <kbd>Escape</kbd> or <kbd>F2</kbd> to come out (from a resize handle also
@@ -483,7 +509,7 @@ backgrounds (white, hover, selected, tints); the default light value is `#1a60d0
 Only `field` is required, and it's type-checked against your row type. Optional: `label`,
 `shortLabel` (header text you write for a long label, e.g. `'Start…'`; the full label shows on hover, in
 the column menu and to screen readers), `width`,
-`hidden` (start hidden), `hideable` (`false` locks it in the column menu), `sortable` (default `true`: click the header to sort), `filterable` (default `true`: the header's filter
+`hidden` (start hidden), `hideable` (`false` locks it in the column menu), `sortable` (default `true`: click the header to sort: ascending, descending, then back to the order of your `items`), `filterable` (default `true`: the header's filter
 box, which finds text inside objects and arrays, dates as they're written, and what the cell shows, like the search),
 `empty` (text shown when a row has no value, e.g. `'No status'`; a grey pill with `tag`; found by the search),
 `renderer` / `rendererConfig` for your own cell component, and `options` for any other appfx

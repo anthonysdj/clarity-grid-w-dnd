@@ -2,7 +2,7 @@
   Toolbar above the grid: the app's content on the left, Refresh and the column settings on the right.
   Here rather than in a column, so a grid without row actions has no actions column at all.
 -->
-@if (refreshButton() || columnMenu() || toolbarContent() || showSaveButton() || activeColumnFilters().length || showBulkActions()) {
+@if (hasToolbar()) {
   <div class="dg-toolbar">
     <!--
       The search first. With a search, the toolbar always takes two lines (dg-toolbar-stacked): search with
@@ -116,7 +116,20 @@
           </clr-dropdown-menu>
         </clr-dropdown>
       }
-      @if (showSaveButton()) {
+      @if (settings.viewsOn()) {
+        <dg-view-menu
+          [names]="settings.viewNames()"
+          [active]="settings.activeView()"
+          [unsaved]="unsavedChanges()"
+          [nameError]="viewNameError"
+          (picked)="settings.pickView($event)"
+          (saved)="save()"
+          (savedAs)="saveViewAs($event)"
+          (renamed)="renameView($event)"
+          (deleted)="deleteView($event)"
+        />
+      }
+      @if (settings.savedByButton()) {
         <!--
           Manual save mode: the settings are stored only from here. With unsaved changes, a note says so
           next to the button; once saved, the button shows a check.
@@ -145,6 +158,18 @@
           <span class="dg-refresh-label">{{ unsavedChanges() ? 'Save' : 'Saved' }}</span>
         </button>
       }
+      @if (settings.viewsOn()) {
+        <button
+          type="button"
+          class="btn btn-sm btn-link dg-save-as-button"
+          title="Save these settings as a new view"
+          aria-haspopup="dialog"
+          (click)="askViewName()"
+        >
+          <cds-icon shape="copy" size="14" aria-hidden="true"></cds-icon>
+          <span class="dg-refresh-label">Save as…</span>
+        </button>
+      }
       @if (refreshButton()) {
         <button
           type="button"
@@ -160,10 +185,9 @@
       }
       @if (columnMenu()) {
         <button
+          #trigger
           type="button"
           class="btn btn-sm btn-link btn-icon dg-settings-trigger"
-          cdkOverlayOrigin
-          #trigger="cdkOverlayOrigin"
           aria-label="Grid settings"
           title="Grid settings"
           aria-haspopup="dialog"
@@ -173,27 +197,8 @@
           <cds-icon shape="cog"></cds-icon>
         </button>
 
-        <ng-template
-          cdkConnectedOverlay
-          [cdkConnectedOverlayOrigin]="trigger"
-          [cdkConnectedOverlayOpen]="columnMenuOpen()"
-          [cdkConnectedOverlayPositions]="columnMenuPositions"
-          [cdkConnectedOverlayPush]="true"
-          [cdkConnectedOverlayViewportMargin]="8"
-          [cdkConnectedOverlayHasBackdrop]="true"
-          cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
-          (backdropClick)="columnMenuOpen.set(false)"
-          (overlayKeydown)="$event.key === 'Escape' && columnMenuOpen.set(false)"
-          (detach)="columnMenuOpen.set(false)"
-        >
-          <div
-            class="dg-column-menu"
-            [attr.cds-theme]="effectiveTheme()"
-            role="dialog"
-            aria-label="Grid settings"
-            cdkTrapFocus
-            [cdkTrapFocusAutoCapture]="true"
-          >
+        <dg-panel align="end" label="Grid settings" [(open)]="columnMenuOpen" [origin]="trigger">
+          <ng-template>
             <div class="dg-column-menu-header">
               <span role="heading" aria-level="3">Grid settings</span>
               <button
@@ -285,8 +290,8 @@
                 Reset to defaults
               </button>
             </div>
-          </div>
-        </ng-template>
+          </ng-template>
+        </dg-panel>
       }
     </div>
   </div>
@@ -332,6 +337,7 @@
   [columns]="gridColumns()"
   (columnOrderChange)="onColumnOrderChange($event)"
   (columnResize)="scheduleSave()"
+  [disableUnsort]="false"
   (columnSortOrderChange)="onSortChange()"
   (columnFilterChange)="onColumnFilterChange()"
   [trackByGridItemProperty]="trackBy() ?? ''"

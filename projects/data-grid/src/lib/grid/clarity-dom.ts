@@ -3,8 +3,9 @@ import type { Observable } from 'rxjs';
 import { ColumnDefinition, DatagridComponent } from '@clr/addons/datagrid';
 
 /*
- * Everything that depends on appfx-datagrid's and Clarity's DOM and private fields lives here: the
- * checklist for an appfx or Clarity upgrade. See CLAUDE.md ("appfx-datagrid / Clarity 18 gotchas").
+ * What depends on appfx-datagrid's and Clarity's DOM and private fields lives here, except the keyboard (Tab stop,
+ * keys and focus in the cells), which is in grid-keyboard.ts: both files are the checklist for an appfx or Clarity
+ * upgrade. See CLAUDE.md ("appfx-datagrid / Clarity 18 gotchas").
  */
 
 /** What the header fixes need to know about the grid. */
@@ -164,9 +165,10 @@ function labelAllRowsOption(host: HTMLElement, label: string | null): void {
  * Keeps Clarity's header and rows in shape, for as long as the returned function isn't called: full labels on
  * short headers, the sticky actions header, and body cells as wide as their header cells. Runs on every DOM or
  * style change in the grid (Clarity sets widths as inline styles) and on size changes (a wider window stretches
- * the headers without any mutation). Call after the grid's first render.
+ * the headers without any mutation). Call after the grid's first render. `onPass` runs with every pass, for what
+ * else has to follow the grid's DOM (the Tab stop: GridPattern.keepOneTabStop).
  */
-export function maintainClarityHeaders(host: HTMLElement, facts: HeaderFacts): () => void {
+export function maintainClarityHeaders(host: HTMLElement, facts: HeaderFacts, onPass: () => void): () => void {
   let observed = new Set<HTMLElement>();
   let frame = 0;
   // On the next frame, not in the callback: decorating writes cell widths, and layout changes inside a
@@ -189,7 +191,7 @@ export function maintainClarityHeaders(host: HTMLElement, facts: HeaderFacts): (
     fitVirtualRows(facts.virtualGrid(), host);
     fitScrollbarSpacer(host);
     fitPinColumn(host, facts.hasPinColumn());
-    untabCellControls(host);
+    onPass();
     // Header cells are re-created as columns change: watch the current ones, drop the ones that are gone.
     const current = new Set(headers);
     for (const cell of observed) if (!current.has(cell)) resizes.unobserve(cell);
@@ -324,7 +326,7 @@ function nameHeaderControls(host: HTMLElement, headers: HTMLElement[], gridName:
 
 /**
  * Hides Clarity's own hidden label of a selection checkbox from screen readers while our `aria-label` names the
- * box: the focus is on the cell (followGridPattern), and a screen reader reads all of the cell, so both names
+ * box: the focus is on the cell (grid-keyboard.ts), and a screen reader reads all of the cell, so both names
  * were said ("Select TE-1339 Proofread… TE-1339", user's NVDA test).
  */
 export function hideReplacedLabel(input: Element | null): void {
@@ -366,25 +368,6 @@ function showFullLabels(headers: HTMLElement[], labels: Map<string, string>): vo
 function tagActionsHeader(headers: HTMLElement[], hasActionsColumn: boolean): void {
   const actionsHeader = hasActionsColumn ? headers[headers.length - 1] : undefined;
   for (const cell of headers) cell.classList.toggle('dg-actions-column', cell === actionsHeader);
-}
-
-/**
- * Marks the host `dg-pointer-focus` from a press of the mouse (or a touch) until the next key. Clarity focuses
- * a cell on every mousedown in it, from script, and Chromium counts that focus as `:focus-visible`, so the
- * pseudo-class can't tell a click from the arrow keys: data-grid.scss hides the cell outline by this class.
- */
-export function trackPointerFocus(host: HTMLElement): () => void {
-  const mark = (pointer: boolean) => (): void => {
-    if (host.classList.contains('dg-pointer-focus') !== pointer) host.classList.toggle('dg-pointer-focus', pointer);
-  };
-  const onPointer = mark(true);
-  const onKey = mark(false);
-  host.addEventListener('pointerdown', onPointer, true);
-  host.addEventListener('keydown', onKey, true);
-  return () => {
-    host.removeEventListener('pointerdown', onPointer, true);
-    host.removeEventListener('keydown', onKey, true);
-  };
 }
 
 /**
@@ -462,215 +445,6 @@ export function refreshHeaderDropList(host: HTMLElement, registry: DragDropRegis
   if (list) (list as unknown as { _scrollableParentsResolved: boolean })._scrollableParentsResolved = false;
 }
 
-/** The grid's cells, header cells included (Clarity's roles). */
-const CELLS = '[role="gridcell"], [role="columnheader"]';
-/** Clarity's scroll boxes: the rows (paged), the rows and the header (virtual). */
-const SCROLL_BOXES = '.datagrid, .datagrid-content-virtual, .datagrid-header';
-/** What a keyboard user operates inside a cell. */
-const CONTROLS = 'a[href], button, input, select, textarea, [contenteditable="true"]';
-const ENABLED_CONTROLS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
-
-/**
- * The WAI-ARIA grid pattern (https://www.w3.org/WAI/ARIA/apg/patterns/grid/): the grid is one Tab stop, and the
- * arrow keys move between cells (Clarity's roving tabindex). Clarity takes its own row checkboxes out of the Tab
- * order, but not the controls in its headers (sort, filter, resize handle) nor ours in the cells (pin, links,
- * Actions): each was a Tab stop. All of them are `tabindex="-1"` here, and reached with the arrow keys
- * (followGridPattern). The resize handles also get Clarity's `drag-handle` class: with it, Clarity's grid
- * navigation leaves ←/→ to the handle, which resizes its column with them.
- * Clarity's scroll boxes (the rows', and in virtual mode the header's) get `tabindex="-1"` too: Chrome makes a
- * scroll box with nothing tabbable inside a Tab stop of its own, so once the controls were out, Tab after the grid's
- * stop landed on the rows' box, with no focus ring (user's report). The arrow keys scroll it, through the cells.
- */
-function untabCellControls(host: HTMLElement): void {
-  for (const control of host.querySelectorAll<HTMLElement>(
-    `:is(${CELLS}) :is(${CONTROLS}):not([tabindex="-1"])`,
-  )) {
-    control.tabIndex = -1;
-  }
-  for (const handle of host.querySelectorAll('.datagrid-column-handle:not(.drag-handle)')) {
-    handle.classList.add('drag-handle');
-  }
-  for (const box of host.querySelectorAll<HTMLElement>(`:is(${SCROLL_BOXES}):not([tabindex])`)) {
-    box.tabIndex = -1;
-  }
-  // Clarity puts its Tab stop back on the first cell when the rows change (resetKeyGrid): follow it.
-  const cellStop = host.querySelector<HTMLElement>(`:is(${CELLS})[tabindex="0"]`);
-  if (cellStop) makeTabStop(host, cellStop);
-}
-
-/** The controls a keyboard user can operate in a cell, in order (disabled and hidden ones left out). */
-function controlsIn(cell: HTMLElement): HTMLElement[] {
-  return Array.from(cell.querySelectorAll<HTMLElement>(ENABLED_CONTROLS)).filter(
-    control => control.checkVisibility?.() ?? true,
-  );
-}
-
-/** Makes a cell the grid's one Tab stop (roving tabindex), and no other cell. */
-function makeTabStop(host: HTMLElement, cell: HTMLElement): void {
-  if (cell.tabIndex === 0) return;
-  for (const other of host.querySelectorAll<HTMLElement>(`:is(${CELLS})[tabindex="0"]`)) other.tabIndex = -1;
-  cell.tabIndex = 0;
-}
-
-/** A control that switches something on or off where it is: a checkbox, a radio, a toggle button (the pin). */
-const isToggle = (control: HTMLElement): boolean =>
-  control.matches('input[type="checkbox"], input[type="radio"], [aria-pressed]');
-
-/**
- * The rest of the grid pattern that Clarity leaves out, for as long as the returned function isn't called.
- * The keyboard focus stays on the cells, not on the controls in them: a screen reader switches to its
- * interactive mode (NVDA's focus mode) when a grid cell gets the focus, but not for a checkbox, button or link,
- * so the next arrow key read the text letter by letter instead of moving (user's NVDA test). Clarity does the
- * same with its select-all header (Space on the cell). Hence:
- * - Clarity's arrow keys focus a cell's first control: the focus goes back to the cell. So does a control that
- *   gets the focus from the keyboard some other way.
- * - In a cell with one control: Enter or Space flips a checkbox or the pin, and the focus stays; Enter follows a
- *   link or opens the Actions menu, and when the menu gives the focus back, it goes on to the cell.
- * - On a sortable header, Enter sorts, and the focus stays on the header: inside it, on the sort button, NVDA's
- *   arrow keys read the title letter by letter (user's test). F2 goes in, to the filter and the resize handle.
- * - Enter (several controls) or F2 (any) goes into a cell, to its first control; then the arrow keys and Tab
- *   move between them (Tab past either end leaves the grid, so nothing traps), Escape or F2 comes out.
- * - The cell focused last is the grid's Tab stop, however it got the focus (Clarity only follows its arrows
- *   and the mouse).
- * - Shift+Space selects the row, from any of its cells.
- */
-export function followGridPattern(host: HTMLElement): () => void {
-  const cellOf = (element: EventTarget | null): HTMLElement | null => {
-    const cell = element instanceof Element ? element.closest<HTMLElement>(CELLS) : null;
-    return cell && host.contains(cell) ? cell : null;
-  };
-  /** Controls that take the arrow keys themselves: their arrows aren't for moving between controls. */
-  const usesArrows = (control: HTMLElement) =>
-    control.matches('.datagrid-column-handle, select, textarea, input:not([type="checkbox"], [type="radio"])');
-  const byPointer = () => host.classList.contains('dg-pointer-focus');
-  /** The cell the keyboard went into (Enter, F2): its controls may hold the focus. */
-  let inside: HTMLElement | null = null;
-
-  const onFocusIn = (event: FocusEvent): void => {
-    const cell = cellOf(event.target);
-    if (!cell) return;
-    makeTabStop(host, cell);
-    if (event.target === cell) {
-      if (inside !== cell) inside = null;
-    } else if (cell !== inside && !byPointer()) {
-      // Without scrolling: Clarity focused the control in place (in virtual mode with preventScroll, while its
-      // scroller brings the row in). Scrolling again could swap the row out, and the focus fell out of the
-      // grid (user's report, arrowing down: "the count stopped at TE-1041").
-      cell.focus({ preventScroll: true });
-    }
-  };
-
-  /** Keys meaning "next control" / "previous control" inside a cell; arrows only for controls that don't use them. */
-  const stepOf = (event: KeyboardEvent, control: HTMLElement): 1 | -1 | 0 => {
-    if (event.key === 'Tab') return event.shiftKey ? -1 : 1;
-    if (usesArrows(control)) return 0;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') return 1;
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') return -1;
-    return 0;
-  };
-
-  const goInto = (cell: HTMLElement, control: HTMLElement): void => {
-    inside = cell;
-    control.focus();
-  };
-
-  /** On a cell: Enter, Space or F2 (see followGridPattern). Returns whether it handled the key. */
-  const onCell = (event: KeyboardEvent, cell: HTMLElement, controls: HTMLElement[]): boolean => {
-    if (event.target !== cell || !controls.length || event.shiftKey) return false;
-    const [only] = controls;
-    const sort = cell.querySelector<HTMLElement>('button.datagrid-column-title');
-    if (event.key === 'Enter' && sort) {
-      sort.click();
-    } else if (event.key === 'F2' || (event.key === 'Enter' && controls.length > 1)) {
-      goInto(cell, only);
-    } else if (controls.length === 1 && isToggle(only) && (event.key === 'Enter' || event.key === ' ')) {
-      only.click();
-    } else if (controls.length === 1 && event.key === 'Enter') {
-      // Focused for what it opens (the Actions menu takes the focus, and gives it back to it on close), then
-      // no longer "inside": coming back, the focus goes on to the cell (user's NVDA test: it stayed on the
-      // button, where NVDA's arrow keys read text).
-      goInto(cell, only);
-      only.click();
-      inside = null;
-    } else {
-      return false;
-    }
-    return true;
-  };
-
-  /**
-   * On a control of the cell the keyboard went into: Escape or F2 back to the cell; with several controls, arrows
-   * and Tab to the next or previous one. Arrows stop at the ends; Tab goes on, out of the grid (not handled).
-   * Returns whether it handled the key.
-   */
-  const moveInCell = (event: KeyboardEvent, cell: HTMLElement, controls: HTMLElement[]): boolean => {
-    const control = event.target as HTMLElement;
-    const index = controls.indexOf(control);
-    if (index < 0) return false;
-    // Enter on a resize handle too: done resizing. On a slider NVDA keeps the first Escape for itself (to leave
-    // its focus mode), so Escape took two presses there (user's test); Enter and F2 reach the page at once.
-    const done = event.key === 'Enter' && control.matches('.datagrid-column-handle');
-    if (event.key === 'Escape' || event.key === 'F2' || done) {
-      cell.focus();
-      return true;
-    }
-    const step = controls.length > 1 ? stepOf(event, control) : 0;
-    if (step === 0) return false;
-    const next = controls[index + step];
-    next?.focus();
-    return !!next || event.key !== 'Tab';
-  };
-
-  /** Shift+Space in a row's cell: selects the row (its checkbox, or radio). Returns whether it handled it. */
-  const selectRow = (event: KeyboardEvent, cell: HTMLElement): boolean => {
-    if (event.key !== ' ' || !event.shiftKey || cell.getAttribute('role') !== 'gridcell') return false;
-    const select = cell.closest('[role="row"]')?.querySelector<HTMLInputElement>('.datagrid-select input');
-    if (!select || select === event.target || select.disabled) return false;
-    select.click();
-    return true;
-  };
-
-  /**
-   * Shift+Tab from a control in the cell that is the grid's Tab stop: the browser's previous stop is that cell.
-   * It stops being tabbable for this one move, so the focus leaves the grid; it is the Tab stop again right after.
-   */
-  const leaveBackwards = (event: KeyboardEvent, cell: HTMLElement): void => {
-    if (event.key !== 'Tab' || !event.shiftKey || event.target === cell || cell.tabIndex !== 0) return;
-    cell.tabIndex = -1;
-    setTimeout(() => {
-      if (cell.isConnected && !host.querySelector(`:is(${CELLS})[tabindex="0"]`)) cell.tabIndex = 0;
-    });
-  };
-
-  const onKeyDown = (event: KeyboardEvent): void => {
-    const cell = cellOf(event.target);
-    if (!cell) return;
-    const controls = controlsIn(cell);
-    if (onCell(event, cell, controls) || moveInCell(event, cell, controls) || selectRow(event, cell)) {
-      event.preventDefault();
-      event.stopPropagation();
-    } else {
-      leaveBackwards(event, cell);
-    }
-  };
-
-  /** After Clarity's arrows, which focus a cell's first control: the focus goes to the cell. */
-  const afterNavigation = (event: KeyboardEvent): void => {
-    const focused = host.ownerDocument.activeElement;
-    const cell = cellOf(focused);
-    if (cell && focused !== cell && !cell.contains(event.target as Node)) cell.focus({ preventScroll: true });
-  };
-
-  host.addEventListener('focusin', onFocusIn);
-  host.addEventListener('keydown', onKeyDown, true);
-  host.addEventListener('keydown', afterNavigation);
-  return () => {
-    host.removeEventListener('focusin', onFocusIn);
-    host.removeEventListener('keydown', onKeyDown, true);
-    host.removeEventListener('keydown', afterNavigation);
-  };
-}
-
 /**
  * Row states for screen readers (WAI-ARIA grid pattern): `aria-selected` on every row of a grid with selection
  * (Clarity sets none), and with pages, where the page holds only some rows, `aria-rowcount` on the grid (all the
@@ -729,14 +503,27 @@ export function keepHeadersStillWhileResizing(host: HTMLElement, registry: DragD
  * the header views have to be re-created: appfx's `rebuildColumnViews` does that (re-creates column and cell
  * views, binds sort/filter/width back from the definitions, re-measures). It's private in its typings, so it's
  * called guarded, falling back to the public `resize()` (re-measures, but keeps dragged widths).
+ *
+ * The new header of a column sorted ascending asks Clarity to sort by it, and Clarity reads "ascending, by the
+ * column already sorted by" as a toggle: Discard, or clearing a header filter, turned the sort around. So
+ * Clarity first forgets its sort (quietly: an event would take it off the definitions too).
  */
 export function remeasureColumns<T>(grid: DatagridComponent<T> | undefined, visible: ColumnDefinition<T>[]): void {
   const appfx = grid as unknown as
-    | { rebuildColumnViews?: (visible: ColumnDefinition<T>[]) => void; resize(): void }
+    | {
+        rebuildColumnViews?: (visible: ColumnDefinition<T>[]) => void;
+        resize(): void;
+        clrDatagrid?: { items?: { _sort?: { _comparator?: unknown } } };
+      }
     | undefined;
   if (!appfx) return;
-  if (typeof appfx.rebuildColumnViews === 'function') appfx.rebuildColumnViews(visible);
-  else appfx.resize();
+  if (typeof appfx.rebuildColumnViews === 'function') {
+    const sort = appfx.clrDatagrid?.items?._sort;
+    if (sort) sort._comparator = null;
+    appfx.rebuildColumnViews(visible);
+  } else {
+    appfx.resize();
+  }
 }
 
 /**

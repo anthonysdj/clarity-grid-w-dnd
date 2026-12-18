@@ -32,6 +32,8 @@ interface Person {
       trackBy="id"
       storageKey="people"
       [saveMode]="saveMode()"
+      [saveAs]="saveAs()"
+      [(extraState)]="extra"
       [rowActions]="rowActions()"
       [rowLabel]="rowLabel"
       [rowContextMenu]="rowContextMenu()"
@@ -61,6 +63,8 @@ class Host {
   ]);
   readonly columns = signal<GridColumn<Person>[]>([{ field: 'name' }, { field: 'startYear' }, { field: 'id', label: 'No.' }]);
   readonly saveMode = signal<'auto' | 'manual'>('auto');
+  readonly saveAs = signal(false);
+  readonly extra = signal<unknown>(undefined);
   readonly rowActions = signal<GridRowAction<Person>[]>([]);
   readonly rowColor = signal<((item: Person) => GridRowColor | false | undefined) | undefined>(undefined);
   readonly rowLabel = (item: Person) => item.name;
@@ -153,6 +157,22 @@ describe('DataGrid on screen', () => {
       expect(saved()?.hidden).toEqual(['startYear', 'id']);
       await click('Show all columns');
       expect(headers()).toEqual(['Name', 'Start year', 'No.']);
+    });
+
+    it('a sorted column hidden and shown again keeps its sort, by its checkbox or Show all', async () => {
+      await setUp();
+      const ariaSort = () => element.querySelectorAll('clr-dg-column')[1].getAttribute('aria-sort');
+      await sortBy(1);
+      await click('Grid settings');
+      for (const show of [() => click(checkbox('Start year')), () => click('Show all columns')]) {
+        await click(checkbox('Start year'));
+        expect(headers()).toEqual(['Name', 'No.']);
+        await show();
+        expect(headers()).toEqual(['Name', 'Start year', 'No.']);
+        expect(ariaSort()).toBe('ascending');
+        expect(names()).toEqual(['Cy', 'Ben', 'Ana']);
+        expect(saved()?.sort).toEqual({ column: 'startYear', order: 1 });
+      }
     });
 
     it('moves a column with the arrow keys on its handle, keeping the focus there', async () => {
@@ -404,6 +424,56 @@ describe('DataGrid on screen', () => {
     expect(saved()?.sort).toEqual({ column: 'startYear', order: -1 });
   });
 
+  it('a click on another header sorts by that column at once, ascending', async () => {
+    await setUp();
+    const ariaSorts = () => Array.from(element.querySelectorAll('clr-dg-column')).map(c => c.getAttribute('aria-sort'));
+    await sortBy(0);
+    await sortBy(1);
+    expect(ariaSorts()).toEqual(['none', 'ascending', 'none']);
+    expect(names()).toEqual(['Cy', 'Ben', 'Ana']);
+    expect(saved()?.sort).toEqual({ column: 'startYear', order: 1 });
+    // New column definitions from the app: still the sorted column, so the next click is descending.
+    host.columns.update(columns => columns.map(c => ({ ...c })));
+    await settle();
+    await sortBy(1);
+    expect(ariaSorts()).toEqual(['none', 'descending', 'none']);
+    expect(names()).toEqual(['Ben', 'Cy', 'Ana']);
+  });
+
+  it('an ascending sort stays ascending when a header filter is cleared, and on Discard', async () => {
+    await setUp(h => h.saveMode.set('manual'), {
+      version: 1,
+      order: ['name', 'startYear', 'id'],
+      sort: { column: 'startYear', order: 1 },
+      filters: { name: 'n' },
+    });
+    expect(names()).toEqual(['Ben', 'Ana']);
+    await click('Clear filters');
+    expect(names()).toEqual(['Cy', 'Ben', 'Ana']);
+    await click('Discard');
+    expect(names()).toEqual(['Ben', 'Ana']);
+    await sortBy(0);
+    await click('Discard');
+    expect(names()).toEqual(['Ben', 'Ana']);
+    expect(element.querySelectorAll('clr-dg-column')[1].getAttribute('aria-sort')).toBe('ascending');
+  });
+
+  it("a third click takes the sort off: the app's own order, and nothing saved", async () => {
+    await setUp();
+    const ariaSort = () => element.querySelectorAll('clr-dg-column')[1].getAttribute('aria-sort');
+    const seen = [ariaSort()];
+    for (let i = 0; i < 4; i++) {
+      await sortBy(1);
+      seen.push(ariaSort());
+      if (i === 2) {
+        expect(names()).toEqual(['Ben', 'Ana', 'Cy']);
+        expect(saved()?.sort).toBeUndefined();
+      }
+    }
+    expect(seen).toEqual(['none', 'ascending', 'descending', 'none', 'ascending']);
+    expect(names()).toEqual(['Cy', 'Ben', 'Ana']);
+  });
+
   it('sorts and filters each column only where allowed, and ignores a saved sort or filter it no longer has', async () => {
     await setUp(
       h => h.columns.set([{ field: 'name', sortable: false }, { field: 'startYear', filterable: false }, { field: 'id' }]),
@@ -576,6 +646,22 @@ describe('DataGrid on screen', () => {
       expect(stops).toEqual([element.querySelector('.datagrid-header .datagrid-select')]);
       // Nor the rows' scroll box: Chrome makes one with nothing tabbable inside a Tab stop of its own.
       expect(element.querySelector('.datagrid')?.getAttribute('tabindex')).toBe('-1');
+    });
+
+    it('stays a Tab stop when the row that held it is filtered out', async () => {
+      await setUp();
+      const stops = () => Array.from(element.querySelectorAll<HTMLElement>('[role="grid"] *')).filter(el => el.tabIndex >= 0);
+      const all = host.rows();
+      const cell = rowElements()[0].querySelector<HTMLElement>('.datagrid-select')!;
+      cell.querySelector('input')!.focus();
+      expect(stops()).toEqual([cell]);
+      host.rows.set(all.slice(1));
+      await settle();
+      const first = element.querySelector('.datagrid-header .datagrid-select');
+      expect(stops()).toEqual([first]);
+      host.rows.set([]);
+      await settle();
+      expect(stops()).toEqual([first]);
     });
 
     it('keeps the focus on the cell, not its control: screen readers stay in their interactive mode', async () => {
@@ -782,6 +868,12 @@ describe('DataGrid on screen', () => {
       expect(said()).toEqual(['Loading', 'Loaded', '1 selected', '2 selected', '1 selected', 'No rows selected']);
     });
 
+    it('leaves every step of a sort to aria-sort: screen readers say it, "not sorted" too', async () => {
+      await setUpAnnouncer();
+      for (let i = 0; i < 3; i++) await sortBy(0);
+      expect(said()).toEqual([]);
+    });
+
     it('says when there are unsaved changes, and when they are saved', async () => {
       await setUpAnnouncer(h => h.saveMode.set('manual'));
       await sortBy(0);
@@ -802,6 +894,190 @@ describe('DataGrid on screen', () => {
     expect(saved()?.sort).toEqual({ column: 'name', order: 1 });
     expect(button('Saved').disabled).toBe(true);
     expect(findButton('Discard')).toBeUndefined();
+  });
+
+  describe('save as', () => {
+    interface Views {
+      active: string | null;
+      views: { name: string; settings: SavedGridState }[];
+    }
+    const stored = () => JSON.parse(data.get('people-views') ?? 'null') as Views | null;
+    const sortOf = (name: string) => stored()?.views.find(v => v.name === name)?.settings.sort;
+    const current = () => element.querySelector('.dg-view-trigger .dg-view-name')!.textContent;
+    const panel = () => document.querySelector('.dg-view-menu');
+    const ariaSorts = () => Array.from(element.querySelectorAll('clr-dg-column')).map(c => c.getAttribute('aria-sort'));
+    const inPanel = (text: string) =>
+      Array.from(panel()!.querySelectorAll('button')).find(b => (b.getAttribute('aria-label') ?? clean(b)) === text)!;
+    async function typeName(name: string) {
+      panel()!.querySelector('input')!.value = name;
+      panel()!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      await settle();
+    }
+    async function saveAs(name: string) {
+      await click('Save as…');
+      await typeName(name);
+    }
+    async function pick(name: string) {
+      await click(element.querySelector<HTMLElement>('.dg-view-trigger')!);
+      await click(inPanel(name));
+    }
+    const turnOn = (h: Host) => h.saveAs.set(true);
+
+    it('is off by default: no picker, no Save as', async () => {
+      await setUp(h => h.saveMode.set('manual'));
+      expect(element.querySelector('.dg-view-trigger')).toBeNull();
+      expect(findButton('Save as…')).toBeUndefined();
+    });
+
+    it('Save asks for a name the first time, then saves into that view', async () => {
+      await setUp(turnOn);
+      expect(current()).toBe('Default');
+      await sortBy(0);
+      // Never on its own, also with saveMode auto.
+      expect(stored()).toBeNull();
+      await click('Save');
+      await typeName(' By name ');
+      expect(panel()).toBeNull();
+      expect(current()).toBe('By name');
+      expect(sortOf('By name')).toEqual({ column: 'name', order: 1 });
+      expect(button('Saved').disabled).toBe(true);
+      // Save is disabled now: the focus goes to the picker, not nowhere.
+      expect(document.activeElement).toBe(element.querySelector('.dg-view-trigger'));
+      await sortBy(0);
+      await click('Save');
+      expect(panel()).toBeNull();
+      expect(sortOf('By name')).toEqual({ column: 'name', order: -1 });
+      // The plain entry is left alone.
+      expect(saved()).toBeNull();
+    });
+
+    it('Save as leaves the view it started from as saved; picking a view puts it on the grid', async () => {
+      await setUp(turnOn);
+      await sortBy(0);
+      await saveAs('By name');
+      await sortBy(1);
+      await saveAs('By year');
+      expect(stored()?.views.map(v => v.name)).toEqual(['By name', 'By year']);
+      // Each way: Clarity reports a sort taken off one column and put on another apart.
+      for (const [name, sorts, rows] of [
+        ['By name', ['ascending', 'none', 'none'], ['Ana', 'Ben', 'Cy']],
+        ['By year', ['none', 'ascending', 'none'], ['Cy', 'Ben', 'Ana']],
+        ['Default', ['none', 'none', 'none'], ['Ben', 'Ana', 'Cy']],
+        ['By year', ['none', 'ascending', 'none'], ['Cy', 'Ben', 'Ana']],
+        ['By name', ['ascending', 'none', 'none'], ['Ana', 'Ben', 'Cy']],
+      ] as const) {
+        await pick(name);
+        expect([name, current(), ariaSorts(), names()]).toEqual([name, name, sorts, rows]);
+        expect(findButton('Discard')).toBeUndefined();
+      }
+      expect(stored()?.active).toBe('By name');
+    });
+
+    it('Discard goes back to the view as saved; Reset to defaults then Save keeps the view', async () => {
+      await setUp(turnOn);
+      await sortBy(0);
+      await saveAs('Mine');
+      await sortBy(1);
+      await click('Discard');
+      expect(names()).toEqual(['Ana', 'Ben', 'Cy']);
+      await click('Grid settings');
+      await click('Reset to defaults');
+      await click('Save');
+      expect(stored()?.views.map(v => v.name)).toEqual(['Mine']);
+      expect(sortOf('Mine')).toBeUndefined();
+      expect(current()).toBe('Mine');
+    });
+
+    it('asks about unsaved changes before another view replaces them', async () => {
+      await setUp(turnOn);
+      await sortBy(0);
+      await saveAs('A');
+      await sortBy(0);
+      await pick('Default');
+      await click(inPanel('Cancel'));
+      expect([current(), names()]).toEqual(['A', ['Cy', 'Ben', 'Ana']]);
+      await pick('Default');
+      await click(inPanel('Discard'));
+      expect([current(), names()]).toEqual(['Default', ['Ben', 'Ana', 'Cy']]);
+      expect(sortOf('A')).toEqual({ column: 'name', order: 1 });
+      // From Default, Save needs a name, then goes on to the picked view.
+      await sortBy(1);
+      await pick('A');
+      await click(inPanel('Save'));
+      await typeName('B');
+      expect([current(), names()]).toEqual(['A', ['Ana', 'Ben', 'Cy']]);
+      expect(sortOf('B')).toEqual({ column: 'startYear', order: 1 });
+      // From a view, Save goes into it.
+      await sortBy(0);
+      await pick('B');
+      await click(inPanel('Save'));
+      expect(current()).toBe('B');
+      expect(sortOf('A')).toEqual({ column: 'name', order: -1 });
+    });
+
+    it('refuses an empty or used name, and says why', async () => {
+      await setUp(turnOn);
+      await saveAs('Mine');
+      const error = () => panel()?.querySelector('.dg-view-error')?.textContent;
+      await saveAs('  ');
+      expect(error()).toBe('Enter a name.');
+      await typeName('default');
+      expect(error()).toContain('already exists');
+      await typeName('MINE');
+      expect(error()).toContain('already exists');
+      expect(panel()!.querySelector('input')!.getAttribute('aria-invalid')).toBe('true');
+      expect(stored()?.views).toHaveLength(1);
+    });
+
+    it('renames and deletes views; deleting the one in use goes to Default', async () => {
+      await setUp(turnOn);
+      await sortBy(0);
+      await saveAs('Mien');
+      await pick('Rename Mien');
+      expect(panel()!.querySelector('input')!.value).toBe('Mien');
+      await typeName('Mine');
+      expect([current(), stored()?.active]).toEqual(['Mine', 'Mine']);
+      await pick('Delete Mine');
+      await click(inPanel('Cancel'));
+      expect(current()).toBe('Mine');
+      await pick('Delete Mine');
+      await click(inPanel('Delete'));
+      expect([current(), stored()?.views, names()]).toEqual(['Default', [], ['Ben', 'Ana', 'Cy']]);
+    });
+
+    it('starts with the view in use, and shows settings saved before as My settings', async () => {
+      const settings: SavedGridState = { version: 1, order: ['name', 'startYear', 'id'], sort: { column: 'name', order: 1 } };
+      await setUp(turnOn, settings);
+      expect([current(), names()]).toEqual(['My settings', ['Ana', 'Ben', 'Cy']]);
+      await sortBy(0);
+      await click('Save');
+      expect(sortOf('My settings')).toEqual({ column: 'name', order: -1 });
+      // Off again: the plain settings, untouched.
+      host.saveAs.set(false);
+      await settle();
+      expect(names()).toEqual(['Ana', 'Ben', 'Cy']);
+      expect(saved()).toEqual(settings);
+      host.saveAs.set(true);
+      await settle();
+      expect([current(), names()]).toEqual(['My settings', ['Cy', 'Ben', 'Ana']]);
+    });
+
+    it("keeps each view's extraState and pins apart; Default goes back to the app's own", async () => {
+      await setUp(h => {
+        turnOn(h);
+        h.pinnable.set(true);
+        h.extra.set('start');
+      });
+      host.extra.set('mine');
+      host.pinned.set([3]);
+      await settle();
+      await saveAs('Mine');
+      await pick('Default');
+      expect([host.extra(), host.pinned()]).toEqual(['start', []]);
+      expect(findButton('Discard')).toBeUndefined();
+      await pick('Mine');
+      expect([host.extra(), host.pinned()]).toEqual(['mine', [3]]);
+    });
   });
 
   it('tints rows by their data, following changed rows and a hidden first column', async () => {

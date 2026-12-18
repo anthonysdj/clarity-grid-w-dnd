@@ -216,6 +216,18 @@ describe('GridSearch', () => {
       expect(document.activeElement).toBe(input);
     });
 
+    it('puts the focus back in the box after a click outside, also when opened from the floating button', async () => {
+      await setUp();
+      await click(input, { detail: 1 });
+      const floating = calendarButton() as HTMLButtonElement;
+      floating.focus();
+      await click(floating);
+      expect(calendar()).not.toBeNull();
+      await click(document.querySelector('.cdk-overlay-backdrop'));
+      expect(calendar()).toBeNull();
+      expect(document.activeElement).toBe(input);
+    });
+
     it('hides the floating button on typing, on Escape and on a click elsewhere', async () => {
       await setUp();
       for (const dismiss of [() => type('a'), () => press('Escape'), () => click(document.body)]) {
