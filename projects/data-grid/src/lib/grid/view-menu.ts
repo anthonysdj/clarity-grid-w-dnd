@@ -1,13 +1,10 @@
-import { A11yModule, LiveAnnouncer } from '@angular/cdk/a11y';
-import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import {
-  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   ElementRef,
   inject,
-  Injector,
   input,
   output,
   signal,
@@ -15,6 +12,7 @@ import {
 } from '@angular/core';
 import { ClrIcon } from '@clr/angular/icon';
 import { DEFAULT_VIEW, VIEW_NAME_MAX } from '../settings/saved-views';
+import { DialogPanel } from '../shared/dialog-panel';
 
 /**
  * What the panel shows: the list of views, the name to save or rename under, or a question. `next` is the view
@@ -37,15 +35,13 @@ let nextId = 0;
  */
 @Component({
   selector: 'dg-view-menu',
-  imports: [OverlayModule, A11yModule, ClrIcon],
+  imports: [ClrIcon, DialogPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <button
-      #trigger="cdkOverlayOrigin"
-      #triggerButton
+      #trigger
       type="button"
       class="btn btn-sm btn-outline dg-view-trigger"
-      cdkOverlayOrigin
       aria-haspopup="dialog"
       [attr.aria-expanded]="!!panel()"
       [attr.aria-label]="'View: ' + activeName()"
@@ -57,30 +53,17 @@ let nextId = 0;
       <cds-icon shape="angle" direction="down" size="12" aria-hidden="true"></cds-icon>
     </button>
 
-    <ng-template
-      cdkConnectedOverlay
-      [cdkConnectedOverlayOrigin]="trigger"
-      [cdkConnectedOverlayOpen]="!!panel()"
-      [cdkConnectedOverlayPositions]="positions"
-      [cdkConnectedOverlayPush]="true"
-      [cdkConnectedOverlayViewportMargin]="8"
-      [cdkConnectedOverlayHasBackdrop]="true"
-      cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
-      (backdropClick)="close()"
-      (overlayKeydown)="$event.key === 'Escape' && close()"
-      (detach)="close()"
+    <dg-panel
+      panelClass="dg-view-menu"
+      [open]="!!panel()"
+      [origin]="trigger"
+      [label]="title()"
+      [describedBy]="question() ? id + 'question' : null"
+      (openChange)="close()"
     >
-      <div
-        #box
-        class="dg-column-menu dg-view-menu"
-        role="dialog"
-        cdkTrapFocus
-        [attr.cds-theme]="theme()"
-        [attr.aria-labelledby]="id + 'title'"
-        [attr.aria-describedby]="question() ? id + 'question' : null"
-      >
+      <ng-template>
         <div class="dg-column-menu-header">
-          <span role="heading" aria-level="3" [id]="id + 'title'">{{ title() }}</span>
+          <span role="heading" aria-level="3">{{ title() }}</span>
           <button type="button" class="btn btn-sm btn-link btn-icon" aria-label="Close" (click)="close()">
             <cds-icon shape="window-close"></cds-icon>
           </button>
@@ -97,7 +80,7 @@ let nextId = 0;
                     type="button"
                     class="dg-view-pick"
                     [attr.aria-current]="view.active ? 'true' : null"
-                    [attr.data-dg-focus]="view.active ? '' : null"
+                    [attr.cdkFocusInitial]="view.active ? '' : null"
                     (click)="pick(view.value)"
                   >
                     <cds-icon shape="check" size="14" aria-hidden="true"></cds-icon>
@@ -129,7 +112,7 @@ let nextId = 0;
           }
           @case ('unsaved') {
             <div class="dg-view-buttons">
-              <button type="button" class="btn btn-sm btn-primary" data-dg-focus (click)="saveThenGo()">Save</button>
+              <button type="button" class="btn btn-sm btn-primary" cdkFocusInitial (click)="saveThenGo()">Save</button>
               <button type="button" class="btn btn-sm btn-outline" (click)="go()">Discard</button>
               <button type="button" class="btn btn-sm btn-link" (click)="close()">Cancel</button>
             </div>
@@ -137,7 +120,7 @@ let nextId = 0;
           @case ('delete') {
             <div class="dg-view-buttons">
               <button type="button" class="btn btn-sm btn-primary" (click)="confirmDelete()">Delete</button>
-              <button type="button" class="btn btn-sm btn-link" data-dg-focus (click)="close()">Cancel</button>
+              <button type="button" class="btn btn-sm btn-link" cdkFocusInitial (click)="close()">Cancel</button>
             </div>
           }
           @default {
@@ -147,7 +130,7 @@ let nextId = 0;
                 #nameInput
                 type="text"
                 autocomplete="off"
-                data-dg-focus
+                cdkFocusInitial
                 [id]="id + 'name'"
                 [attr.maxlength]="maxLength"
                 [value]="renaming() ?? ''"
@@ -165,8 +148,8 @@ let nextId = 0;
             </form>
           }
         }
-      </div>
-    </ng-template>
+      </ng-template>
+    </dg-panel>
   `,
 })
 export class ViewMenu {
@@ -178,8 +161,6 @@ export class ViewMenu {
   readonly unsaved = input(false);
   /** Why a name can't be used, or `null`; the second argument is the view being renamed. */
   readonly nameError = input.required<(name: string, renaming?: string) => string | null>();
-  /** The theme in effect at the grid: the panel renders in the overlay, outside it. */
-  readonly theme = input<string | null>(null);
 
   readonly picked = output<string | null>();
   /** Save into the view in use. */
@@ -221,19 +202,9 @@ export class ViewMenu {
       : `Save your changes to “${this.activeName()}” first?`;
   });
 
-  protected readonly positions: ConnectedPosition[] = [
-    { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 4 },
-    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },
-    { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -4 },
-  ];
-
-  private readonly injector = inject(Injector);
   private readonly announcer = inject(LiveAnnouncer);
   private readonly document = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement.ownerDocument;
-  private readonly triggerButton = viewChild.required<ElementRef<HTMLButtonElement>>('triggerButton');
-  private readonly box = viewChild<ElementRef<HTMLElement>>('box');
-  /** What had focus when the panel opened (the picker, or the toolbar's Save or Save as): focus returns there. */
-  private opener: HTMLElement | null = null;
+  private readonly dialog = viewChild.required(DialogPanel);
 
   /** Asks for a name to save under: Save as, and Save while Default is in use. */
   askName(): void {
@@ -241,29 +212,15 @@ export class ViewMenu {
   }
 
   protected open(panel: Panel): void {
-    if (!this.panel()) this.opener = this.document.activeElement as HTMLElement | null;
+    const nextStep = !!this.panel();
     this.error.set(null);
     this.panel.set(panel);
-    // Each step of the panel starts at its own control. A task later, so a screen reader hears the dialog first.
-    this.afterRender(() =>
-      setTimeout(() => {
-        const target = this.box()?.nativeElement.querySelector<HTMLElement>('[data-dg-focus]');
-        target?.focus();
-        if (target instanceof HTMLInputElement) target.select();
-      }),
-    );
+    // Opening puts the focus in the panel; each step after that starts at its own control too.
+    if (nextStep) this.dialog().focusContent();
   }
 
   protected close(): void {
-    if (!this.panel()) return;
     this.panel.set(null);
-    const opener = this.opener;
-    this.opener = null;
-    // Save is disabled once there's nothing left to save, and can't take the focus: the picker then.
-    this.afterRender(() => {
-      const usable = opener?.isConnected && opener !== this.document.body && !opener.matches(':disabled');
-      (usable ? opener : this.triggerButton().nativeElement).focus();
-    });
   }
 
   protected pick(view: string | null): void {
@@ -320,9 +277,5 @@ export class ViewMenu {
   private goTo(view: string | null): void {
     this.picked.emit(view);
     this.close();
-  }
-
-  private afterRender(run: () => void): void {
-    afterNextRender(run, { injector: this.injector });
   }
 }

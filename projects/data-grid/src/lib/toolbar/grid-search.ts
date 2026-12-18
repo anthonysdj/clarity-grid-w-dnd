@@ -1,4 +1,3 @@
-import { A11yModule } from '@angular/cdk/a11y';
 import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import {
   booleanAttribute,
@@ -7,7 +6,6 @@ import {
   computed,
   DestroyRef,
   effect,
-  ElementRef,
   inject,
   input,
   model,
@@ -18,7 +16,9 @@ import {
 import { calendarIcon, ClarityIcons, ClrIcon, searchIcon, windowCloseIcon } from '@clr/angular/icon';
 import { DataGrid } from '../grid/data-grid';
 import { ToolbarFilterRegistration } from './toolbar-filters';
+import { DialogPanel } from '../shared/dialog-panel';
 import { matchesTerm, normalize } from '../shared/row-text';
+import { nearestTheme } from '../shared/theme';
 import { DatePicker } from './date-picker';
 import { GridColumn } from '../grid/data-grid.types';
 import { DataGridToolbar } from './toolbar';
@@ -52,7 +52,7 @@ type AnyRow = Record<string, unknown>;
 @Component({
   selector: 'dg-search',
   hostDirectives: [DataGridToolbar],
-  imports: [A11yModule, ClrIcon, DatePicker, OverlayModule],
+  imports: [ClrIcon, DatePicker, DialogPanel, OverlayModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <label #box class="dg-search" [for]="fieldId" [title]="hintText()">
@@ -99,46 +99,33 @@ type AnyRow = Record<string, unknown>;
           cdkConnectedOverlay
           [cdkConnectedOverlayOrigin]="box"
           [cdkConnectedOverlayOpen]="iconOpen()"
-          [cdkConnectedOverlayPositions]="pickerPositions()"
+          [cdkConnectedOverlayPositions]="iconPositions()"
           (overlayOutsideClick)="onOutsideClick($event, box)"
           (detach)="iconOpen.set(false)"
         >
           <button
             type="button"
             class="dg-date-fab"
-            [attr.cds-theme]="pickerTheme()"
+            [attr.cds-theme]="iconTheme()"
             aria-haspopup="dialog"
             aria-label="Search by date"
             title="Search by date"
-            (click)="openCalendar()"
+            (click)="openCalendar(field)"
           >
             <cds-icon shape="calendar" size="16" aria-hidden="true"></cds-icon>
           </button>
         </ng-template>
-        <ng-template
-          cdkConnectedOverlay
-          [cdkConnectedOverlayOrigin]="box"
-          [cdkConnectedOverlayOpen]="pickerOpen()"
-          [cdkConnectedOverlayPositions]="pickerPositions()"
-          [cdkConnectedOverlayPush]="true"
-          [cdkConnectedOverlayViewportMargin]="8"
-          [cdkConnectedOverlayHasBackdrop]="true"
-          cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
-          (backdropClick)="pickerOpen.set(false)"
-          (overlayKeydown)="$event.key === 'Escape' && closePicker(field)"
-          (detach)="pickerOpen.set(false)"
+        <dg-panel
+          panelClass="dg-date-menu"
+          label="Search by date"
+          [(open)]="pickerOpen"
+          [origin]="box"
+          [offsetX]="pickerOffset()"
         >
-          <div
-            class="dg-column-menu dg-date-menu"
-            [attr.cds-theme]="pickerTheme()"
-            role="dialog"
-            aria-label="Search by date"
-            cdkTrapFocus
-            [cdkTrapFocusAutoCapture]="true"
-          >
-            <dg-date-picker (picked)="addKeyword($event); closePicker(field)" />
-          </div>
-        </ng-template>
+          <ng-template>
+            <dg-date-picker (picked)="addKeyword($event); pickerOpen.set(false)" />
+          </ng-template>
+        </dg-panel>
       }
       @if (keywords().length || text()) {
         <button
@@ -193,16 +180,15 @@ export class GridSearch implements OnInit {
   /** Offer the calendar (a floating button after a click in the box, or Alt+Down), to search for a date or month. */
   readonly datePicker = input(true, { transform: booleanAttribute });
 
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly pickerOpen = signal(false);
-  /** The theme in effect at the grid: the calendar renders in the overlay, outside it. */
-  protected readonly pickerTheme = signal<string | null>(null);
   /** The floating calendar button, shown under the box after a click in it. */
   protected readonly iconOpen = signal(false);
-  /** How far from the box's left edge it opens: where the pointer was. */
-  private readonly pickerOffset = signal(0);
-  /** Below the box at that point (button, then calendar); above it near the window's bottom; right-aligned near its right edge. */
-  protected readonly pickerPositions = computed<ConnectedPosition[]>(() => {
+  /** The theme in effect at the grid: the button renders in the overlay, outside it. */
+  protected readonly iconTheme = signal<string | null>(null);
+  /** How far from the box's left edge it opens, and the calendar in its place: where the pointer was. */
+  protected readonly pickerOffset = signal(0);
+  /** Below the box at that point; above it near the window's bottom; right-aligned near its right edge. */
+  protected readonly iconPositions = computed<ConnectedPosition[]>(() => {
     const offsetX = this.pickerOffset();
     return [
       { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetX, offsetY: 4 },
@@ -300,7 +286,7 @@ export class GridSearch implements OnInit {
       // Alt+Down: the usual key for a field's picker. Opens the calendar under the box's start.
       event.preventDefault();
       this.pickerOffset.set(0);
-      this.openCalendar();
+      this.openCalendar(event.target as HTMLInputElement);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (value && !this.keywords().some(k => normalize(k) === normalize(value))) {
@@ -339,33 +325,26 @@ export class GridSearch implements OnInit {
   protected openUnderBox(event: MouseEvent, box: HTMLElement, field: HTMLInputElement): void {
     // Only for a real click (detail counts the clicks; 0 is Enter or Space), and with the calendar on.
     if (!this.datePicker() || event.detail === 0 || this.pickerOpen()) return;
-    this.pickerTheme.set(this.theme());
+    this.iconTheme.set(nearestTheme(box));
     // Centred under the pointer (the button is 32px wide).
     this.pickerOffset.set(Math.max(0, event.clientX - box.getBoundingClientRect().left - 16));
     this.iconOpen.set(true);
     field.focus();
   }
 
-  /** The floating button (or Alt+Down): the calendar opens where the button was, with the focus in it. */
-  protected openCalendar(): void {
-    this.pickerTheme.set(this.theme());
+  /**
+   * The floating button (or Alt+Down): the calendar opens where the button was, with the focus in it. The box gets
+   * the focus first, so it goes back there afterwards: the button is gone by then.
+   */
+  protected openCalendar(field: HTMLInputElement): void {
+    field.focus();
     this.iconOpen.set(false);
     this.pickerOpen.set(true);
-  }
-
-  private theme(): string | null {
-    return this.host.nativeElement.closest('[cds-theme]')?.getAttribute('cds-theme') ?? null;
   }
 
   /** A click outside the floating button hides it, except in the search box (that moves it). */
   protected onOutsideClick(event: MouseEvent, box: HTMLElement): void {
     if (!box.contains(event.target as Node)) this.iconOpen.set(false);
-  }
-
-  /** Closes the calendar and puts the focus back in the search box. */
-  protected closePicker(field: HTMLInputElement): void {
-    this.pickerOpen.set(false);
-    field.focus();
   }
 
   protected removeKeyword(index: number): void {

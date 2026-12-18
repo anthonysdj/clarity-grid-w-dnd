@@ -1,12 +1,9 @@
-import { A11yModule } from '@angular/cdk/a11y';
-import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
   effect,
-  ElementRef,
   inject,
   input,
   model,
@@ -17,6 +14,7 @@ import {
 import { angleIcon, ClarityIcons, ClrIcon, userIcon, windowCloseIcon } from '@clr/angular/icon';
 import { DataGrid } from '../grid/data-grid';
 import { ToolbarFilterRegistration } from './toolbar-filters';
+import { DialogPanel } from '../shared/dialog-panel';
 import { valuesAt } from '../shared/paths';
 import { DataGridToolbar } from './toolbar';
 
@@ -86,14 +84,13 @@ const norm = (text: string | undefined) => text?.trim().toLowerCase() ?? '';
 @Component({
   selector: 'dg-member-filter',
   hostDirectives: [DataGridToolbar],
-  imports: [A11yModule, ClrIcon, OverlayModule],
+  imports: [ClrIcon, DialogPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <button
+      #trigger
       type="button"
       class="dg-member-trigger"
-      cdkOverlayOrigin
-      #origin="cdkOverlayOrigin"
       aria-haspopup="dialog"
       [attr.aria-expanded]="open()"
       [attr.aria-pressed]="picked().length > 0"
@@ -118,27 +115,8 @@ const norm = (text: string | undefined) => text?.trim().toLowerCase() ?? '';
       </button>
     }
 
-    <ng-template
-      cdkConnectedOverlay
-      [cdkConnectedOverlayOrigin]="origin"
-      [cdkConnectedOverlayOpen]="open()"
-      [cdkConnectedOverlayPositions]="positions"
-      [cdkConnectedOverlayPush]="true"
-      [cdkConnectedOverlayViewportMargin]="8"
-      [cdkConnectedOverlayHasBackdrop]="true"
-      cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
-      (backdropClick)="open.set(false)"
-      (overlayKeydown)="$event.key === 'Escape' && open.set(false)"
-      (detach)="open.set(false)"
-    >
-      <div
-        class="dg-column-menu dg-member-menu"
-        [attr.cds-theme]="theme()"
-        role="dialog"
-        [attr.aria-label]="label()"
-        cdkTrapFocus
-        [cdkTrapFocusAutoCapture]="true"
-      >
+    <dg-panel panelClass="dg-member-menu" [(open)]="open" [origin]="trigger" [label]="label()">
+      <ng-template>
         <!-- The picks, in a panel of their own: the list below keeps its order and just checks them. -->
         @if (pickedMembers().length) {
           <div class="dg-member-selected" role="group" [attr.aria-label]="'Selected (' + pickedMembers().length + ')'">
@@ -194,13 +172,12 @@ const norm = (text: string | undefined) => text?.trim().toLowerCase() ?? '';
             <li class="dg-member-empty">{{ emptyText() }}</li>
           }
         </ul>
-      </div>
-    </ng-template>
+      </ng-template>
+    </dg-panel>
   `,
 })
 export class MemberFilter implements OnInit {
   private readonly grid = inject(DataGrid) as DataGrid<unknown>;
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** Set in ngOnInit, once the saved picks are taken: until then, don't overwrite the grid's saved ones. */
   private readonly registration = signal<ToolbarFilterRegistration | null>(null);
   private readonly destroyRef = inject(DestroyRef);
@@ -231,16 +208,6 @@ export class MemberFilter implements OnInit {
 
   protected readonly open = signal(false);
   protected readonly query = signal('');
-  /**
-   * Below the button, left edges lined up; near the window's right edge, right edges lined up instead; above it
-   * when there's no room below. If none fits, the overlay is pushed back inside the window (see the template).
-   */
-  protected readonly positions: ConnectedPosition[] = [
-    { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 4 },
-    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },
-    { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -4 },
-    { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -4 },
-  ];
 
   /** Each row's people (member ids), found once per list of rows. */
   private readonly rowMembers = computed(() => {
@@ -336,9 +303,6 @@ export class MemberFilter implements OnInit {
     return picked.length === 1 ? first : `${first} +${picked.length - 1}`;
   });
 
-  /** The theme in effect at the grid: the list renders in the overlay, outside it. */
-  protected readonly theme = signal<string | null>(null);
-
   constructor() {
     // Tell the grid which rows to show and what to save.
     effect(() => {
@@ -365,10 +329,7 @@ export class MemberFilter implements OnInit {
   }
 
   protected toggleOpen(): void {
-    if (!this.open()) {
-      this.theme.set(this.host.nativeElement.closest('[cds-theme]')?.getAttribute('cds-theme') ?? null);
-      this.query.set('');
-    }
+    if (!this.open()) this.query.set('');
     this.open.set(!this.open());
   }
 

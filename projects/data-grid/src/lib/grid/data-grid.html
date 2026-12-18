@@ -122,7 +122,6 @@
           [active]="views.active()"
           [unsaved]="unsavedChanges()"
           [nameError]="viewNameError"
-          [theme]="effectiveTheme()"
           (picked)="pickView($event)"
           (saved)="save()"
           (savedAs)="saveViewAs($event)"
@@ -186,10 +185,9 @@
       }
       @if (columnMenu()) {
         <button
+          #trigger
           type="button"
           class="btn btn-sm btn-link btn-icon dg-settings-trigger"
-          cdkOverlayOrigin
-          #trigger="cdkOverlayOrigin"
           aria-label="Grid settings"
           title="Grid settings"
           aria-haspopup="dialog"
@@ -199,27 +197,8 @@
           <cds-icon shape="cog"></cds-icon>
         </button>
 
-        <ng-template
-          cdkConnectedOverlay
-          [cdkConnectedOverlayOrigin]="trigger"
-          [cdkConnectedOverlayOpen]="columnMenuOpen()"
-          [cdkConnectedOverlayPositions]="columnMenuPositions"
-          [cdkConnectedOverlayPush]="true"
-          [cdkConnectedOverlayViewportMargin]="8"
-          [cdkConnectedOverlayHasBackdrop]="true"
-          cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
-          (backdropClick)="columnMenuOpen.set(false)"
-          (overlayKeydown)="$event.key === 'Escape' && columnMenuOpen.set(false)"
-          (detach)="columnMenuOpen.set(false)"
-        >
-          <div
-            class="dg-column-menu"
-            [attr.cds-theme]="effectiveTheme()"
-            role="dialog"
-            aria-label="Grid settings"
-            cdkTrapFocus
-            [cdkTrapFocusAutoCapture]="true"
-          >
+        <dg-panel align="end" label="Grid settings" [(open)]="columnMenuOpen" [origin]="trigger">
+          <ng-template>
             <div class="dg-column-menu-header">
               <span role="heading" aria-level="3">Grid settings</span>
               <button
@@ -311,8 +290,8 @@
                 Reset to defaults
               </button>
             </div>
-          </div>
-        </ng-template>
+          </ng-template>
+        </dg-panel>
       }
     </div>
   </div>

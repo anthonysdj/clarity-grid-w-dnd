@@ -1,6 +1,5 @@
-import { A11yModule, LiveAnnouncer } from '@angular/cdk/a11y';
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, DragDropRegistry } from '@angular/cdk/drag-drop';
-import { CdkConnectedOverlay, ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import {
   afterEveryRender,
   afterNextRender,
@@ -86,8 +85,10 @@ import { DATA_GRID_STORAGE, DataGridStore, SavedGridState } from '../settings/gr
 import { applySettings, NO_EXTRAS, SavedSettings, sameSettings, settingsOf } from '../settings/saved-settings';
 import { SavedViews } from '../settings/saved-views';
 import { fieldText, RowTextCache, textMatches } from '../shared/row-text';
+import { DialogPanel } from '../shared/dialog-panel';
 import { valueAt } from '../shared/paths';
 import { keepOrder, sortRows } from '../shared/sort-rows';
+import { nearestTheme } from '../shared/theme';
 import { DataGridToolbar } from '../toolbar/toolbar';
 import { ToolbarFilters } from '../toolbar/toolbar-filters';
 import {
@@ -172,14 +173,13 @@ let nextId = 0;
   selector: 'dg-data-grid',
   imports: [
     AppfxDatagridModule,
-    OverlayModule,
-    A11yModule,
     CdkDrag,
     CdkDragHandle,
     CdkDropList,
     ClrCheckboxModule,
     ClrDropdownModule,
     ClrIcon,
+    DialogPanel,
     RowMenu,
     ViewMenu,
   ],
@@ -843,13 +843,8 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   /** Starts the ids of the cog menu's checkboxes: unique per grid. */
   protected readonly menuId = `dg-column-${nextId++}-`;
 
-  protected readonly columnMenuPositions: ConnectedPosition[] = [
-    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },
-    { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -4 },
-  ];
-
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly columnMenuOverlay = viewChild(CdkConnectedOverlay);
+  private readonly columnMenuPanel = viewChild(DialogPanel);
   private readonly datagrid = viewChild(DatagridComponent);
   private readonly toolbarStart = viewChild<ElementRef<HTMLElement>>('toolbarStart');
   private readonly toolbarSearch = viewChild<ElementRef<HTMLElement>>('toolbarSearch');
@@ -920,7 +915,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       afterNextRender(
         () => {
           this.datagrid()?.resize();
-          this.columnMenuOverlay()?.overlayRef?.updatePosition();
+          this.columnMenuPanel()?.reposition();
         },
         { injector: this.injector },
       );
@@ -986,11 +981,11 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   }
 
   /**
-   * The theme in effect here: the override, or the nearest `cds-theme` above. The cog menu renders in the
-   * CDK overlay, outside this element, so it carries this itself.
+   * The theme in effect here: the override, or the nearest `cds-theme` above. The menus render in
+   * the CDK overlay, outside this element, so they carry this themselves.
    */
   protected effectiveTheme(): string | null {
-    return this.host.nativeElement.closest('[cds-theme]')?.getAttribute('cds-theme') ?? null;
+    return nearestTheme(this.host.nativeElement);
   }
 
   // ---- Saving and resetting ------------------------------------------------------------------

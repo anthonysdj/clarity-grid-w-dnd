@@ -22,6 +22,7 @@ import {
   GridTagColor,
 } from './data-grid.types';
 import { hideReplacedLabel } from './clarity-dom';
+import { nearestTheme } from '../shared/theme';
 
 /*
  * Internal cell renderers. appfx-datagrid creates them with `createComponent` and assigns `item` and
@@ -234,7 +235,7 @@ export class RowActionsCell<T> extends CellBase<T> {
 
   /** The menu renders in the CDK overlay, outside the grid: give it the theme in effect at this row. */
   protected get menuTheme(): string | null {
-    return this.host.nativeElement.closest('[cds-theme]')?.getAttribute('cds-theme') ?? null;
+    return nearestTheme(this.host.nativeElement);
   }
 
   protected get ariaLabel(): string {
