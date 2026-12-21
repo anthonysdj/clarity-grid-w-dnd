@@ -1195,6 +1195,15 @@ $dg-colors: 'blue', 'cyan', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 
   }
 
   /*
+   * The header alone decides how wide the table is. The cells have the header's widths as fixed ones (alignCells),
+   * so when the room got narrower (the rows' scrollbar appearing, a smaller window) they held the table, and with it
+   * the header, at the old width: the last column ended up under the Actions column.
+   */
+  &:not(.dg-virtual) .datagrid-table .datagrid-rows {
+    contain: inline-size;
+  }
+
+  /*
    * While Back to top shows, room under the last row so it can scroll clear of the button, and a focused
    * cell is scrolled into view above it, not under it (WCAG 2.4.11). Paged rows only: in virtual mode the CDK
    * sizes the scroll area itself.

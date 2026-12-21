@@ -414,7 +414,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   each header cell's rendered width onto the body cells as inline `flex: 0 0 Wpx` on every DOM/style mutation
   (the MutationObserver watches `style` too; writes are guarded by `data-dg-flex` to avoid loops). A
   ResizeObserver on the host and header cells catches browser resizes: headers flex-grow without any mutation. Cells also
-  have `min-width: 0` + `overflow: hidden`.
+  have `min-width: 0` + `overflow: hidden`. Those fixed widths must not size the table (`.datagrid-rows` has
+  `contain: inline-size`, paged mode): they kept it 15px too wide once the rows' scrollbar appeared, since the rows
+  came after the header (2026-12-21, browser test).
 - **Reset:** reuses the definitions (fresh objects put Clarity out of step; rebuilding the whole grid took ~2s), restores
   `hidden`, `defaultSortOrder` (appfx's live sort) and `width` (appfx's dragged width), then calls appfx's private
   `rebuildColumnViews` (guarded, falls back to `resize()`): only that clears Clarity's remembered dragged widths.

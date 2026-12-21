@@ -794,6 +794,21 @@ async function columnEdges(page: Page): Promise<{ headers: number[]; cells: numb
   return { headers, cells };
 }
 
+test('the columns fit beside the rows\' scrollbar, and still do in a slightly narrower window', async ({ page }) => {
+  // The header's right edges: the last column's should meet the sticky Actions column, not run under it.
+  const overlap = () =>
+    page
+      .locator('.datagrid-header .datagrid-row-scrollable > clr-dg-column')
+      .evaluateAll(list => list.at(-2)!.getBoundingClientRect().right - list.at(-1)!.getBoundingClientRect().left);
+  await settled(page);
+  expect(Math.abs(await overlap())).toBeLessThan(2);
+  await page.setViewportSize({ width: 1580, height: 900 });
+  await expect(async () => expect(Math.abs(await overlap())).toBeLessThan(2)).toPass();
+  await settled(page);
+  const { headers, cells } = await columnEdges(page);
+  cells.forEach((left, i) => expect(Math.abs(left - headers[i]), `column ${i}`).toBeLessThan(2));
+});
+
 test.describe('feature switches', () => {
   test('without column resizing there are no handles to drag or tab to, and they come back', async ({ page }) => {
     const handles = page.locator('.datagrid-header clr-dg-column .datagrid-column-handle');
