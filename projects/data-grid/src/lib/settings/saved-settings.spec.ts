@@ -1,23 +1,9 @@
 import { ColumnDefinition } from '@clr/addons/datagrid';
-import { DataGridStore, SavedGridState } from './grid-storage';
+import { memoryStore } from '../../../test-helpers';
+import { SavedGridState } from './grid-storage';
 import { applySettings, NO_EXTRAS, SavedSettings, settingsOf } from './saved-settings';
 
 const KEY = 'app:grid';
-
-function memoryStore(initial: Record<string, string> = {}) {
-  const data = new Map(Object.entries(initial));
-  const store: DataGridStore & { data: Map<string, string> } = {
-    data,
-    getItem: key => data.get(key) ?? null,
-    setItem: vi.fn((key: string, value: string) => {
-      data.set(key, value);
-    }),
-    removeItem: vi.fn((key: string) => {
-      data.delete(key);
-    }),
-  };
-  return store;
-}
 
 function definitions(): ColumnDefinition<unknown>[] {
   return [
@@ -29,7 +15,7 @@ function definitions(): ColumnDefinition<unknown>[] {
 
 describe('SavedSettings', () => {
   it('merges the older separate font-size entry, and drops it on the next write', () => {
-    const store = memoryStore({ [`${KEY}-font-size`]: '15' });
+    const store = memoryStore({ [`${KEY}-font-size`]: 15 });
     const settings = new SavedSettings(() => KEY, () => store);
     expect(settings.read()?.fontSize).toBe(15);
     settings.write({ version: 1, fontSize: 15 });

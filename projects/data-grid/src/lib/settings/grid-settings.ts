@@ -12,6 +12,8 @@ export interface GridSettingsOptions {
   saveAs: () => boolean;
   /** Parts the grid doesn't use now (a feature turned off): neither restored, saved nor counted as a change. */
   unused: () => readonly (keyof SavedGridState)[];
+  /** Whether a pinned row is known not to exist any more: its pin isn't saved, nor counted as a change. */
+  isGone: (pin: string | number) => boolean;
 }
 
 /** The grid, as its settings see it. */
@@ -25,6 +27,8 @@ export interface SettingsScreen {
   asShown(state: SavedGridState): SavedGridState;
   /** Puts settings on screen. `extra` and `pinned` are always the ones to show, the app's starting values included. */
   show(state: SavedGridState): void;
+  /** Settings were just stored without the pins of rows that are gone: takes those off the screen too. */
+  dropGonePins(): void;
 }
 
 /** The app's own values: what the grid starts with where nothing is saved. */
@@ -142,6 +146,7 @@ export class GridSettings {
   saveViewAs(name: string): void {
     if (!this.inStep() || this.viewNameError(name)) return;
     this.views.saveAs(name, this.toStore(this.current()));
+    this.screen.dropGonePins();
     this.unsavedChanges.set(false);
   }
 
@@ -173,7 +178,7 @@ export class GridSettings {
   }
 
   private current(): SavedGridState {
-    return this.used(this.screen.current());
+    return this.withoutGonePins(this.used(this.screen.current()));
   }
 
   private read(): SavedGridState | null {
@@ -187,7 +192,7 @@ export class GridSettings {
   private isStored(current: SavedGridState): boolean {
     const stored = this.read();
     if (!stored) return this.isDefault(current);
-    const asStored = this.used(this.completed(stored));
+    const asStored = this.withoutGonePins(this.used(this.completed(stored)));
     return sameSettings(current, asStored) || sameSettings(current, this.shown(stored));
   }
 
@@ -198,12 +203,13 @@ export class GridSettings {
   /** How `state` looks on this grid. */
   private shown(state: SavedGridState): SavedGridState {
     const { extra, pinned } = this.completed(state);
-    return this.used({ ...this.screen.asShown(this.used(state)), extra, pinned });
+    return this.withoutGonePins(this.used({ ...this.screen.asShown(this.used(state)), extra, pinned }));
   }
 
   private write(current: SavedGridState): void {
     if (this.viewsOn()) this.views.save(this.toStore(current));
     else this.plain.write(this.isDefault(current) ? null : this.toStore(current));
+    this.screen.dropGonePins();
   }
 
   /** `state`, with the app's starting values where it has none of its own. */
@@ -224,6 +230,16 @@ export class GridSettings {
     if (state.extra === undefined && this.appStart.extra !== undefined) state.extra = null;
     if (!state.pinned && this.appStart.pinned.length) state.pinned = [];
     return this.used(state);
+  }
+
+  /**
+   * `state` without the pins of rows that are gone. Both sides of every comparison go through this: a deleted
+   * row alone is no change, and its pin leaves the store with the next real one.
+   */
+  private withoutGonePins(state: SavedGridState): SavedGridState {
+    if (!state.pinned?.some(pin => this.options.isGone(pin))) return state;
+    const pinned = state.pinned.filter(pin => !this.options.isGone(pin));
+    return { ...state, pinned: pinned.length ? pinned : undefined };
   }
 
   /** `state` without the parts the grid doesn't use now. */

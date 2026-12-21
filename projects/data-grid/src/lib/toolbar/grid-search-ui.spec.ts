@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { pressKey } from '../../../test-helpers';
 import { DataGrid } from '../grid/data-grid';
 import { GridColumn } from '../grid/data-grid.types';
 import { RowTextCache } from '../shared/row-text';
@@ -66,7 +67,7 @@ describe('GridSearch', () => {
   }
 
   async function press(key: string, options: KeyboardEventInit = {}, target: Element = input) {
-    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }));
+    pressKey(target, key, options);
     await update();
   }
 

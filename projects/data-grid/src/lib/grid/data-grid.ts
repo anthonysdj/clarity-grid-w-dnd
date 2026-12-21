@@ -64,6 +64,8 @@ import {
 } from './cells';
 import { RowMenu } from './row-menu';
 import { ViewMenu } from './view-menu';
+import { LoadBar } from './load-bar';
+import { PagedItems } from '../data/paged-items';
 import {
   ALL_ROWS,
   clarityPager,
@@ -171,6 +173,7 @@ let nextId = 0;
 @Component({
   selector: 'dg-data-grid',
   imports: [
+    LoadBar,
     AppfxDatagridModule,
     CdkDrag,
     CdkDragHandle,
@@ -205,7 +208,7 @@ let nextId = 0;
     '[style.--dg-virtual-lines]': 'virtualLines()',
     '[style.--dg-pin-icon]': 'canPin() ? pinIconUrl : null',
     '[style.--dg-pin-icon-solid]': 'canPin() ? pinIconSolidUrl : null',
-    '[class.dg-has-pins]': 'pinnedIds().size > 0',
+    '[class.dg-has-pins]': 'hasPinnedRows()',
     // Room under the last row for Back to top (data-grid.scss).
     '[class.dg-scroll-top-shown]': 'showScrollTop()',
   },
@@ -224,7 +227,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   readonly trackBy = input<keyof T & string>();
   /**
    * Loading: a progress bar under the header, rows dimmed and not clickable, and the Refresh button
-   * disabled with its icon spinning. With no rows yet, Clarity's spinner instead.
+   * disabled with its icon spinning. With no rows yet, `loadingLabel` where they'll be.
    */
   readonly loading = input(false);
   /**
@@ -234,6 +237,11 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   readonly refreshButton = input(false, { transform: booleanAttribute });
   /** The Refresh button was clicked. */
   readonly refresh = output<void>();
+  /**
+   * Rows fetched page by page (`pagedItems()`): shows how many are loaded, with Load more and Load all, under the
+   * footer. Only the buttons: bind its `items()`, `loading()` and `allLoaded()` too. Without it, no buttons.
+   */
+  readonly pages = input<PagedItems<T>>();
 
   // ---- Saved settings ------------------------------------------------------------------------
 
@@ -269,11 +277,13 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       saveMode: () => this.saveMode(),
       saveAs: () => this.saveAs(),
       unused: () => this.unusedSettings(),
+      isGone: pin => this.isGone(pin),
     },
     {
       current: () => this.currentSettings(),
       asShown: state => this.settingsAsShown(state),
       show: state => this.showSettings(state),
+      dropGonePins: () => this.dropGonePins(),
     },
   );
   /** Manual save mode (or `saveAs`): whether the settings differ from the stored ones. Enables the Save button. */
@@ -331,6 +341,12 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   readonly pinnable = input(false, { transform: booleanAttribute });
   /** The pinned rows' ids (`trackBy`), in the order they were pinned. Bind it two-way: `[(pinned)]`. */
   readonly pinned = model<(string | number)[]>([]);
+  /**
+   * Says that `items` holds every row there is, so a pinned row that isn't in it was deleted: its pin is left out
+   * the next time the settings are saved. Leave it off while more rows are still to come, or when `items` is only
+   * a part (one server page, a list filtered on the server). Nothing is cleaned up while `loading` or without items.
+   */
+  readonly allItemsLoaded = input(false, { transform: booleanAttribute });
   /**
    * The pin button's accessible name, pinned or not (with `rowLabel`: "Pin to top: Ana Santos"; screen readers
    * add "pressed" on pinned rows), and its tooltip on unpinned rows.
@@ -431,6 +447,8 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   readonly noMatchesLabel = input('No rows match these filters.');
   /** The message over the rows when there are none at all (not loading), e.g. `'No tasks yet.'`. */
   readonly noRowsLabel = input('Nothing to show yet.');
+  /** The message where the rows will be, while the first ones load. */
+  readonly loadingLabel = input('Loading…');
 
   // ---- Paging --------------------------------------------------------------------------------
 
@@ -659,6 +677,29 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   protected readonly pinIconSolidUrl = PIN_ICON_SOLID_URL;
   protected readonly pinnedIds = computed(() => new Set<unknown>(this.canPin() ? this.pinned() : []));
 
+  /** The ids of all the rows, shown or not. New on `rowsChanged()` too: rows may have been added in place. */
+  private readonly itemIds = computed(() => {
+    this.rowsVersion();
+    return new Set<unknown>(this.items().map(item => this.idOf(item)));
+  });
+  /** Whether any pinned row is in `items` (a filter may hide it): the header's pin is solid then. */
+  protected readonly hasPinnedRows = computed(() => {
+    const pins = this.pinnedIds();
+    return pins.size > 0 && [...pins].some(pin => this.itemIds().has(pin));
+  });
+
+  /** Whether a pin's row was deleted, as far as the app lets us know (see `allItemsLoaded`). */
+  private isGone(pin: string | number): boolean {
+    const known = this.canPin() && this.allItemsLoaded() && !this.loading() && this.items().length > 0;
+    return known && !this.itemIds().has(pin);
+  }
+
+  private dropGonePins(): void {
+    const pins = this.pinned();
+    const kept = pins.filter(pin => !this.isGone(pin));
+    if (kept.length < pins.length) this.pinned.set(kept);
+  }
+
   private idOf(item: T): string | number {
     return (item as Record<string, string | number>)[this.trackBy()!];
   }
@@ -806,11 +847,11 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   /** "Showing X of Y": with toolbar filters (always, also N of N), or while a header filter is in use. */
   protected readonly showTotal = computed(() => this.toolbarFilters.any() || this.activeColumnFilters().length > 0);
   /**
-   * Which message shows over the rows: `'no-rows'` (none at all, once loaded; while loading, Clarity's spinner),
+   * Which message shows over the rows: `'loading'` (none yet), `'no-rows'` (none at all, once loaded),
    * `'no-matches'` (the filters let none through, with Clear filters), or none.
    */
-  protected readonly emptyState = computed<'no-rows' | 'no-matches' | null>(() => {
-    if (!this.items().length) return this.loading() ? null : 'no-rows';
+  protected readonly emptyState = computed<'loading' | 'no-rows' | 'no-matches' | null>(() => {
+    if (!this.items().length) return this.loading() ? 'loading' : 'no-rows';
     return this.shownItems().length === 0 && this.filtersActive() ? 'no-matches' : null;
   });
 
@@ -1038,7 +1079,8 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     effect(() => {
       const empty = this.emptyState();
       const messages = { 'no-matches': this.noMatchesLabel, 'no-rows': this.noRowsLabel };
-      const text = empty ? messages[empty]() : null;
+      // Loading is announced below, with rows on screen too.
+      const text = empty && empty !== 'loading' ? messages[empty]() : null;
       if (lastEmpty !== undefined && text && text !== lastEmpty) void untracked(() => this.announcer.announce(text));
       lastEmpty = text;
     });

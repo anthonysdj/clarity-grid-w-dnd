@@ -1,3 +1,4 @@
+import { pressKey } from '../../../test-helpers';
 import { followGridPattern, GridPattern } from './grid-keyboard';
 
 /*
@@ -49,11 +50,7 @@ describe('followGridPattern', () => {
     Array.from(host.querySelectorAll<HTMLElement>('[role="grid"], [role="grid"] *'))
       .filter(element => element.tabIndex >= 0)
       .map(element => element.id);
-  const press = (key: string, init: KeyboardEventInit = {}) => {
-    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
-    document.activeElement!.dispatchEvent(event);
-    return event;
-  };
+  const press = (key: string, init: KeyboardEventInit = {}) => pressKey(document.activeElement!, key, init);
   const pointerDown = (id: string) => at(id).dispatchEvent(new Event('pointerdown', { bubbles: true }));
   const clicksOn = (id: string) => {
     const clicked = vi.fn();

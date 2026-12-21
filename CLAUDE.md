@@ -11,7 +11,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `toolbar/` (toolbar directive, toolbar-filters, search, date picker, pills, member filter), `shared/` (row-text.ts: searchable text of a row field, for the search and header filters; paths.ts:
   `valueAt`/`valuesAt` read dotted paths, stepping through arrays, for all three filters; `GridPath<T>` public type
   to check them, used by `GridPillFilter<T>.field`; member/search `fields` inputs stay `string[]`: the app types its
-  arrays with `GridPath<T>[]`). Specs sit next to their files.
+  arrays with `GridPath<T>[]`), `data/` (paged-items.ts, below). Specs sit next to their files.
 - Releases are done by the user only (bump version, tag `vX.Y.Z` on main → `.github/workflows/publish.yml`
   publishes with provenance via npm Trusted Publishing). Don't put publishing steps in the READMEs.
 - Supply chain (2026-12-12, user's request): `publish.yml` is two jobs: `build` (npm ci, `npm audit signatures`,
@@ -282,8 +282,25 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   touch. `PinCell` sets `data-dg-pinned` on its row; a doubled inset shadow (not a border: equal row heights)
   marks the first unpinned row. `sortedItems` puts pinned rows first, each part in the sort (page 1 only;
   filters still apply). Saved as `pinned` in the entry (`GridExtras.pinned`), left out (`unusedSettings`)
-  when off; Reset all keeps them (not in `canReset`), Discard restores them. Demo: Features "Pin rows to the
+  when off; Reset all keeps them (not in `canReset`), Discard restores them. Deleted rows (2026-12-21): a pin whose
+  row isn't in `items` stays, since the user's server sends 1,000 rows per request (missing may mean not loaded).
+  With `allItemsLoaded` (app's word, default off; ignored while `loading` or without items) the next save drops it
+  from the entry and `pinned`; `GridSettings` leaves such pins out of comparisons (`withoutGonePins`), so a deleted
+  row alone is never a change. Host `dg-has-pins` only while a pinned row is in `items`. Demo: Features "Pin rows to the
   top", off by default because the e2e tests read some cells by position.
+- `pagedItems()` (user's request, 2026-12-21; the user's server gives 1,000 rows per request): `data/paged-items.ts`,
+  a helper beside the grid, which still fetches nothing. Pages in order, one at a time, so no gaps: a page that isn't
+  full is the end (`allLoaded` → `[allItemsLoaded]`). `loadMore` / `loadAll` / `stop` / `refresh`, `background` (the
+  toggle). A refresh or cached rows (`cacheKey`, `PagedItemsCache`: memory only, a root service so SSR users don't share
+  it) are replaced only once as many pages are in again; stopped or failed, the old rows stay as `stale` and
+  `allLoaded` false. IndexedDB, ETag and `updatedSince` were discussed, not built. Demo Tasks: `GET /api/tasks` on the
+  mock server (4,400 tasks, `task-data.ts` imported as is by Node; the first 1,000 are what the e2e tests count
+  on), Features "Load more / Load all buttons" (default on) and
+  "Always load all tasks" and "Load all tasks in one request" (`pageSize` `Infinity`, no strip unless it failed; both
+  default off). The buttons are part of the grid (user's request): `[pages]` →
+  `grid/load-bar.ts` (`LoadBar`), a strip under the footer, so also in virtual mode; Load all / Stop is one button.
+  Centred, Load more as the main (outline) button; a loading bar along the strip's top, not the header's (that
+  one means the rows are being replaced).
 - Back to top (user's request, 2026-12-12): `scrollTopButton` (default on; demo Features checkbox) +
   `scrollTopLabel`. A pill centred over the bottom of the rows (`.dg-scroll-top` in `.dg-body`), placed above
   the footer and sideways scrollbar (measured when it appears), shown past 300px. `trackRowsScroll`
@@ -410,7 +427,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   each header cell's rendered width onto the body cells as inline `flex: 0 0 Wpx` on every DOM/style mutation
   (the MutationObserver watches `style` too; writes are guarded by `data-dg-flex` to avoid loops). A
   ResizeObserver on the host and header cells catches browser resizes: headers flex-grow without any mutation. Cells also
-  have `min-width: 0` + `overflow: hidden`.
+  have `min-width: 0` + `overflow: hidden`. Those fixed widths must not size the table (`.datagrid-rows` has
+  `contain: inline-size`, paged mode): they kept it 15px too wide once the rows' scrollbar appeared, since the rows
+  came after the header (2026-12-21, browser test).
 - **Reset:** reuses the definitions (fresh objects put Clarity out of step; rebuilding the whole grid took ~2s), restores
   `hidden`, `defaultSortOrder` (appfx's live sort) and `width` (appfx's dragged width), then calls appfx's private
   `rebuildColumnViews` (guarded, falls back to `resize()`): only that clears Clarity's remembered dragged widths.
@@ -425,8 +444,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `rowColor`, plain columns are rendered by ContentCell so there's always one (custom-renderer-only grids without
   row actions can't be tinted). data-grid.scss colours
   every `.datagrid-cell` (plus the sticky actions cell) via `--dg-row-<name>`; selected rows are left alone.
-- **Loading:** appfx's `[loading]` (Clarity's spinner over the rows) only gets `loading && !items.length`.
-  Otherwise the host gets `dg-loading`: a `::after` bar on the sticky `.datagrid-header`, dimmed
+- **Loading:** appfx's `[loading]` is not used (2026-12-21, user's screenshot: Clarity's spinner covers the whole
+  table and sat on the header). With no rows yet: "Loading…" in the rows area (`emptyState()` 'loading',
+  `loadingLabel`, 0.3s late so quick loads don't flash). Always while loading, the host gets `dg-loading`: a `::after` bar on the sticky `.datagrid-header`, dimmed
   non-clickable rows, spinning Refresh icon; reduced motion turns the animations off.
 - **Font size:** the slider changes `--dg-font-size` live; on release (`fontSize` changes) an effect calls appfx's
   public `resize()` (Clarity clears the widths it set, keeps dragged ones, re-measures). Don't re-create the grid
@@ -466,7 +486,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 `projects/data-grid/tsconfig.spec.json`). Specs: `data-grid.spec.ts` (saving with a memory store), `grid-storage.spec.ts`, `grid-search.spec.ts` (helpers exported, not public API),
 `filter-pills.spec.ts` (fake DataGrid provider holding a real `ToolbarFilters`), `saved-settings.spec.ts`,
 `toolbar-filters.spec.ts`, `column-list.spec.ts`. Important scenarios only (user's request). Polyfills for jsdom
-are in `projects/data-grid/test-setup.ts` (`setupFiles`). Coverage (2026-12-08, user's request: higher, but only
+are in `projects/data-grid/test-setup.ts` (`setupFiles`). Helpers used by several specs are in
+`projects/data-grid/test-helpers.ts` (memory store, buttons by name, key presses, waiting for the whole grid); a
+spec's own `click` or wait stays there: they differ on purpose. Coverage (2026-12-08, user's request: higher, but only
 meaningful tests; 67% → 96% of lines): `data-grid-ui.spec.ts` (cog menu, row/bulk actions, header sort and filter,
 messages, tints), `grid-search-ui.spec.ts`, `date-picker.spec.ts` drive the DOM by accessible name; sizes,
 scrolling and dragging stay in the browser tests. appfx's header filter box listens to `keyup`, not `input`.
