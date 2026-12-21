@@ -84,6 +84,7 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `rowColor` | | `item => GridRowColor \| null` tints a row from its data, e.g. `e => !e.isRead && 'blue'`. Colours: `blue` `cyan` `teal` `green` `yellow` `orange` `red` `pink` `purple` `gray` (override with `--dg-row-<name>`). Selected rows keep the selection colour. A tint is seen, not read: let it repeat something the row shows as text (a status, "New"), never carry meaning alone |
 | `pinnable` | `false` | A pin button at the start of each row (faint until the row is hovered; solid on pinned rows). Pinned rows stay at the top of the first page, in the current sort; filters still apply to them. Needs `trackBy`. Saved with `storageKey`; **Reset to defaults** keeps them |
 | `[(pinned)]` | `[]` | The pinned rows' ids (`trackBy` values), in the order they were pinned |
+| `allItemsLoaded` | `false` | Says `items` holds every row there is, so the pin of a row that isn't in it is removed at the next save (see **Pins of deleted rows**) |
 | `pinLabel` / `unpinLabel` | `'Pin to top'` / `'Unpin'` | The pin button's tooltip on unpinned / pinned rows. `pinLabel` is also its accessible name either way (with `rowLabel`: "Pin to top: Ana Santos"); screen readers add "pressed" on pinned rows |
 | `(rowAction)` | | `{ action, item }` when a menu entry is picked (`action` is its `id`, or its label). An alternative to `run` |
 | `selection` | `'none'` | `'single'` or `'multi'` |
@@ -327,6 +328,23 @@ anything to save (e.g. to warn before leaving). A reload goes back to the last s
 **Reset to defaults** in the cog menu (or `grid.reset()` from your own UI) puts all of it back to your defaults and
 removes the saved entry; only your `extraState` is kept (it's the app's). `grid.resetColumns()` resets just
 the columns.
+
+#### Pins of deleted rows
+
+Pins are kept by id, also while their row isn't in `items`: it may just not be loaded, and it's pinned again once it
+is. Set `allItemsLoaded` when `items` holds every row, and the next save leaves out the pins of rows that are gone.
+A missing row alone saves nothing and doesn't count as an unsaved change.
+
+When rows come in batches that you add together, a batch that isn't full is the last one:
+
+```ts
+const batch = await this.api.tasks({ offset: this.tasks().length, limit: 1000 });
+this.tasks.update(tasks => [...tasks, ...batch]);
+this.allLoaded.set(batch.length < 1000); // back to false when you start over (Refresh)
+```
+
+Leave it off when each batch *replaces* the one before, or when the server filters the list: rows outside `items` would
+count as deleted, and lose their pins.
 
 #### Named views
 

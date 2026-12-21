@@ -13,6 +13,7 @@ function setUp(
   const key = signal<string | undefined>('ana');
   const saveAs = signal(views);
   const unused = signal<(keyof SavedGridState)[]>([]);
+  const gone = new Set<string | number>();
   const columns = ['name', 'status'];
   let onScreen: SavedGridState;
   const asShown = (state: SavedGridState): SavedGridState => {
@@ -41,8 +42,14 @@ function setUp(
           saveMode: () => mode,
           saveAs,
           unused,
+          isGone: pin => gone.has(pin),
         },
-        { current: () => onScreen, asShown, show: state => (onScreen = asShown(state)) },
+        {
+          current: () => onScreen,
+          asShown,
+          show: state => (onScreen = asShown(state)),
+          dropGonePins: () => (onScreen = { ...onScreen, pinned: onScreen.pinned?.filter(pin => !gone.has(pin)) }),
+        },
       ),
   );
   onScreen = asShown(settings.start({ extra, pinned }));
@@ -52,6 +59,7 @@ function setUp(
     key,
     saveAs,
     unused,
+    gone,
     columns,
     writes,
     entry: (k: string) => JSON.parse(data.get(k) ?? 'null') as unknown,
@@ -113,6 +121,28 @@ describe('GridSettings', () => {
     expect(entry('app:ana')).toMatchObject({ extra: null, pinned: [] });
     expect(settings.stored()).toMatchObject({ extra: null, pinned: [] });
   });
+
+  for (const views of [false, true]) {
+    it(`leaves the pin of a deleted row out of the next save; on its own it's no change (${views ? 'views' : 'manual'})`, () => {
+      const { settings, change, entry, gone, screen, writes } = setUp({}, { mode: 'manual', views });
+      const saved = () => (views ? (entry('app:ana-views') as { views: { settings: unknown }[] }).views[0].settings : entry('app:ana'));
+      change({ pinned: [1, 2] });
+      if (views) settings.saveViewAs('Mine');
+      else settings.save();
+      writes.length = 0;
+      gone.add(1);
+      settings.changed();
+      expect(settings.unsavedChanges()).toBe(false);
+      expect(writes).toEqual([]);
+      expect(screen().pinned).toEqual([1, 2]);
+
+      change({ fontSize: 16 });
+      settings.save();
+      expect(saved()).toMatchObject({ fontSize: 16, pinned: [2] });
+      expect(screen().pinned).toEqual([2]);
+      expect(settings.unsavedChanges()).toBe(false);
+    });
+  }
 
   for (const mode of ['auto', 'manual'] as const) {
     for (const views of [false, true]) {

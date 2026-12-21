@@ -282,7 +282,11 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   touch. `PinCell` sets `data-dg-pinned` on its row; a doubled inset shadow (not a border: equal row heights)
   marks the first unpinned row. `sortedItems` puts pinned rows first, each part in the sort (page 1 only;
   filters still apply). Saved as `pinned` in the entry (`GridExtras.pinned`), left out (`unusedSettings`)
-  when off; Reset all keeps them (not in `canReset`), Discard restores them. Demo: Features "Pin rows to the
+  when off; Reset all keeps them (not in `canReset`), Discard restores them. Deleted rows (2026-12-21): a pin whose
+  row isn't in `items` stays, since the user's server sends 1,000 rows per request (missing may mean not loaded).
+  With `allItemsLoaded` (app's word, default off; ignored while `loading` or without items) the next save drops it
+  from the entry and `pinned`; `GridSettings` leaves such pins out of comparisons (`withoutGonePins`), so a deleted
+  row alone is never a change. Host `dg-has-pins` only while a pinned row is in `items`. Demo: Features "Pin rows to the
   top", off by default because the e2e tests read some cells by position.
 - Back to top (user's request, 2026-12-12): `scrollTopButton` (default on; demo Features checkbox) +
   `scrollTopLabel`. A pill centred over the bottom of the rows (`.dg-scroll-top` in `.dg-body`), placed above

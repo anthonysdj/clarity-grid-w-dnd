@@ -205,7 +205,7 @@ let nextId = 0;
     '[style.--dg-virtual-lines]': 'virtualLines()',
     '[style.--dg-pin-icon]': 'canPin() ? pinIconUrl : null',
     '[style.--dg-pin-icon-solid]': 'canPin() ? pinIconSolidUrl : null',
-    '[class.dg-has-pins]': 'pinnedIds().size > 0',
+    '[class.dg-has-pins]': 'hasPinnedRows()',
     // Room under the last row for Back to top (data-grid.scss).
     '[class.dg-scroll-top-shown]': 'showScrollTop()',
   },
@@ -269,11 +269,13 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
       saveMode: () => this.saveMode(),
       saveAs: () => this.saveAs(),
       unused: () => this.unusedSettings(),
+      isGone: pin => this.isGone(pin),
     },
     {
       current: () => this.currentSettings(),
       asShown: state => this.settingsAsShown(state),
       show: state => this.showSettings(state),
+      dropGonePins: () => this.dropGonePins(),
     },
   );
   /** Manual save mode (or `saveAs`): whether the settings differ from the stored ones. Enables the Save button. */
@@ -331,6 +333,12 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   readonly pinnable = input(false, { transform: booleanAttribute });
   /** The pinned rows' ids (`trackBy`), in the order they were pinned. Bind it two-way: `[(pinned)]`. */
   readonly pinned = model<(string | number)[]>([]);
+  /**
+   * Says that `items` holds every row there is, so a pinned row that isn't in it was deleted: its pin is left out
+   * the next time the settings are saved. Leave it off while more rows are still to come, or when `items` is only
+   * a part (one server page, a list filtered on the server). Nothing is cleaned up while `loading` or without items.
+   */
+  readonly allItemsLoaded = input(false, { transform: booleanAttribute });
   /**
    * The pin button's accessible name, pinned or not (with `rowLabel`: "Pin to top: Ana Santos"; screen readers
    * add "pressed" on pinned rows), and its tooltip on unpinned rows.
@@ -658,6 +666,29 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   protected readonly pinIconUrl = PIN_ICON_URL;
   protected readonly pinIconSolidUrl = PIN_ICON_SOLID_URL;
   protected readonly pinnedIds = computed(() => new Set<unknown>(this.canPin() ? this.pinned() : []));
+
+  /** The ids of all the rows, shown or not. New on `rowsChanged()` too: rows may have been added in place. */
+  private readonly itemIds = computed(() => {
+    this.rowsVersion();
+    return new Set<unknown>(this.items().map(item => this.idOf(item)));
+  });
+  /** Whether any pinned row is in `items` (a filter may hide it): the header's pin is solid then. */
+  protected readonly hasPinnedRows = computed(() => {
+    const pins = this.pinnedIds();
+    return pins.size > 0 && [...pins].some(pin => this.itemIds().has(pin));
+  });
+
+  /** Whether a pin's row was deleted, as far as the app lets us know (see `allItemsLoaded`). */
+  private isGone(pin: string | number): boolean {
+    const known = this.canPin() && this.allItemsLoaded() && !this.loading() && this.items().length > 0;
+    return known && !this.itemIds().has(pin);
+  }
+
+  private dropGonePins(): void {
+    const pins = this.pinned();
+    const kept = pins.filter(pin => !this.isGone(pin));
+    if (kept.length < pins.length) this.pinned.set(kept);
+  }
 
   private idOf(item: T): string | number {
     return (item as Record<string, string | number>)[this.trackBy()!];

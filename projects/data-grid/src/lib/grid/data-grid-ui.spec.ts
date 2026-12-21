@@ -40,6 +40,7 @@ interface Person {
       [pinnable]="pinnable()"
       [scrollTopButton]="scrollTopButton()"
       [(pinned)]="pinned"
+      [allItemsLoaded]="allItemsLoaded()"
       [rowColor]="rowColor()"
       (rowAction)="rowEvents.push($event)"
       selection="multi"
@@ -72,6 +73,7 @@ class Host {
   readonly pinnable = signal(false);
   readonly scrollTopButton = signal(true);
   readonly pinned = signal<(string | number)[]>([]);
+  readonly allItemsLoaded = signal(false);
   readonly rowEvents: GridRowActionEvent<Person>[] = [];
   readonly selected = signal<Person[]>([]);
   readonly bulkActions = signal<GridBulkAction<Person>[]>([]);
@@ -613,6 +615,50 @@ describe('DataGrid on screen', () => {
       await click('Reset to defaults');
       expect(pinnedNames()).toEqual(['Cy', 'Ben', 'Ana']);
       expect(saved()?.pinned).toEqual([3]);
+    });
+
+    it('keep the pin of a row that left the items: pinned again when it comes back; the header pin follows', async () => {
+      await setUp(h => h.pinnable.set(true), { version: 1, pinned: [3] });
+      const all = host.rows();
+      const solidPin = () => element.querySelector('.dg-has-pins') !== null;
+      expect(solidPin()).toBe(true);
+      host.rows.set(all.filter(row => row.id !== 3));
+      await settle();
+      expect(solidPin()).toBe(false);
+      // Saved for another reason: the row may just not be loaded, so its pin stays.
+      await sortBy(0);
+      expect(saved()).toMatchObject({ sort: { column: 'name' }, pinned: [3] });
+      host.rows.set(all);
+      await settle();
+      expect(pinnedRows()).toEqual(['Cy']);
+      expect(solidPin()).toBe(true);
+    });
+
+    it('with allItemsLoaded, lose the pin of a deleted row at the next save, not while loading or empty', async () => {
+      await setUp(
+        h => {
+          h.pinnable.set(true);
+          h.allItemsLoaded.set(true);
+        },
+        { version: 1, pinned: [3, 2] },
+      );
+      const left = host.rows().filter(row => row.id !== 3);
+      host.rows.set([]);
+      await settle();
+      await sortBy(0);
+      expect(saved()?.pinned).toEqual([3, 2]);
+      host.loading.set(true);
+      host.rows.set(left);
+      await settle();
+      await sortBy(0);
+      expect(saved()?.pinned).toEqual([3, 2]);
+      // Loaded, without the row: nothing is saved for that alone.
+      host.loading.set(false);
+      await settle();
+      expect(saved()?.pinned).toEqual([3, 2]);
+      await sortBy(1);
+      expect(saved()?.pinned).toEqual([2]);
+      expect(host.pinned()).toEqual([2]);
     });
 
     it('are off unless asked for, and then neither restored nor saved', async () => {
