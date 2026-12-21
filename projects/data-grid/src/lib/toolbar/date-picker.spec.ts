@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { getButton, pressKey, textOf } from '../../../test-helpers';
 import { DatePicker } from './date-picker';
 
 describe('DatePicker', () => {
@@ -22,14 +23,7 @@ describe('DatePicker', () => {
     vi.useRealTimers();
   });
 
-  /** The button with this accessible name or text. */
-  function button(name: string): HTMLButtonElement {
-    const found = Array.from(element.querySelectorAll('button')).find(
-      b => (b.getAttribute('aria-label') ?? b.textContent.trim()) === name,
-    );
-    if (!found) throw new Error(`No button "${name}"`);
-    return found;
-  }
+  const button = (name: string) => getButton(name, element);
 
   /** The picker moves the focus on the next frame. */
   async function settle() {
@@ -43,11 +37,11 @@ describe('DatePicker', () => {
   }
 
   async function press(key: string) {
-    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    pressKey(document.activeElement!, key);
     await settle();
   }
 
-  const title = () => element.querySelector('.dg-date-title')!.textContent.replace(/\s+/g, ' ').trim();
+  const title = () => textOf(element.querySelector('.dg-date-title')!);
   const focused = () => document.activeElement!.getAttribute('aria-label') ?? document.activeElement!.textContent.trim();
   const days = () => element.querySelectorAll('.dg-date-day').length;
 

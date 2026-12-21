@@ -1,3 +1,4 @@
+import { memoryStore } from '../../../test-helpers';
 import { SavedGridState } from './grid-storage';
 import { SavedSettings } from './saved-settings';
 import { SavedViews } from './saved-views';
@@ -5,21 +6,12 @@ import { SavedViews } from './saved-views';
 describe('SavedViews', () => {
   const settings = (fontSize: number): SavedGridState => ({ version: 1, fontSize });
   function setUp(stored: Record<string, unknown> = {}) {
-    const data = new Map(Object.entries(stored).map(([key, value]) => [key, JSON.stringify(value)]));
-    const store = {
-      getItem: (key: string) => data.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        data.set(key, value);
-      },
-      removeItem: (key: string) => {
-        data.delete(key);
-      },
-    };
+    const store = memoryStore(stored);
     const open = () => {
       const key = () => 'grid';
       return new SavedViews(key, () => store, new SavedSettings(key, () => store));
     };
-    return { data, open };
+    return { data: store.data, open };
   }
 
   it('keeps views made in another tab, and the view in use here', () => {

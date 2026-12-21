@@ -2,7 +2,8 @@ import { PagedItems, pagedItems } from '../data/paged-items';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { DataGridStore, provideDataGridStorage, SavedGridState } from '../settings/grid-storage';
+import { provideDataGridStorage, SavedGridState } from '../settings/grid-storage';
+import { findButton, getButton, memoryStore, pressKey, settleGrid, textOf } from '../../../test-helpers';
 import { DataGrid } from './data-grid';
 import {
   GridBulkAction,
@@ -95,16 +96,8 @@ describe('DataGrid on screen', () => {
   let data: Map<string, string>;
 
   async function setUp(set: (host: Host) => void = () => {}, settings?: SavedGridState) {
-    data = new Map(settings ? [['people', JSON.stringify(settings)]] : []);
-    const storage: DataGridStore = {
-      getItem: key => data.get(key) ?? null,
-      setItem: (key, value) => {
-        data.set(key, value);
-      },
-      removeItem: key => {
-        data.delete(key);
-      },
-    };
+    const storage = memoryStore(settings ? { people: settings } : {});
+    data = storage.data;
     TestBed.configureTestingModule({ providers: [provideDataGridStorage({ storage })] });
     fixture = TestBed.createComponent(Host);
     host = fixture.componentInstance;
@@ -114,41 +107,26 @@ describe('DataGrid on screen', () => {
     await settle();
   }
 
-  /** Clarity works in timeouts, some outside Angular. */
-  async function settle() {
-    fixture.detectChanges();
-    await fixture.whenStable();
-    await new Promise(resolve => setTimeout(resolve, 20));
-    fixture.detectChanges();
-  }
+  const settle = () => settleGrid(fixture);
 
-  const clean = (e: Element) => e.textContent.replace(/\s+/g, ' ').trim();
-  /** The button with this accessible name or text, in the grid or a menu. */
-  const findButton = (name: string) =>
-    Array.from(document.querySelectorAll('button')).find(b => (b.getAttribute('aria-label') ?? clean(b)) === name);
-  function button(name: string): HTMLButtonElement {
-    const found = findButton(name);
-    if (!found) throw new Error(`No button "${name}"`);
-    return found;
-  }
   async function click(target: string | HTMLElement) {
-    (typeof target === 'string' ? button(target) : target).click();
+    (typeof target === 'string' ? getButton(target) : target).click();
     await settle();
   }
 
   const saved = () => JSON.parse(data.get('people') ?? 'null') as SavedGridState | null;
-  const headers = () => Array.from(element.querySelectorAll('clr-dg-column .datagrid-column-title')).map(clean);
+  const headers = () => Array.from(element.querySelectorAll('clr-dg-column .datagrid-column-title')).map(textOf);
   const sortBy = (index: number) =>
     click(element.querySelectorAll<HTMLElement>('clr-dg-column button.datagrid-column-title')[index]);
   const rowElements = () => Array.from(element.querySelectorAll<HTMLElement>('clr-dg-row'));
   /** The text of each row's first cell. */
-  const names = () => rowElements().map(row => clean(row.querySelector('clr-dg-cell')!));
+  const names = () => rowElements().map(row => textOf(row.querySelector('clr-dg-cell')!));
   const message = () => element.querySelector('.dg-empty-message');
 
   describe('cog menu', () => {
     const checkbox = (label: string) => {
       const labels = Array.from(document.querySelectorAll<HTMLLabelElement>('.dg-column-menu label'));
-      return document.getElementById(labels.find(l => clean(l) === label)!.htmlFor) as HTMLInputElement;
+      return document.getElementById(labels.find(l => textOf(l) === label)!.htmlFor) as HTMLInputElement;
     };
 
     it('hides and shows columns, but never the last one', async () => {
@@ -184,14 +162,14 @@ describe('DataGrid on screen', () => {
       await setUp();
       await click('Grid settings');
       const press = async (name: string, key: string) => {
-        const handle = button(`Move ${name}, use the arrow keys`);
+        const handle = getButton(`Move ${name}, use the arrow keys`);
         handle.focus();
-        handle.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        pressKey(handle, key);
         await settle();
       };
       await press('Name', 'ArrowDown');
       expect(headers()).toEqual(['Start year', 'Name', 'No.']);
-      expect(document.activeElement).toBe(button('Move Name, use the arrow keys'));
+      expect(document.activeElement).toBe(getButton('Move Name, use the arrow keys'));
       expect(saved()?.order).toEqual(['startYear', 'name', 'id']);
       // Already first: nowhere to go.
       await press('Start year', 'ArrowUp');
@@ -229,12 +207,12 @@ describe('DataGrid on screen', () => {
     it('offers Reset to defaults only when there is something to reset', async () => {
       await setUp();
       await click('Grid settings');
-      expect(button('Reset to defaults').disabled).toBe(true);
+      expect(getButton('Reset to defaults').disabled).toBe(true);
       await click(checkbox('Name'));
-      expect(button('Reset to defaults').disabled).toBe(false);
+      expect(getButton('Reset to defaults').disabled).toBe(false);
       await click('Reset to defaults');
       expect(headers()).toEqual(['Name', 'Start year', 'No.']);
-      expect(button('Reset to defaults').disabled).toBe(true);
+      expect(getButton('Reset to defaults').disabled).toBe(true);
     });
   });
 
@@ -283,10 +261,10 @@ describe('DataGrid on screen', () => {
         h.rowContextMenu.set(on);
         h.rowActions.set([{ label: 'Edit', id: 'edit', run: edit }, { label: 'Delete', separatorBefore: true }]);
       });
-    const cellOf = (name: string) => rowElements().find(row => clean(row.querySelector('clr-dg-cell')!) === name)!.querySelector('clr-dg-cell')!;
+    const cellOf = (name: string) => rowElements().find(row => textOf(row.querySelector('clr-dg-cell')!) === name)!.querySelector('clr-dg-cell')!;
     const rowMenu = () => document.querySelector<HTMLElement>('.dg-row-menu');
-    const menuEntries = () => Array.from(rowMenu()?.querySelectorAll('[role="menuitem"]') ?? []).map(clean);
-    const highlighted = () => rowElements().filter(row => row.classList.contains('dg-context-row')).map(row => clean(row.querySelector('clr-dg-cell')!));
+    const menuEntries = () => Array.from(rowMenu()?.querySelectorAll('[role="menuitem"]') ?? []).map(textOf);
+    const highlighted = () => rowElements().filter(row => row.classList.contains('dg-context-row')).map(row => textOf(row.querySelector('clr-dg-cell')!));
     async function rightClick(target: Element, init: MouseEventInit = {}) {
       const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 50, ...init });
       target.dispatchEvent(event);
@@ -294,7 +272,7 @@ describe('DataGrid on screen', () => {
       return event;
     }
     async function press(target: Element, key: string, init: KeyboardEventInit = {}) {
-      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+      pressKey(target, key, init);
       await settle();
     }
 
@@ -306,7 +284,7 @@ describe('DataGrid on screen', () => {
       const event = await rightClick(cellOf('Ana'));
       expect(event.defaultPrevented).toBe(true);
       expect(rowMenu()!.getAttribute('aria-label')).toBe('Actions for Ana');
-      expect(clean(rowMenu()!.querySelector('.dg-row-menu-title')!)).toBe('Ana');
+      expect(textOf(rowMenu()!.querySelector('.dg-row-menu-title')!)).toBe('Ana');
       expect(menuEntries()).toEqual(['Edit', 'Delete']);
       expect(rowMenu()!.querySelectorAll('[role="separator"]')).toHaveLength(1);
       expect(document.activeElement).toBe(rowMenu()!.querySelector('[role="menuitem"]'));
@@ -393,7 +371,7 @@ describe('DataGrid on screen', () => {
     it('run on the selected rows, and Clear selection deselects them', async () => {
       const run = vi.fn();
       await setUp(h => h.bulkActions.set([{ label: 'Archive', id: 'archive', run }]));
-      expect(button('Bulk actions').disabled).toBe(true);
+      expect(getButton('Bulk actions').disabled).toBe(true);
       for (const row of rowElements().slice(0, 2)) await click(row.querySelector<HTMLElement>('input[type=checkbox]')!);
       const picked = host.rows().slice(0, 2);
       expect(host.selected()).toEqual(picked);
@@ -404,7 +382,7 @@ describe('DataGrid on screen', () => {
       await click('Bulk actions, 2 selected');
       await click('Clear selection');
       expect(host.selected()).toEqual([]);
-      expect(button('Bulk actions').disabled).toBe(true);
+      expect(getButton('Bulk actions').disabled).toBe(true);
     });
 
     it("don't run while disabled for these rows", async () => {
@@ -504,8 +482,8 @@ describe('DataGrid on screen', () => {
     input.dispatchEvent(new KeyboardEvent('keyup', { key: 'n', bubbles: true })); // what appfx's filter listens to
     await settle();
     expect(names()).toEqual(['Ana']);
-    expect(clean(element.querySelector('.dg-column-filter-chip')!)).toContain('Name:');
-    expect(clean(element.querySelector('.dg-filter-total-text')!)).toBe('Showing 1 of 3');
+    expect(textOf(element.querySelector('.dg-column-filter-chip')!)).toContain('Name:');
+    expect(textOf(element.querySelector('.dg-filter-total-text')!)).toBe('Showing 1 of 3');
     expect(saved()?.filters).toEqual({ name: 'an' });
     await click('Clear the Name filter');
     expect(names()).toEqual(['Ben', 'Ana', 'Cy']);
@@ -515,7 +493,7 @@ describe('DataGrid on screen', () => {
 
   it('says so when no row matches, with a way out', async () => {
     await setUp(undefined, { version: 1, order: ['name', 'startYear', 'id'], filters: { name: 'zzz' } });
-    expect(clean(message()!)).toContain('No rows match these filters.');
+    expect(textOf(message()!)).toContain('No rows match these filters.');
     await click(message()!.querySelector('button')!);
     expect(message()).toBeNull();
     expect(names()).toEqual(['Ben', 'Ana', 'Cy']);
@@ -526,11 +504,11 @@ describe('DataGrid on screen', () => {
       h.rows.set([]);
       h.loading.set(true);
     });
-    expect(clean(message()!)).toBe('Loading…');
+    expect(textOf(message()!)).toBe('Loading…');
     expect(element.querySelector('.datagrid-spinner')).toBeNull();
     host.loading.set(false);
     await settle();
-    expect(clean(message()!)).toBe('Nothing to show yet.');
+    expect(textOf(message()!)).toBe('Nothing to show yet.');
   });
 
   it('asks the app to refresh, and not again while it loads', async () => {
@@ -573,7 +551,7 @@ describe('DataGrid on screen', () => {
   });
 
   describe('Load more and Load all', () => {
-    const status = () => clean(element.querySelector('.dg-load-status')!);
+    const status = () => textOf(element.querySelector('.dg-load-status')!);
 
     it('are in the grid only with pages, show the progress and go once everything is loaded', async () => {
       await setUp();
@@ -594,14 +572,14 @@ describe('DataGrid on screen', () => {
       expect(status()).toBe('1 row loaded');
       await click('Load more');
       expect(status()).toBe('Loading… 1 rows');
-      expect(button('Load more').getAttribute('aria-disabled')).toBe('true');
+      expect(getButton('Load more').getAttribute('aria-disabled')).toBe('true');
       await answer();
       expect(status()).toBe('2 rows loaded');
 
-      button('Load all').focus();
+      getButton('Load all').focus();
       await click('Load all');
       // The same button: the focus stays on it.
-      expect(document.activeElement).toBe(button('Stop'));
+      expect(document.activeElement).toBe(getButton('Stop'));
       await answer();
       await answer();
       expect(status()).toBe('All 3 rows loaded');
@@ -612,11 +590,11 @@ describe('DataGrid on screen', () => {
 
   describe('pinned rows', () => {
     /** The text of each row's name cell (the second: the pin column comes first). */
-    const pinnedNames = () => rowElements().map(row => clean(row.querySelectorAll('clr-dg-cell')[1]));
+    const pinnedNames = () => rowElements().map(row => textOf(row.querySelectorAll('clr-dg-cell')[1]));
     const pinnedRows = () =>
       rowElements()
         .filter(row => row.hasAttribute('data-dg-pinned'))
-        .map(row => clean(row.querySelectorAll('clr-dg-cell')[1]));
+        .map(row => textOf(row.querySelectorAll('clr-dg-cell')[1]));
 
     it('pins rows to the top in the sort, saves them by id, and unpins', async () => {
       await setUp(h => h.pinnable.set(true));
@@ -624,16 +602,16 @@ describe('DataGrid on screen', () => {
       await click('Pin to top: Cy');
       // From the keyboard (a click without a pointer), the focus follows the pin to the row's new place, on its
       // cell (focus stays on cells: see followGridPattern).
-      expect(document.activeElement).toBe(button('Pin to top: Cy').closest('[role="gridcell"]'));
+      expect(document.activeElement).toBe(getButton('Pin to top: Cy').closest('[role="gridcell"]'));
       await click('Pin to top: Ana');
       // In the current order (none: the rows' own), not the order they were pinned in.
       expect(pinnedNames()).toEqual(['Ana', 'Cy', 'Ben']);
       expect(pinnedRows()).toEqual(['Ana', 'Cy']);
       // One name either way; the state is aria-pressed, and the tooltip says what a click does.
-      expect(button('Pin to top: Ana').getAttribute('aria-pressed')).toBe('true');
-      expect(button('Pin to top: Ana').title).toBe('Unpin');
-      expect(button('Pin to top: Ben').getAttribute('aria-pressed')).toBe('false');
-      expect(button('Pin to top: Ben').title).toBe('Pin to top');
+      expect(getButton('Pin to top: Ana').getAttribute('aria-pressed')).toBe('true');
+      expect(getButton('Pin to top: Ana').title).toBe('Unpin');
+      expect(getButton('Pin to top: Ben').getAttribute('aria-pressed')).toBe('false');
+      expect(getButton('Pin to top: Ben').title).toBe('Pin to top');
       expect(host.pinned()).toEqual([3, 2]);
       expect(saved()?.pinned).toEqual([3, 2]);
       // Name, descending (only sortable headers have a sort button).
@@ -652,7 +630,7 @@ describe('DataGrid on screen', () => {
       await sortBy(0);
       expect(pinnedNames()).toEqual(['Cy', 'Ana', 'Ben']);
       await click('Grid settings');
-      const labels = Array.from(document.querySelectorAll('.dg-column-menu label')).map(clean);
+      const labels = Array.from(document.querySelectorAll('.dg-column-menu label')).map(textOf);
       expect(labels).toEqual(['Name', 'Start year', 'No.']);
       await click('Reset to defaults');
       expect(pinnedNames()).toEqual(['Cy', 'Ben', 'Ana']);
@@ -714,10 +692,8 @@ describe('DataGrid on screen', () => {
   });
 
   describe('keyboard (WAI-ARIA grid pattern)', () => {
-    const press = (target: Element, key: string, init: KeyboardEventInit = {}) =>
-      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
     const header = (label: string) =>
-      Array.from(element.querySelectorAll<HTMLElement>('[role="columnheader"]')).find(h => clean(h).startsWith(label))!;
+      Array.from(element.querySelectorAll<HTMLElement>('[role="columnheader"]')).find(h => textOf(h).startsWith(label))!;
 
     it('is one Tab stop: no control in a cell or a header is a Tab stop of its own', async () => {
       await setUp(h => {
@@ -765,24 +741,24 @@ describe('DataGrid on screen', () => {
       await setUp(h => h.pinnable.set(true));
       const select = rowElements()[0].querySelector<HTMLElement>('.datagrid-select')!;
       select.focus();
-      press(select, ' ');
+      pressKey(select, ' ');
       await settle();
       expect(host.selected().map(p => p.name)).toEqual(['Ben']);
       expect(document.activeElement).toBe(select);
-      const pinCell = button('Pin to top: Cy').closest<HTMLElement>('[role="gridcell"]')!;
+      const pinCell = getButton('Pin to top: Cy').closest<HTMLElement>('[role="gridcell"]')!;
       pinCell.focus();
-      press(pinCell, 'Enter');
+      pressKey(pinCell, 'Enter');
       await settle();
-      expect(button('Pin to top: Cy').getAttribute('aria-pressed')).toBe('true');
-      expect(document.activeElement).toBe(button('Pin to top: Cy').closest('[role="gridcell"]'));
+      expect(getButton('Pin to top: Cy').getAttribute('aria-pressed')).toBe('true');
+      expect(document.activeElement).toBe(getButton('Pin to top: Cy').closest('[role="gridcell"]'));
     });
 
     it('opens the Actions menu with Enter, and puts the focus back on the cell when it closes', async () => {
       await setUp(h => h.rowActions.set([{ label: 'Edit' }]));
-      const trigger = button('Actions for Ana');
+      const trigger = getButton('Actions for Ana');
       const cell = trigger.closest<HTMLElement>('[role="gridcell"]')!;
       cell.focus();
-      press(cell, 'Enter');
+      pressKey(cell, 'Enter');
       await settle();
       expect(document.querySelectorAll('.row-action-item')).toHaveLength(1);
       // Closing, the menu gives the focus back to its button: it goes on to the cell.
@@ -794,20 +770,20 @@ describe('DataGrid on screen', () => {
       await setUp();
       const name = header('Name');
       name.focus();
-      press(name, 'F2');
+      pressKey(name, 'F2');
       const handle = name.querySelector<HTMLElement>('.datagrid-column-handle')!;
       handle.focus();
-      press(handle, 'Enter');
+      pressKey(handle, 'Enter');
       expect(document.activeElement).toBe(name);
     });
 
     it('goes into a one-control cell with F2, and back out with Escape', async () => {
       await setUp(h => h.pinnable.set(true));
-      const pinCell = button('Pin to top: Cy').closest<HTMLElement>('[role="gridcell"]')!;
+      const pinCell = getButton('Pin to top: Cy').closest<HTMLElement>('[role="gridcell"]')!;
       pinCell.focus();
-      press(pinCell, 'F2');
-      expect(document.activeElement).toBe(button('Pin to top: Cy'));
-      press(button('Pin to top: Cy'), 'Escape');
+      pressKey(pinCell, 'F2');
+      expect(document.activeElement).toBe(getButton('Pin to top: Cy'));
+      pressKey(getButton('Pin to top: Cy'), 'Escape');
       expect(document.activeElement).toBe(pinCell);
     });
 
@@ -815,10 +791,10 @@ describe('DataGrid on screen', () => {
       await setUp();
       const name = header('Name');
       name.focus();
-      press(name, 'F2');
+      pressKey(name, 'F2');
       const sort = document.activeElement as HTMLElement;
       expect(name.tabIndex).toBe(0);
-      press(sort, 'Tab', { shiftKey: true });
+      pressKey(sort, 'Tab', { shiftKey: true });
       // Not a stop for this move, so the browser goes past it; a stop again right after.
       expect(name.tabIndex).toBe(-1);
       await new Promise(resolve => setTimeout(resolve));
@@ -829,7 +805,7 @@ describe('DataGrid on screen', () => {
       await setUp();
       const name = header('Name');
       name.focus();
-      press(name, 'Enter');
+      pressKey(name, 'Enter');
       await settle();
       expect(names()).toEqual(['Ana', 'Ben', 'Cy']);
       expect(document.activeElement).toBe(header('Name'));
@@ -840,13 +816,13 @@ describe('DataGrid on screen', () => {
       const name = header('Name');
       name.focus();
       expect(document.activeElement).toBe(name);
-      press(name, 'F2');
+      pressKey(name, 'F2');
       const sort = name.querySelector('button.datagrid-column-title');
       expect(document.activeElement).toBe(sort);
-      press(sort!, 'ArrowRight');
+      pressKey(sort!, 'ArrowRight');
       expect(document.activeElement).not.toBe(sort);
       expect(name.contains(document.activeElement)).toBe(true);
-      press(document.activeElement!, 'Escape');
+      pressKey(document.activeElement!, 'Escape');
       expect(document.activeElement).toBe(name);
     });
 
@@ -854,7 +830,7 @@ describe('DataGrid on screen', () => {
       await setUp();
       const ariaRow = (index: number) => rowElements()[index].querySelector(':scope > [role="row"]')!;
       expect(ariaRow(0).getAttribute('aria-selected')).toBe('false');
-      press(rowElements()[0].querySelector('clr-dg-cell')!, ' ', { shiftKey: true });
+      pressKey(rowElements()[0].querySelector('clr-dg-cell')!, ' ', { shiftKey: true });
       await settle();
       expect(host.selected().map(p => p.name)).toEqual(['Ben']);
       expect(ariaRow(0).getAttribute('aria-selected')).toBe('true');
@@ -895,9 +871,7 @@ describe('DataGrid on screen', () => {
     it('says where a column moved with the arrow keys', async () => {
       await setUpAnnouncer();
       await click('Grid settings');
-      button('Move Name, use the arrow keys').dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
-      );
+      pressKey(getButton('Move Name, use the arrow keys'), 'ArrowDown');
       await settle();
       expect(said()).toEqual(['Name moved to position 2 of 3']);
     });
@@ -928,9 +902,7 @@ describe('DataGrid on screen', () => {
       expect(selectAll?.getAttribute('aria-label')).toBe('Select all People');
       // Header cells are reused as columns move: the names follow the columns.
       await click('Grid settings');
-      button('Move Name, use the arrow keys').dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
-      );
+      pressKey(getButton('Move Name, use the arrow keys'), 'ArrowDown');
       await settle();
       expect(headers()).toEqual(['Start year', 'Name', 'No.']);
       expect(labels('.datagrid-filter-toggle')).toEqual(['Start year filter', 'Name filter', 'No. filter']);
@@ -973,14 +945,14 @@ describe('DataGrid on screen', () => {
 
   it('in manual mode, offers Save and Discard only once something changed', async () => {
     await setUp(h => h.saveMode.set('manual'));
-    expect(button('Saved').disabled).toBe(true);
+    expect(getButton('Saved').disabled).toBe(true);
     expect(findButton('Discard')).toBeUndefined();
     await sortBy(0);
     expect(findButton('Discard')).toBeDefined();
     expect(saved()).toBeNull();
     await click('Save');
     expect(saved()?.sort).toEqual({ column: 'name', order: 1 });
-    expect(button('Saved').disabled).toBe(true);
+    expect(getButton('Saved').disabled).toBe(true);
     expect(findButton('Discard')).toBeUndefined();
   });
 
@@ -994,8 +966,7 @@ describe('DataGrid on screen', () => {
     const current = () => element.querySelector('.dg-view-trigger .dg-view-name')!.textContent;
     const panel = () => document.querySelector('.dg-view-menu');
     const ariaSorts = () => Array.from(element.querySelectorAll('clr-dg-column')).map(c => c.getAttribute('aria-sort'));
-    const inPanel = (text: string) =>
-      Array.from(panel()!.querySelectorAll('button')).find(b => (b.getAttribute('aria-label') ?? clean(b)) === text)!;
+    const inPanel = (text: string) => getButton(text, panel()!);
     async function typeName(name: string) {
       panel()!.querySelector('input')!.value = name;
       panel()!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
@@ -1028,7 +999,7 @@ describe('DataGrid on screen', () => {
       expect(panel()).toBeNull();
       expect(current()).toBe('By name');
       expect(sortOf('By name')).toEqual({ column: 'name', order: 1 });
-      expect(button('Saved').disabled).toBe(true);
+      expect(getButton('Saved').disabled).toBe(true);
       // Save is disabled now: the focus goes to the picker, not nowhere.
       expect(document.activeElement).toBe(element.querySelector('.dg-view-trigger'));
       await sortBy(0);
@@ -1198,9 +1169,9 @@ describe('DataGrid on screen', () => {
     // A new tab can't reach back into the app.
     expect([link.target, link.rel]).toEqual(['_blank', 'noopener noreferrer']);
     expect(first.querySelector('.content-cell-icon [role=img]')!.getAttribute('aria-label')).toBe('Person');
-    expect(clean(first.querySelector('.content-cell-subtext')!)).toBe('Editor');
-    expect(clean(first.querySelector('.content-cell-tag')!)).toBe('2020');
-    expect(clean(second.querySelector('.content-cell-tag')!)).toBe('Unknown');
+    expect(textOf(first.querySelector('.content-cell-subtext')!)).toBe('Editor');
+    expect(textOf(first.querySelector('.content-cell-tag')!)).toBe('2020');
+    expect(textOf(second.querySelector('.content-cell-tag')!)).toBe('Unknown');
   });
 
   it('gives a short header its full label for screen readers and in the cog menu', async () => {

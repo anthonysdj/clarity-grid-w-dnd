@@ -2,11 +2,12 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ColumnDefinition } from '@clr/addons/datagrid';
+import { memoryStore, settleGrid } from '../../../test-helpers';
 import { DataGrid } from './data-grid';
 import { FilterPills, GridPillFilter } from '../toolbar/filter-pills';
 import { GridSearch } from '../toolbar/grid-search';
 import { GridColumn } from './data-grid.types';
-import { DataGridStore, provideDataGridStorage, SavedGridState } from '../settings/grid-storage';
+import { provideDataGridStorage, SavedGridState } from '../settings/grid-storage';
 
 interface Row {
   id: number;
@@ -15,30 +16,6 @@ interface Row {
 }
 
 const KEY = 'test:grid';
-
-/** Storage in memory, with every write recorded. */
-function memoryStore(initial: Record<string, unknown> = {}) {
-  const data = new Map(Object.entries(initial).map(([k, v]) => [k, JSON.stringify(v)]));
-  const store: DataGridStore & { data: Map<string, string> } = {
-    data,
-    getItem: key => data.get(key) ?? null,
-    setItem: vi.fn((key: string, value: string) => {
-      data.set(key, value);
-    }),
-    removeItem: vi.fn((key: string) => {
-      data.delete(key);
-    }),
-  };
-  return store;
-}
-
-/** Renders, and gives Clarity's timeouts (some outside Angular) time to run. */
-async function settled(fixture: ComponentFixture<unknown>) {
-  fixture.detectChanges();
-  await fixture.whenStable();
-  await new Promise(resolve => setTimeout(resolve, 20));
-  fixture.detectChanges();
-}
 
 @Component({
   imports: [DataGrid, GridSearch, FilterPills],
@@ -311,7 +288,7 @@ describe("DataGrid saved settings and the app's own state", () => {
     grid = fixture.debugElement.query(By.directive(DataGrid)).componentInstance as DataGrid<Row>;
   }
 
-  const settle = () => settled(fixture);
+  const settle = () => settleGrid(fixture);
 
   const onScreen = () => ({
     hidden: grid.columnState().filter(c => c.hidden).map(c => c.id),
@@ -449,7 +426,7 @@ describe('DataGrid switching between All and pages', () => {
     await settle();
   });
 
-  const settle = () => settled(fixture);
+  const settle = () => settleGrid(fixture);
 
   async function pickAll() {
     const select = element.querySelector<HTMLSelectElement>('select.clr-page-size-select')!;

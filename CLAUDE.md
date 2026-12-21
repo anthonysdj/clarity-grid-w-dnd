@@ -486,7 +486,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
 `projects/data-grid/tsconfig.spec.json`). Specs: `data-grid.spec.ts` (saving with a memory store), `grid-storage.spec.ts`, `grid-search.spec.ts` (helpers exported, not public API),
 `filter-pills.spec.ts` (fake DataGrid provider holding a real `ToolbarFilters`), `saved-settings.spec.ts`,
 `toolbar-filters.spec.ts`, `column-list.spec.ts`. Important scenarios only (user's request). Polyfills for jsdom
-are in `projects/data-grid/test-setup.ts` (`setupFiles`). Coverage (2026-12-08, user's request: higher, but only
+are in `projects/data-grid/test-setup.ts` (`setupFiles`). Helpers used by several specs are in
+`projects/data-grid/test-helpers.ts` (memory store, buttons by name, key presses, waiting for the whole grid); a
+spec's own `click` or wait stays there: they differ on purpose. Coverage (2026-12-08, user's request: higher, but only
 meaningful tests; 67% → 96% of lines): `data-grid-ui.spec.ts` (cog menu, row/bulk actions, header sort and filter,
 messages, tints), `grid-search-ui.spec.ts`, `date-picker.spec.ts` drive the DOM by accessible name; sizes,
 scrolling and dragging stay in the browser tests. appfx's header filter box listens to `keyup`, not `input`.
