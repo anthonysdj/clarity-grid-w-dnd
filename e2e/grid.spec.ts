@@ -794,6 +794,59 @@ async function columnEdges(page: Page): Promise<{ headers: number[]; cells: numb
   return { headers, cells };
 }
 
+test.describe('loading more tasks', () => {
+  const button = (page: Page, name: string) => page.locator('dg-load-bar').getByRole('button', { name, exact: true });
+
+  test('Load more, Load all and Stop fetch the rest while the rows stay in use', async ({ page }) => {
+    await expect(total(page)).toHaveText(/of 1,?000\b/);
+    await button(page, 'Load more').click();
+    await expect(total(page)).toHaveText(/of 2,?000\b/);
+    await button(page, 'Load all').click();
+    await expect(grid(page)).not.toHaveClass(/dg-loading/);
+    await button(page, 'Stop').click();
+    await expect(total(page)).toHaveText(/of 3,?000\b/);
+    await button(page, 'Load all').click();
+    await expect(total(page)).toHaveText(/of 4,?400\b/);
+    await expect(page.locator('dg-load-bar')).toContainText(/All 4,?400 rows loaded/);
+    await expect(page.locator('dg-load-bar button')).toHaveCount(0);
+  });
+
+  test('in virtual scrolling, more rows make the list longer and leave the scroll position alone', async ({ page }) => {
+    await pageSize(page, 'All');
+    const box = page.locator('.datagrid-content-virtual');
+    await scrollToBottom(page);
+    const before = await box.evaluate(el => ({ top: el.scrollTop, height: el.scrollHeight }));
+    await button(page, 'Load more').click();
+    await expect(total(page)).toHaveText(/of 2,?000\b/);
+    await settled(page);
+    const after = await box.evaluate(el => ({ top: el.scrollTop, height: el.scrollHeight }));
+    expect(after.height).toBeGreaterThan(before.height * 1.9);
+    expect(Math.abs(after.top - before.top)).toBeLessThan(2);
+  });
+
+  test('in one request, every task is there and the buttons are gone; switched off, 1,000 and the buttons', async ({ page }) => {
+    await feature(page, 'Load all tasks in one request', true);
+    await expect(total(page)).toHaveText(/of 4,?400\b/);
+    await expect(page.locator('dg-load-bar')).toHaveCount(0);
+    await feature(page, 'Load all tasks in one request', false);
+    await expect(total(page)).toHaveText(/of 1,?000\b/);
+    await expect(button(page, 'Load more')).toBeVisible();
+  });
+
+  test('the buttons can be switched off', async ({ page }) => {
+    await expect(button(page, 'Load more')).toBeVisible();
+    await feature(page, 'Load more / Load all buttons', false);
+    await expect(page.locator('dg-load-bar')).toHaveCount(0);
+  });
+
+  test('"Always load all tasks" loads them by itself, also after a reload', async ({ page }) => {
+    await feature(page, 'Always load all tasks', true);
+    await expect(total(page)).toHaveText(/of 4,?400\b/);
+    await page.reload();
+    await expect(total(page)).toHaveText(/of 4,?400\b/);
+  });
+});
+
 test('the columns fit beside the rows\' scrollbar, and still do in a slightly narrower window', async ({ page }) => {
   // The header's right edges: the last column's should meet the sticky Actions column, not run under it.
   const overlap = () =>
@@ -992,6 +1045,7 @@ test.describe('save as', () => {
     await settled(page);
     expect(await column(page, 'ID')).toEqual(byEffort);
     await page.reload();
+    await expect(rows(page).first()).toBeVisible();
     await expect(trigger(page)).toHaveAccessibleName('View: By effort');
     await settled(page);
     expect(await column(page, 'ID')).toEqual(byEffort);

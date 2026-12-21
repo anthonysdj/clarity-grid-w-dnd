@@ -15,9 +15,10 @@ import {
   GridTagColor,
   mailto,
   MemberFilter,
+  pagedItems,
 } from '@tontonton/clarity-grid-w-dnd';
 import { ContextApi } from '../context-api';
-import { generateTasks, Task } from '../task-data';
+import { Task } from '../task-data';
 
 const TYPE_COLORS: Record<string, GridTagColor> = {
   'test-element': 'teal',
@@ -52,6 +53,9 @@ const FEATURES = [
   { key: 'saveAs', label: 'Save as (named views)', group: 'Grid', needs: 'savedSettings' },
   // Off: no rows at all, to see the grid's empty state ("Nothing to show yet.").
   { key: 'data', label: 'Data (off: no rows)', group: 'Rows' },
+  { key: 'loadButtons', label: 'Load more / Load all buttons', group: 'Rows' },
+  { key: 'loadAll', label: 'Always load all tasks', group: 'Rows' },
+  { key: 'loadAtOnce', label: 'Load all tasks in one request', group: 'Rows' },
   { key: 'rowActions', label: 'Row actions', group: 'Rows' },
   { key: 'compactRowActions', label: 'Compact row actions (⋯)', group: 'Rows', needs: 'rowActions' },
   { key: 'rowContextMenu', label: 'Right-click row menu', group: 'Rows', needs: 'rowActions' },
@@ -75,8 +79,9 @@ type DemoFeatures = Record<FeatureKey, boolean>;
 
 const FEATURES_KEY = 'demo-tasks-features';
 // Off by default: virtual scrolling (the Virtual scrolling tab shows it), pinning (it adds a first column, and the
-// browser tests read cells by position) and Save as (the browser tests' Save has no views).
-const DEFAULT_OFF: readonly FeatureKey[] = ['virtualScroll', 'pinnable', 'saveAs'];
+// browser tests read cells by position), Save as (the browser tests' Save has no views) and loading all tasks (they
+// count on the first 1,000).
+const DEFAULT_OFF: readonly FeatureKey[] = ['virtualScroll', 'pinnable', 'saveAs', 'loadAll', 'loadAtOnce'];
 const DEFAULT_FEATURES = Object.fromEntries(FEATURES.map(f => [f.key, !DEFAULT_OFF.includes(f.key)])) as DemoFeatures;
 const FEATURE_GROUPS = ['Grid', 'Rows', 'Toolbar'].map(name => ({
   name,
@@ -129,7 +134,14 @@ const COLUMNS: GridColumn<Task>[] = [
   { field: 'estimate', label: 'Estimated effort (hours)', shortLabel: 'Est. (h)' },
 ];
 
-/** The full-page demo: 1,000 test-paper authoring tasks, features switched on and off above the grid. */
+/** One page of tasks from the mock server (server/mock-api.mjs), or all of them with an endless page. */
+async function fetchTasks(page: number, pageSize: number): Promise<Task[]> {
+  const response = await fetch(pageSize === Infinity ? '/api/tasks' : `/api/tasks?page=${page}&pageSize=${pageSize}`);
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+  return (await response.json()) as Task[];
+}
+
+/** The full-page demo: test-paper authoring tasks, features switched on and off above the grid. */
 @Component({
   selector: 'app-tasks-demo',
   imports: [DataGrid, GridSearch, FilterPills, MemberFilter, RouterLink],
@@ -138,14 +150,28 @@ const COLUMNS: GridColumn<Task>[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TasksDemo {
-  protected readonly tasks = signal(generateTasks(1000));
   /** The grid's rows: none while the Data feature is off. */
-  protected readonly shownTasks = computed(() => (this.isOn('data') ? this.tasks() : []));
+  protected readonly shownTasks = computed(() => (this.isOn('data') ? this.tasks.items() : []));
   protected readonly selected = signal<Task[]>([]);
-  protected readonly loading = signal(false);
 
   /** The feature switches above the grid, saved in this browser. */
   protected readonly features = signal(readFeatures());
+  /**
+   * The tasks, 1,000 per request: the first page, then the rest with the buttons under the table or, with "Always load
+   * all tasks", by itself. Refresh brings deleted tasks back, and all are unread again: the server isn't told.
+   */
+  protected readonly tasks = pagedItems<Task>({
+    load: fetchTasks,
+    pageSize: () => (this.isOn('loadAtOnce') ? Infinity : 1000),
+    trackBy: 'id',
+    background: () => this.isOn('loadAll'),
+    cacheKey: 'tasks',
+  });
+  /** For the strip under the table. None with everything in one request, unless that failed: then to try again. */
+  protected readonly loadStrip = computed(() => {
+    const needed = !this.isOn('loadAtOnce') || !!this.tasks.error();
+    return this.isOn('loadButtons') && needed ? this.tasks : undefined;
+  });
   protected readonly featureGroups = FEATURE_GROUPS;
   protected readonly featuresOn = computed(() => FEATURES.filter(f => this.isOn(f.key)).length);
   protected readonly featureCount = FEATURES.length;
@@ -235,11 +261,11 @@ export class TasksDemo {
 
   /** Viewing marks the task as read, which clears its tint. */
   private markRead(task: Task): void {
-    this.tasks.update(list => list.map(t => (t.id === task.id ? { ...t, isRead: true } : t)));
+    this.tasks.items.update(list => list.map(t => (t.id === task.id ? { ...t, isRead: true } : t)));
   }
 
   private remove(task: Task): void {
-    this.tasks.update(list => list.filter(t => t.id !== task.id));
+    this.tasks.items.update(list => list.filter(t => t.id !== task.id));
     this.selected.update(list => list.filter(t => t.id !== task.id));
     void this.announcer.announce(`Deleted ${task.key}`);
   }
@@ -253,7 +279,7 @@ export class TasksDemo {
       disabled: tasks => tasks.every(t => t.isRead),
       run: tasks => {
         const ids = new Set(tasks.map(t => t.id));
-        this.tasks.update(list => list.map(t => (ids.has(t.id) ? { ...t, isRead: true } : t)));
+        this.tasks.items.update(list => list.map(t => (ids.has(t.id) ? { ...t, isRead: true } : t)));
       },
     },
     {
@@ -262,7 +288,7 @@ export class TasksDemo {
       separatorBefore: true,
       run: tasks => {
         const ids = new Set(tasks.map(t => t.id));
-        this.tasks.update(list => list.filter(t => !ids.has(t.id)));
+        this.tasks.items.update(list => list.filter(t => !ids.has(t.id)));
         this.selected.set([]);
         void this.announcer.announce(`Deleted ${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`);
       },
@@ -273,17 +299,6 @@ export class TasksDemo {
 
   /** New (unread) tasks get a green row. Any field works: return a colour, or nothing. */
   protected readonly rowColor = (t: Task): GridRowColor | null => (t.isRead ? null : 'green');
-
-  /** Stands in for a backend call: a short wait, then a fresh list (deleted rows back, all unread again). */
-  protected async reload(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const tasks = await new Promise<Task[]>(resolve => setTimeout(() => resolve(generateTasks(1000)), 800));
-      this.tasks.set(tasks);
-    } finally {
-      this.loading.set(false);
-    }
-  }
 
   protected columnOrderText(columns: GridColumnState[]): string {
     return columns

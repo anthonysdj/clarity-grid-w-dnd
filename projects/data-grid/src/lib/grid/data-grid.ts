@@ -64,6 +64,8 @@ import {
 } from './cells';
 import { RowMenu } from './row-menu';
 import { ViewMenu } from './view-menu';
+import { LoadBar } from './load-bar';
+import { PagedItems } from '../data/paged-items';
 import {
   ALL_ROWS,
   clarityPager,
@@ -171,6 +173,7 @@ let nextId = 0;
 @Component({
   selector: 'dg-data-grid',
   imports: [
+    LoadBar,
     AppfxDatagridModule,
     CdkDrag,
     CdkDragHandle,
@@ -224,7 +227,7 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   readonly trackBy = input<keyof T & string>();
   /**
    * Loading: a progress bar under the header, rows dimmed and not clickable, and the Refresh button
-   * disabled with its icon spinning. With no rows yet, Clarity's spinner instead.
+   * disabled with its icon spinning. With no rows yet, `loadingLabel` where they'll be.
    */
   readonly loading = input(false);
   /**
@@ -234,6 +237,11 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   readonly refreshButton = input(false, { transform: booleanAttribute });
   /** The Refresh button was clicked. */
   readonly refresh = output<void>();
+  /**
+   * Rows fetched page by page (`pagedItems()`): shows how many are loaded, with Load more and Load all, under the
+   * footer. Only the buttons: bind its `items()`, `loading()` and `allLoaded()` too. Without it, no buttons.
+   */
+  readonly pages = input<PagedItems<T>>();
 
   // ---- Saved settings ------------------------------------------------------------------------
 
@@ -439,6 +447,8 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   readonly noMatchesLabel = input('No rows match these filters.');
   /** The message over the rows when there are none at all (not loading), e.g. `'No tasks yet.'`. */
   readonly noRowsLabel = input('Nothing to show yet.');
+  /** The message where the rows will be, while the first ones load. */
+  readonly loadingLabel = input('Loading…');
 
   // ---- Paging --------------------------------------------------------------------------------
 
@@ -837,11 +847,11 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
   /** "Showing X of Y": with toolbar filters (always, also N of N), or while a header filter is in use. */
   protected readonly showTotal = computed(() => this.toolbarFilters.any() || this.activeColumnFilters().length > 0);
   /**
-   * Which message shows over the rows: `'no-rows'` (none at all, once loaded; while loading, Clarity's spinner),
+   * Which message shows over the rows: `'loading'` (none yet), `'no-rows'` (none at all, once loaded),
    * `'no-matches'` (the filters let none through, with Clear filters), or none.
    */
-  protected readonly emptyState = computed<'no-rows' | 'no-matches' | null>(() => {
-    if (!this.items().length) return this.loading() ? null : 'no-rows';
+  protected readonly emptyState = computed<'loading' | 'no-rows' | 'no-matches' | null>(() => {
+    if (!this.items().length) return this.loading() ? 'loading' : 'no-rows';
     return this.shownItems().length === 0 && this.filtersActive() ? 'no-matches' : null;
   });
 
@@ -1069,7 +1079,8 @@ export class DataGrid<T, Extra = unknown> implements OnInit {
     effect(() => {
       const empty = this.emptyState();
       const messages = { 'no-matches': this.noMatchesLabel, 'no-rows': this.noRowsLabel };
-      const text = empty ? messages[empty]() : null;
+      // Loading is announced below, with rows on screen too.
+      const text = empty && empty !== 'loading' ? messages[empty]() : null;
       if (lastEmpty !== undefined && text && text !== lastEmpty) void untracked(() => this.announcer.announce(text));
       lastEmpty = text;
     });

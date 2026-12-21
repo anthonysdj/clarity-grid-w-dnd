@@ -3,7 +3,7 @@
   <!-- A div, not <header>: Clarity styles <header> as its dark app header bar. -->
   <div class="intro">
     <p cds-text="body">
-      1,000 test paper tasks: <em>test-element</em> tasks write the pieces, <em>test-instance</em> tasks put a paper
+      Test paper tasks, fetched 1,000 at a time: <em>test-element</em> tasks write the pieces, <em>test-instance</em> tasks put a paper
       together. Filter, search, rearrange, then press <strong>Save</strong>.
       Pick <strong>All</strong> in "Items per page" for one long list; the <a routerLink="/virtual">Virtual
       scrolling</a> tab has 50,000 rows.
@@ -19,6 +19,10 @@
         <li>
           <strong>Filters:</strong> pick one or more Type and Status pills; <em>Team member</em> finds people by name
           or email. Counts follow your other picks. Header filters show as chips; <em>Clear filters</em> clears all.
+        </li>
+        <li>
+          <strong>Loading:</strong> under the table, <em>Load more</em> fetches the next 1,000 tasks, <em>Load all</em> the rest, while you
+          keep working. <em>Always load all tasks</em> under Features does that on every visit.
         </li>
         <li>
           <strong>Search:</strong> looks through every column as you type; <kbd>Enter</kbd> keeps a keyword so you
@@ -70,6 +74,8 @@
       ariaLabel="Tasks"
       class="grid"
       [items]="shownTasks()"
+      [allItemsLoaded]="tasks.allLoaded()"
+      [pages]="loadStrip()"
       [columns]="columns()"
       trackBy="id"
       [storageKey]="isOn('savedSettings') ? 'tasks-grid' : undefined"
@@ -89,9 +95,9 @@
       [bulkActions]="isOn('bulkActions') ? bulkActions : []"
       [rowLabel]="taskName"
       [rowColor]="isOn('rowColor') ? rowColor : undefined"
-      [loading]="loading()"
+      [loading]="tasks.loading()"
       [refreshButton]="isOn('refreshButton')"
-      (refresh)="reload()"
+      (refresh)="tasks.refresh()"
       [pageSizeOptions]="[25, 50, 100, 250]"
       [showAllOption]="isOn('showAllOption')"
       [virtualScroll]="virtual"

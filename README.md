@@ -57,5 +57,6 @@ the filter pills' rules and counts.
 | `projects/demo/src/app/app.ts`, `app.routes.ts` | Demo shell with two tabs, each a lazy route (`/tasks`, `/examples`) with its own settings context on the mock server |
 | `projects/demo/src/app/demos/` | The task demo and the examples page |
 | `server/mock-api.mjs`, `server/start.mjs` | The demo's mock settings API (in memory), and `npm start`, which runs it with the dev server |
+| `projects/demo/src/app/task-data.ts` | The demo's tasks; the mock API imports it too (Node 22.18 or later runs it as is) and serves them by page |
 | `projects/demo/src/app/context-api.ts`, `server-grid-storage.ts` | The demo's client for it, and the grid storage that loads and saves through it |
 | `angular.json` | Both projects; the demo loads `@clr/ui/clr-ui.min.css` in `styles` |

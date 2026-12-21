@@ -84,6 +84,7 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `rowColor` | | `item => GridRowColor \| null` tints a row from its data, e.g. `e => !e.isRead && 'blue'`. Colours: `blue` `cyan` `teal` `green` `yellow` `orange` `red` `pink` `purple` `gray` (override with `--dg-row-<name>`). Selected rows keep the selection colour. A tint is seen, not read: let it repeat something the row shows as text (a status, "New"), never carry meaning alone |
 | `pinnable` | `false` | A pin button at the start of each row (faint until the row is hovered; solid on pinned rows). Pinned rows stay at the top of the first page, in the current sort; filters still apply to them. Needs `trackBy`. Saved with `storageKey`; **Reset to defaults** keeps them |
 | `[(pinned)]` | `[]` | The pinned rows' ids (`trackBy` values), in the order they were pinned |
+| `pages` | – | A `pagedItems()`: shows **Load more** and **Load all** under the footer (see **Loading rows page by page**) |
 | `allItemsLoaded` | `false` | Says `items` holds every row there is, so the pin of a row that isn't in it is removed at the next save (see **Pins of deleted rows**) |
 | `pinLabel` / `unpinLabel` | `'Pin to top'` / `'Unpin'` | The pin button's tooltip on unpinned / pinned rows. `pinLabel` is also its accessible name either way (with `rowLabel`: "Pin to top: Ana Santos"); screen readers add "pressed" on pinned rows |
 | `(rowAction)` | | `{ action, item }` when a menu entry is picked (`action` is its `id`, or its label). An alternative to `run` |
@@ -101,7 +102,7 @@ The grid fills its own box, so **give it a height**: a fixed one, or `flex: 1` i
 | `showAllOption` | `false` | Adds **All** to "items per page": every row in one list, scrolled virtually (as with `virtualScroll`: quick at any size, every row as tall as the tallest). Picking a page size goes back to pages |
 | `virtualScroll` | `false` | One long list instead of pages, drawing only the rows on screen: big tables (10,000+ rows) scroll and filter quickly. Set it once. Every row is as tall as the tallest row's content (subtext, `each` lines, link lists; up to 10 lines), and long text ends in "…" instead of wrapping |
 | `showAllLabel` | `'All'` | Text of that option |
-| `loading` | `false` | A progress bar under the header; the rows stay, dimmed, until new ones arrive (a spinner when there are none yet). Also disables the Refresh button |
+| `loading` | `false` | A progress bar under the header; the rows stay, dimmed, until new ones arrive (with none yet, `loadingLabel`: `'Loading…'`). Also disables the Refresh button |
 | `refreshButton` | `false` | Shows a **Refresh** button at the top right, next to the cog. The grid doesn't fetch: handle `(refresh)` and set `loading` while you re-fetch |
 | `(refresh)` | | The Refresh button was clicked |
 | `[(fontSize)]` | `null` | Cell text size in px (headers scale with it); `null` is Clarity's size. Users change it with the slider in the cog menu; saved with `storageKey` |
@@ -335,16 +336,8 @@ Pins are kept by id, also while their row isn't in `items`: it may just not be l
 is. Set `allItemsLoaded` when `items` holds every row, and the next save leaves out the pins of rows that are gone.
 A missing row alone saves nothing and doesn't count as an unsaved change.
 
-When rows come in batches that you add together, a batch that isn't full is the last one:
-
-```ts
-const batch = await this.api.tasks({ offset: this.tasks().length, limit: 1000 });
-this.tasks.update(tasks => [...tasks, ...batch]);
-this.allLoaded.set(batch.length < 1000); // back to false when you start over (Refresh)
-```
-
-Leave it off when each batch *replaces* the one before, or when the server filters the list: rows outside `items` would
-count as deleted, and lose their pins.
+`pagedItems` (see **Loading rows page by page**) tells you when that is. Leave it off when `items` is only a part: one
+server page at a time, or a list filtered on the server. Rows outside `items` would count as deleted, and lose their pins.
 
 #### Named views
 
@@ -477,6 +470,46 @@ interceptors would.)
 On the server, **take the user from the login session**, never from a user name in the request, or one user can
 read or overwrite another's settings (they can hold search keywords and picked team members). Treat the stored
 settings as the user's personal data: delete them with the user.
+
+## Loading rows page by page
+
+The grid sorts, filters and counts the rows it's given. When your server gives them in pages, `pagedItems` puts them
+together: in order, one request at a time, until a page isn't full.
+
+```ts
+readonly loadAll = signal(false); // your "always load all" switch
+
+readonly tasks = pagedItems<Task>({
+  load: (page, pageSize) => this.api.tasks(page, pageSize), // Promise<Task[]>, pages from 1
+  pageSize: 1000,
+  trackBy: 'id',
+  background: this.loadAll,
+  cacheKey: `${this.user.id}:tasks`,
+});
+```
+
+```html
+<dg-data-grid [pages]="tasks" [items]="tasks.items()" [loading]="tasks.loading()" [allItemsLoaded]="tasks.allLoaded()"
+  refreshButton (refresh)="tasks.refresh()" trackBy="id" [columns]="columns" />
+```
+
+- `[pages]` puts **Load more** and **Load all** (**Stop** while it runs) under the grid's footer, with the number of rows
+  loaded. Leave it out for no buttons, or call the functions below from your own.
+- With virtual scrolling (or "All"), the list gets longer as rows arrive. It doesn't load more by scrolling. With a sort,
+  new rows go to their sorted place, so the ones on screen can move.
+- It fetches page 1 by itself. `loadMore()` fetches the next page and `loadAll()` the rest, while the rows stay in use
+  (`loadingMore()`, with the count in `fetched()`). `stop()` ends that after the current page. With `background` on, all
+  pages load by themselves.
+- If a page fails, `error()` says why and the rows stay; `loadMore()` or `loadAll()` tries it again.
+- `refresh()` keeps the old rows until the new ones are all in.
+- `cacheKey` keeps the rows in memory: coming back to the screen shows them at once, while they're fetched again. A page
+  reload starts empty. Call `inject(PagedItemsCache).clear()` when the user signs out.
+- `items` is a writable signal: change or remove rows with `tasks.items.update(…)`.
+
+`pageSize: Infinity` is for a server that gives every row in one answer: one request, and everything is loaded. A
+function or signal can switch between the two. Otherwise, `pageSize` can't be more than your server really gives, or the first page looks like the last. Have the server sort by
+something that doesn't change, such as the id: a row deleted there between two requests moves the later ones up, and one
+can be missed until the next refresh (and lose its pin at a save).
 
 ## Theming
 

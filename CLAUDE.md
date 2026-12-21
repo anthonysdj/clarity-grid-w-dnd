@@ -11,7 +11,7 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `toolbar/` (toolbar directive, toolbar-filters, search, date picker, pills, member filter), `shared/` (row-text.ts: searchable text of a row field, for the search and header filters; paths.ts:
   `valueAt`/`valuesAt` read dotted paths, stepping through arrays, for all three filters; `GridPath<T>` public type
   to check them, used by `GridPillFilter<T>.field`; member/search `fields` inputs stay `string[]`: the app types its
-  arrays with `GridPath<T>[]`). Specs sit next to their files.
+  arrays with `GridPath<T>[]`), `data/` (paged-items.ts, below). Specs sit next to their files.
 - Releases are done by the user only (bump version, tag `vX.Y.Z` on main → `.github/workflows/publish.yml`
   publishes with provenance via npm Trusted Publishing). Don't put publishing steps in the READMEs.
 - Supply chain (2026-12-12, user's request): `publish.yml` is two jobs: `build` (npm ci, `npm audit signatures`,
@@ -288,6 +288,19 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   from the entry and `pinned`; `GridSettings` leaves such pins out of comparisons (`withoutGonePins`), so a deleted
   row alone is never a change. Host `dg-has-pins` only while a pinned row is in `items`. Demo: Features "Pin rows to the
   top", off by default because the e2e tests read some cells by position.
+- `pagedItems()` (user's request, 2026-12-21; the user's server gives 1,000 rows per request): `data/paged-items.ts`,
+  a helper beside the grid, which still fetches nothing. Pages in order, one at a time, so no gaps: a page that isn't
+  full is the end (`allLoaded` → `[allItemsLoaded]`). `loadMore` / `loadAll` / `stop` / `refresh`, `background` (the
+  toggle). A refresh or cached rows (`cacheKey`, `PagedItemsCache`: memory only, a root service so SSR users don't share
+  it) are replaced only once as many pages are in again; stopped or failed, the old rows stay as `stale` and
+  `allLoaded` false. IndexedDB, ETag and `updatedSince` were discussed, not built. Demo Tasks: `GET /api/tasks` on the
+  mock server (4,400 tasks, `task-data.ts` imported as is by Node; the first 1,000 are what the e2e tests count
+  on), Features "Load more / Load all buttons" (default on) and
+  "Always load all tasks" and "Load all tasks in one request" (`pageSize` `Infinity`, no strip unless it failed; both
+  default off). The buttons are part of the grid (user's request): `[pages]` →
+  `grid/load-bar.ts` (`LoadBar`), a strip under the footer, so also in virtual mode; Load all / Stop is one button.
+  Centred, Load more as the main (outline) button; a loading bar along the strip's top, not the header's (that
+  one means the rows are being replaced).
 - Back to top (user's request, 2026-12-12): `scrollTopButton` (default on; demo Features checkbox) +
   `scrollTopLabel`. A pill centred over the bottom of the rows (`.dg-scroll-top` in `.dg-body`), placed above
   the footer and sideways scrollbar (measured when it appears), shown past 300px. `trackRowsScroll`
@@ -431,8 +444,9 @@ An Angular workspace (since 2026-12-03) with the reusable grid as an npm library
   `rowColor`, plain columns are rendered by ContentCell so there's always one (custom-renderer-only grids without
   row actions can't be tinted). data-grid.scss colours
   every `.datagrid-cell` (plus the sticky actions cell) via `--dg-row-<name>`; selected rows are left alone.
-- **Loading:** appfx's `[loading]` (Clarity's spinner over the rows) only gets `loading && !items.length`.
-  Otherwise the host gets `dg-loading`: a `::after` bar on the sticky `.datagrid-header`, dimmed
+- **Loading:** appfx's `[loading]` is not used (2026-12-21, user's screenshot: Clarity's spinner covers the whole
+  table and sat on the header). With no rows yet: "Loading…" in the rows area (`emptyState()` 'loading',
+  `loadingLabel`, 0.3s late so quick loads don't flash). Always while loading, the host gets `dg-loading`: a `::after` bar on the sticky `.datagrid-header`, dimmed
   non-clickable rows, spinning Refresh icon; reduced motion turns the animations off.
 - **Font size:** the slider changes `--dg-font-size` live; on release (`fontSize` changes) an effect calls appfx's
   public `resize()` (Clarity clears the widths it set, keeps dragged ones, re-measures). Don't re-create the grid

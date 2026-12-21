@@ -319,6 +319,8 @@
       <cds-icon shape="filter" size="24" aria-hidden="true"></cds-icon>
       <span>{{ noMatchesLabel() }}</span>
       <button type="button" class="btn btn-sm btn-outline" (click)="clearFilters()">Clear filters</button>
+    } @else if (empty === 'loading') {
+      <span class="dg-loading-message">{{ loadingLabel() }}</span>
     } @else {
       <span>{{ noRowsLabel() }}</span>
     }
@@ -345,7 +347,6 @@
   [selectedItems]="selected()"
   (selectedItemsChange)="selected.set($event)"
   [rowSelectionMode]="false"
-  [loading]="loading() && !items().length"
   [layoutModel]="layoutModel"
   [footerModel]="footerModel"
   [pageSize]="virtualScroll() ? 0 : currentPageSize()"
@@ -361,3 +362,7 @@
   </button>
 }
 </div>
+<!-- Load more / Load all (pages): under the footer, so it's there in every mode, virtual scrolling too. -->
+@if (pages(); as pages) {
+  <dg-load-bar [pages]="pages" />
+}

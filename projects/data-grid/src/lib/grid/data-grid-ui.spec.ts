@@ -1,3 +1,4 @@
+import { PagedItems, pagedItems } from '../data/paged-items';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -40,6 +41,7 @@ interface Person {
       [pinnable]="pinnable()"
       [scrollTopButton]="scrollTopButton()"
       [(pinned)]="pinned"
+      [pages]="pages()"
       [allItemsLoaded]="allItemsLoaded()"
       [rowColor]="rowColor()"
       (rowAction)="rowEvents.push($event)"
@@ -73,6 +75,7 @@ class Host {
   readonly pinnable = signal(false);
   readonly scrollTopButton = signal(true);
   readonly pinned = signal<(string | number)[]>([]);
+  readonly pages = signal<PagedItems<Person> | undefined>(undefined);
   readonly allItemsLoaded = signal(false);
   readonly rowEvents: GridRowActionEvent<Person>[] = [];
   readonly selected = signal<Person[]>([]);
@@ -518,12 +521,13 @@ describe('DataGrid on screen', () => {
     expect(names()).toEqual(['Ben', 'Ana', 'Cy']);
   });
 
-  it('says so when there are no rows, but not while they load', async () => {
+  it('says so when there are no rows, or that they load (without Clarity\'s spinner, which covers the header)', async () => {
     await setUp(h => {
       h.rows.set([]);
       h.loading.set(true);
     });
-    expect(message()).toBeNull();
+    expect(clean(message()!)).toBe('Loading…');
+    expect(element.querySelector('.datagrid-spinner')).toBeNull();
     host.loading.set(false);
     await settle();
     expect(clean(message()!)).toBe('Nothing to show yet.');
@@ -565,6 +569,44 @@ describe('DataGrid on screen', () => {
       await setUp(h => h.scrollTopButton.set(false));
       await scrollRows(500);
       expect(findButton('Back to top')).toBeUndefined();
+    });
+  });
+
+  describe('Load more and Load all', () => {
+    const status = () => clean(element.querySelector('.dg-load-status')!);
+
+    it('are in the grid only with pages, show the progress and go once everything is loaded', async () => {
+      await setUp();
+      expect(element.querySelector('.dg-load-bar')).toBeNull();
+
+      const answers: (() => void)[] = [];
+      const load = (page: number) =>
+        new Promise<Person[]>(resolve => {
+          answers.push(() => resolve(page < 4 ? [{ id: page, name: `P${page}`, startYear: null }] : []));
+        });
+      const answer = async () => {
+        answers.shift()!();
+        await settle();
+      };
+      host.pages.set(TestBed.runInInjectionContext(() => pagedItems<Person>({ load, pageSize: 1, trackBy: 'id' })));
+      await settle();
+      await answer();
+      expect(status()).toBe('1 row loaded');
+      await click('Load more');
+      expect(status()).toBe('Loading… 1 rows');
+      expect(button('Load more').getAttribute('aria-disabled')).toBe('true');
+      await answer();
+      expect(status()).toBe('2 rows loaded');
+
+      button('Load all').focus();
+      await click('Load all');
+      // The same button: the focus stays on it.
+      expect(document.activeElement).toBe(button('Stop'));
+      await answer();
+      await answer();
+      expect(status()).toBe('All 3 rows loaded');
+      expect(findButton('Load more')).toBeUndefined();
+      expect(document.activeElement).toBe(element.querySelector('.dg-load-status'));
     });
   });
 
